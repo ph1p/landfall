@@ -17,7 +17,7 @@ import {
   readProjectFiles,
   PROJECT_FILE,
   resolveServer,
-  soleServer,
+  projectGroup,
   tildify,
   type ProjectConfig,
   type Server,
@@ -237,7 +237,10 @@ export interface EnvRefs {
   /** "" for the project itself. */
   env: string;
   site: string;
+  /** The server it runs on; for a group, the primary, whose release this shows. */
   server?: string;
+  /** A group's servers (.landfall.json `servers`), the primary first: deploys and promotes go to all of them. */
+  servers?: string[];
   rule?: RefRule;
   ruleText: string;
   /** The release live there, with its git source; null when the site has none, undefined when unread. */
@@ -279,7 +282,9 @@ export async function refsView(cwd: string, only?: string, g?: GitView): Promise
       if (!project.name) return out;
       let server: ReturnType<typeof resolveServer>;
       try {
-        server = resolveServer(soleServer(project, "lf refs"));
+        const group = projectGroup(project);
+        if (group.length > 1) out.servers = group;
+        server = resolveServer(group[0]);
       } catch (e: any) {
         return { ...out, error: e?.message ?? String(e) };
       }

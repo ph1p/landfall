@@ -7,7 +7,12 @@ import type { EnvRefs } from "../../lib/types";
 import { envArgs, EVERY, envLabel, isTagRule } from "./env";
 import { ext, CommitLink, CiLink } from "./links";
 import { refresh, afterDeploy, promoteBlock } from "./pipeline";
+import { ciDialog } from "../ci";
+import { GroupLink } from "../group/group";
 import { type PickedRef, refArgs, refField } from "./ref-picker";
+
+/** Where an environment's jobs run: every server of a group, else its server. */
+const where = (e: EnvRefs) => e.servers?.join(",") ?? e.server;
 
 export function EnvCard({ path, e, next, refs, url }: { path: string; e: EnvRefs; next?: EnvRefs; refs: Ref[]; url?: string }) {
   const g = e.running?.git;
@@ -28,7 +33,15 @@ export function EnvCard({ path, e, next, refs, url }: { path: string; e: EnvRefs
         {e.site && (
           <Sub>
             {e.site}
-            {e.server && <> on {e.server}</>}
+            {e.server && <> on {e.servers?.join(", ") ?? e.server}</>}
+            {e.servers && e.server && (
+              <>
+                {" "}
+                <GroupLink n={e.server} site={e.site}>
+                  <Badge title={`Deploys go to ${e.servers.join(", ")}; what runs is ${e.server}'s, the primary`}>group</Badge>
+                </GroupLink>
+              </>
+            )}
           </Sub>
         )}
       </CardHead>
@@ -100,7 +113,7 @@ export function EnvCard({ path, e, next, refs, url }: { path: string; e: EnvRefs
               cls={cx("sm", newer && "primary")}
               disabled={!deployable}
               title={`lf deploy -y${e.env ? ` -E ${e.env}` : ""}${latest.length ? ` ${latest.join(" ")}` : ""}`}
-              on={() => run(["deploy", "-y", ...envArgs(e.env), ...latest], { cwd: path, server: e.server, after: afterDeploy(path) })}
+              on={() => run(["deploy", "-y", ...envArgs(e.env), ...latest], { cwd: path, server: where(e), after: afterDeploy(path) })}
             >
               {!e.rule ? "Deploy" : tagRule ? "Deploy latest tag" : `Deploy ${e.newest!.name}`}
             </Btn>
@@ -113,7 +126,7 @@ export function EnvCard({ path, e, next, refs, url }: { path: string; e: EnvRefs
               cls="sm"
               disabled={!!block}
               title={block ?? `lf promote -y ${e.env} ${next.env}: deploy what runs here to ${next.env}`}
-              on={() => run(["promote", "-y", e.env, next.env], { cwd: path, server: next.server, after: afterDeploy(path) })}
+              on={() => run(["promote", "-y", e.env, next.env], { cwd: path, server: where(next), after: afterDeploy(path) })}
             >
               Promote to {next.env}
             </Btn>
@@ -121,7 +134,13 @@ export function EnvCard({ path, e, next, refs, url }: { path: string; e: EnvRefs
           {g?.sha && (
             <Btn
               cls="sm ghost"
-              title={`${["lf autodeploy", ...envArgs(e.env)].join(" ")} ${e.auto ? "--off" : "--every …: the server deploys new commits on its own"}`}
+              // Each server would deploy on its own and the group would drift: lf autodeploy refuses a group.
+              disabled={!!e.servers && !e.auto}
+              title={
+                e.servers && !e.auto
+                  ? "A site on several servers does not autodeploy: each would deploy on its own and the group would drift"
+                  : `${["lf autodeploy", ...envArgs(e.env)].join(" ")} ${e.auto ? "--off" : "--every …: the server deploys new commits on its own"}`
+              }
               on={() => autoDialog(path, e)}
             >
               {e.auto ? "Stop auto-deploy" : "Auto-deploy…"}
@@ -129,6 +148,15 @@ export function EnvCard({ path, e, next, refs, url }: { path: string; e: EnvRefs
           )}
         </div>
         {next && block && <div className="text-xs faint">{block}</div>}
+        {e.servers && g?.sha && !e.auto && (
+          <div className="text-xs faint">
+            A group does not autodeploy.{" "}
+            <a href="#" onClick={(ev) => (ev.preventDefault(), ciDialog(path))}>
+              Deploy from CI
+            </a>{" "}
+            instead: lf ci init writes a job that deploys every server.
+          </div>
+        )}
       </Body>
     </Card>
   );
@@ -167,11 +195,11 @@ function deployRefDialog(path: string, e: EnvRefs) {
   const refs = S.git[path]?.data?.refs ?? [];
   dialog({
     title: `Deploy to ${envLabel(e.env)}`,
-    text: `${e.site}${e.server ? ` on ${e.server}` : ""}. ${hasRule(e.rule) ? `Deploys ${e.ruleText}.` : "Any branch or tag."}`,
+    text: `${e.site}${e.server ? ` on ${e.servers?.join(", ") ?? e.server}` : ""}. ${hasRule(e.rule) ? `Deploys ${e.ruleText}.` : "Any branch or tag."}`,
     fields: [refField(refs, e.rule)],
     ok: "Deploy",
     onOk: (v: Values) => {
-      run(["deploy", "-y", ...envArgs(e.env), ...refArgs(v.ref as PickedRef)], { cwd: path, server: e.server, after: afterDeploy(path) });
+      run(["deploy", "-y", ...envArgs(e.env), ...refArgs(v.ref as PickedRef)], { cwd: path, server: where(e), after: afterDeploy(path) });
     },
   });
 }

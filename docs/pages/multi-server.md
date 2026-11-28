@@ -380,6 +380,8 @@ lf undo 4 -s vps2
   A group project starts with its servers picked. One of them alone runs `lf deploy --partial`.
   Before the start, the dialog says what the deploy would refuse: a server without a DNS challenge or load balancer
   (with a link to its Traefik certificates), volumes without `x-landfall: { local: true }`, and autodeploy.
+- A group project's **Pipeline** shows the group as an environment's target, with a **group** badge that opens the group.
+  **Deploy** and **Promote** run on every server of the group. **Auto-deploy** is off for a group: deploy from CI instead (`lf ci init`).
 - **Deploy** in the group view runs `lf deploy -s <servers>` in the project's folder. Each server's row links to its history.
   While it runs, the output shows each server's phase: waiting, switching, switched, failed or put back.
 - A server's Traefik settings have a **Certificates** card: DNS challenge or load balancer.

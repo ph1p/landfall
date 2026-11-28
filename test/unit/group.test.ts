@@ -10,6 +10,9 @@ process.env.LANDFALL_CONFIG_DIR = join(dir, "config");
 process.env.LANDFALL_SSH_CONFIG = join(dir, "ssh");
 fs.mkdirSync(process.env.LANDFALL_CONFIG_DIR);
 
+// lf refs reads each environment's site: no server answers here, so none has one yet.
+vi.mock("../../src/core/site/site", async (orig) => ({ ...(await orig<object>()), readSite: vi.fn(async () => ({ meta: null })) }));
+
 const { CONFIG_PATH, loadProject, projectFor, projectGroup, resolveServer, soleServer } = await import("../../src/core/lib/config");
 const { groupTarget, serverList, siteTargets } = await import("../../src/cli/target");
 const { groupViewOf, knownGroups } = await import("../../src/core/views/group");
@@ -215,5 +218,22 @@ describe("groupViewOf", () => {
     ]);
     const unread = groupViewOf("blog", [{ server: "a", overview: ov(site("1")) }], "lb", [], { server: "e", error: "no edge for blog" });
     expect([unread.tls, unread.drift]).toEqual(["lb", []]);
+  });
+});
+
+describe("lf refs on a group", () => {
+  test("reads the primary's release and lists the servers", async () => {
+    project({ servers: ["b", "a"] });
+    const { refsView } = await import("../../src/core/views/views");
+    const { envs } = await refsView(proj);
+    expect(envs[0]).toMatchObject({ site: "blog", server: "b", servers: ["b", "a"], running: null });
+  });
+
+  test("one server lists no servers", async () => {
+    project({ server: "a" });
+    const { refsView } = await import("../../src/core/views/views");
+    const { envs } = await refsView(proj);
+    expect(envs[0].server).toBe("a");
+    expect(envs[0].servers).toBeUndefined();
   });
 });

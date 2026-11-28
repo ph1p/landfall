@@ -97,6 +97,7 @@ lf refs --json     # for scripts and the web UI
 
 `lf refs` reads this checkout's refs and each environment's server.
 An unreachable server marks only its own environment.
+For an environment on [several servers](multi-server.md), it reads the primary's release; `--json` lists the group in `servers`.
 `newest` is the newest ref the rule allows: the highest tag, or the branch head.
 It also says how many commits that ref is ahead of what runs.
 
