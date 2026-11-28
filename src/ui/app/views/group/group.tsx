@@ -318,6 +318,8 @@ export function GroupView({ site }: { site: string }) {
             title={`More for ${site} on every server`}
             cls="sm"
             items={[
+              { label: "Logs", hint: "lf logs -f", run: () => run(["logs", site, "-s", g.servers.join(","), "-f"], { server: g.servers.join(",") }) },
+              "-",
               { label: "Roll back…", hint: "lf rollback", run: () => rollbackGroup(g) },
               { label: "Stop…", hint: "lf stop", run: () => stopStartGroup(g, "stop") },
               { label: "Start…", hint: "lf start", run: () => stopStartGroup(g, "start") },
