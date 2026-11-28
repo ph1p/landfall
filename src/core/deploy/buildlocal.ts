@@ -76,11 +76,11 @@ export function localBuilds(
 }
 
 /** Builds `builds` here for the server's platform, then loads them into the server's Docker. */
-export async function buildLocally(server: Server, builds: LocalBuild[]) {
+export async function buildLocally(servers: Server[], builds: LocalBuild[]) {
   if (!builds.length) return;
   if (spawnSync("docker", ["version", "--format", "{{.Server.Version}}"], { stdio: "ignore" }).status !== 0)
     fail("--build-local needs Docker running on this machine");
-  const { platform } = await serverImage(server);
+  const platform = await samePlatforms(servers);
   const tags = builds.map((b) => b.tag);
   // Here they would only take up space: the server has them now, or the deploy failed.
   await dropAfter(tags, async () => {
@@ -89,10 +89,49 @@ export async function buildLocally(server: Server, builds: LocalBuild[]) {
       const r = spawnSync("docker", ["build", "--pull", "--platform", platform, "-t", b.tag, "-f", b.dockerfile, ...b.args, b.context], { stdio: "inherit" });
       if (r.status !== 0) fail(`building ${b.service} failed`);
     }
-    step(`sending ${tags.length === 1 ? "the image" : `${tags.length} images`} to ${server.host}`);
-    await pipeImages(server, tags);
+    for (const server of servers) {
+      step(`sending ${tags.length === 1 ? "the image" : `${tags.length} images`} to ${server.host}`);
+      await pipeImages(server, tags);
+    }
   });
   info(c.dim(`built here, sent: ${tags.join(", ")}`));
+}
+
+/** The one platform of `servers`: a group's servers run the same image, so they must share it. */
+export async function samePlatforms(servers: Server[]): Promise<string> {
+  const found = await Promise.all(servers.map(async (s) => ({ host: s.host, platform: (await serverImage(s)).platform })));
+  const other = found.find((f) => f.platform !== found[0].platform);
+  if (other)
+    fail(
+      `${found[0].host} runs ${found[0].platform}, ${other.host} runs ${other.platform}: the servers of a group run one image, so they need the same platform`,
+    );
+  return found[0].platform;
+}
+
+/**
+ * Images `from` built (a group's primary) to the other servers, through this machine: saved once into a temp
+ * file, loaded on each. Never built twice: two builds of one commit are not the same image.
+ */
+export async function relayImages(from: Server, to: Server[], tags: string[]) {
+  if (!tags.length || !to.length) return;
+  const tmp = buildTmp();
+  const off = onStop(async () => fs.rmSync(tmp, { recursive: true, force: true }));
+  try {
+    const file = join(tmp, "images.tar.gz");
+    step(`fetching ${tags.length === 1 ? "the image" : `${tags.length} images`} from ${from.host}`);
+    await sshPipe(from, `docker save ${tags.map(shq).join(" ")} | gzip -1`, { file }, "down").catch((e) =>
+      fail(`fetching ${tags.join(", ")} from ${from.host} failed: ${e?.message ?? e}`),
+    );
+    for (const s of to) {
+      step(`sending ${tags.length === 1 ? "the image" : `${tags.length} images`} to ${s.host}`);
+      await sshPipe(s, "gzip -dc | docker load -q >/dev/null", { file }, "up").catch((e) =>
+        fail(`sending ${tags.join(", ")} to ${s.host} failed: ${e?.message ?? e}`),
+      );
+    }
+  } finally {
+    off();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 }
 
 /**

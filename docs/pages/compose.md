@@ -161,6 +161,7 @@ Named volumes keep your data across deploys and rollbacks.
 - `lf sites rm` keeps them, so a redeploy finds the data. `--volumes` deletes them, each backed up first; `lf undo` brings them back.
 - `lf volume` backs them up and copies them to and from your machine ([Volumes and backups](volumes.md)).
 - Each deploy gets a new release folder, so a writable bind mount like `./data` is refused: use a named volume. Read-only `./dist:…:ro` is fine.
+- A deploy to several servers refuses named volumes: each server would keep its own copy. Mark a volume that may start empty on each server with `x-landfall: { local: true }` ([Several servers](multi-server.md#what-a-group-deploy-refuses)).
 
 ## Images, variables and labels
 

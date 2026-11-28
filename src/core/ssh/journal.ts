@@ -185,3 +185,12 @@ export async function undoSteps(s: Server, steps: Step[]) {
   }
   return todo.length;
 }
+
+/**
+ * Takes back what run `id` (a run id, as LANDFALL_RUN) did on `s` and is still pending: a group deploy that failed
+ * on a later server puts the ones it already switched back this way, as lf undo would. Returns the steps reverted.
+ */
+export async function undoRun(s: Server, id: string): Promise<number> {
+  const steps = (await readJournal(s)).filter((r) => r.id === id).flatMap((r) => r.steps);
+  return steps.some((x) => x.undo && !x.undone) ? undoSteps(s, steps) : 0;
+}

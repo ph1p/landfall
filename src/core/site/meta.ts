@@ -113,6 +113,8 @@ export interface Release {
   landfall?: string;
   /** package.json's server hooks as deployed: rollback and removal run the ones of the release they leave or reach. */
   hooks?: ReleaseHooks;
+  /** A group deploy's run id (lf undo <run>): the same on every server it went to. */
+  run?: string;
 }
 
 /** "a1b2c3d4e5f6 main, uncommitted changes" for a release deployed from git. */

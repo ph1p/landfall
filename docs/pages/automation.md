@@ -33,6 +33,7 @@ This page is the contract for running `lf` unattended. For CI, see also [Deploy 
 | plugins | `plugins`, `analytics report`, `analytics path`, `analytics events`, `analytics vitals`, `analytics funnels`, `analytics storage`, `exposure check`, `fail2ban` (alias `bans`), `trivy`, `trivy images`, `trivy files`, and `lf <plugin>` for a plugin that prints its web UI section |
 
 - `ls --others` adds containers landfall did not deploy: `{sites, others}`.
+- `history` on a group (`-s a,b` or `servers` in `.landfall.json`) prints a list: one history per server, each with its `server`.
 - `domains` lists the server's addresses under `ips`, and redirect hosts under `redirects`, each with `to`.
 - `redirects` lists `{server, ips, redirects}`, and `error` when the redirects file is not landfall's; each redirect has `host`, `to`, `permanent`, `path` and its DNS and HTTPS state.
 - `certs` lists each domain under `domains` with its `site`. A server redirect's host has no `site`; its `redirect` is the target.
@@ -99,6 +100,7 @@ Without a terminal landfall does not check for a newer version of itself; `LANDF
 | what is pending? | `lf updates --json`, `lf scan --json` |
 | what would prune remove? | `lf prune --dry-run --json` |
 | what did landfall change? | `lf history --json` |
+| revert a deploy to several servers | `lf undo <run id> -y` (the run id ends the deploy's output) |
 | which registries can the server pull from? | `lf registries --json` |
 | which landfall changed the server, what upgrades are pending? | `lf server upgrade --json` (changes nothing) |
 | what runs in each environment, what is newer? | `lf refs --json` (see [Git deploys](git.md)) |

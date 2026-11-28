@@ -1,10 +1,13 @@
-// A group: one site on several servers (.landfall.json's servers), read as one. Read only for now: each server's own
-// page changes it, and lf deploy changes them all.
+// A group: one site on several servers (.landfall.json's servers), read as one. Deploy runs lf deploy in the project's
+// folder, which goes to every server; each server's own page changes the rest.
 import { useEffect } from "react";
-import { S, useStore } from "../../lib/store";
+import { S, tilde, useStore } from "../../lib/store";
 import type { GroupSiteView } from "../../lib/types";
 import { go, loadGroup } from "../../lib/api";
-import { run } from "../../lib/jobs";
+import { ifOk, run } from "../../lib/jobs";
+import { dialog } from "../../ui/dialog";
+import { DEPLOY_HOOKS } from "../../../../core/site/hook-names";
+import { hookChoice } from "../hooks";
 import { Actions, Badge, Btn, Card, CardHead, Dot, Empty, MONO, Note, Sub, Table, cx, pending } from "../../ui/kit";
 import { Layers } from "lucide-react";
 
@@ -24,6 +27,25 @@ const TLS_WORD: Record<GroupSiteView["tls"], string> = {
   lb: "A load balancer in front ends TLS (lf traefik behind).",
   edge: "An edge server ends TLS.",
 };
+
+/** lf deploy to every server of the group, from the project's folder, after saying exactly what runs. */
+function deployGroup(g: { site: string; servers: string[]; path: string }) {
+  const argv = ["deploy", "-y", "-s", g.servers.join(",")];
+  const det = S.det[g.path];
+  const choice = hookChoice(det ? det.hooks?.run : undefined, DEPLOY_HOOKS, "deploy");
+  dialog({
+    title: `Deploy ${g.site} to ${g.servers.length} servers?`,
+    text: `Uploads ${tilde(g.path)} to ${g.servers.join(", ")}, builds once and switches one server at a time, ${g.servers[0]} first. If one fails, the others go back to the release they ran. lf undo <run id> reverts the whole deploy.`,
+    extra: (
+      <code className="block mono text-sm px-3 py-2 rounded-md bg-hover wrap-anywhere">
+        cd {tilde(g.path)} && lf {argv.join(" ")}
+      </code>
+    ),
+    fields: choice.fields,
+    ok: "Deploy",
+    onOk: (v) => run([...argv, ...choice.skip(v)], { server: g.servers.join(","), cwd: g.path, after: ifOk(() => loadGroup(g.site, true)) }),
+  });
+}
 
 /** The groups landfall knows: from this folder's and the remembered projects' .landfall.json. */
 export const knownGroups = () => S.state.groups ?? [];
@@ -83,6 +105,11 @@ export function GroupView({ site }: { site: string }) {
         </span>
       )}
       <Actions>
+        {g && (
+          <Btn cls="sm primary" on={() => deployGroup(g)} title={`Deploy to every server of the group (lf deploy -s ${g.servers.join(",")})`}>
+            Deploy
+          </Btn>
+        )}
         <Btn cls="sm" on={() => loadGroup(site, true)} disabled={st?.loading} title={`Read every server again (lf sites info ${site} --json)`}>
           Refresh
         </Btn>
@@ -120,7 +147,7 @@ export function GroupView({ site }: { site: string }) {
       {head}
       {v.drift.length > 0 && (
         <Note kind="warn">
-          <b>The servers differ.</b> A deploy to the group brings them back in line.
+          <b>The servers differ.</b> <b>Deploy</b> brings them back in line.
           <ul className="mt-1.5 mb-0 pl-4.5">
             {v.drift.map((d, i) => (
               <li key={i}>
@@ -134,7 +161,7 @@ export function GroupView({ site }: { site: string }) {
         <CardHead>
           Servers <Sub>the first one is the primary: hooks that run once run there</Sub>
         </CardHead>
-        <Table cols={[["server"], ["release"], ["state"], ["replicas"]]}>
+        <Table cols={[["server"], ["release"], ["state"], ["replicas"], [""]]}>
           {v.servers.map((s) => (
             <tr key={s.server}>
               <td>
@@ -151,6 +178,14 @@ export function GroupView({ site }: { site: string }) {
                 {Object.entries(s.replicas)
                   .map(([svc, n]) => `${svc}=${n}`)
                   .join(" ") || <span className="faint">-</span>}
+              </td>
+              <td>
+                <a
+                  href={`#/${encodeURIComponent(s.server)}/history`}
+                  title={`What landfall changed on ${s.server}: a group deploy has the same run id on each server`}
+                >
+                  history
+                </a>
               </td>
             </tr>
           ))}

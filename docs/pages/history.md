@@ -24,3 +24,4 @@ lf undo --all           # everything, newest first
 - Apart from that login, undo changes only the server. Local `~/.config/landfall` and `.landfall.json` stay as they are.
 - Overwritten files are backed up as `.<name>.landfall-<run>-<n>`; the newest 10 per file are kept.
 - Two undos on one server wait for each other. A step already undone is skipped.
+- On a group, `lf history` lists every server's runs and `lf undo <run id>` reverts a run on every server that has it ([Several servers](multi-server.md#history-and-undo)).

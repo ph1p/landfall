@@ -14,6 +14,24 @@ export function secretUsers(config: any, keys: string[]): string[] {
 }
 
 /**
+ * What keeps data on a server in `config` (`docker compose config`), for a group, where each server would get its
+ * own copy: named volumes without x-landfall.local, and writable bind mounts outside the site's folder `dir`.
+ */
+export function groupVolumes(config: any, dir: string): string[] {
+  const vols: Record<string, any> = config?.volumes ?? {};
+  const out: string[] = [];
+  for (const [svc, s] of Object.entries<any>(config?.services ?? {})) {
+    for (const v of s?.volumes ?? []) {
+      if (v?.type === "volume" && v.source && !vols[v.source]?.["x-landfall"]?.local) out.push(`${svc} keeps data in the volume ${v.source}`);
+      // Sockets (docker.sock) are the host's own, not data.
+      else if (v?.type === "bind" && !v.read_only && !String(v.source ?? "").startsWith(`${dir}/`) && !/^\/(var\/)?run\//.test(v.source ?? ""))
+        out.push(`${svc} writes to ${v.source} on the server`);
+    }
+  }
+  return out;
+}
+
+/**
  * The named volumes of `config` (`docker compose config`) that live in the site's folder: Compose's own,
  * with no driver, options or name of their own. Those of `prev` stay unless compose.yaml now makes them its own.
  */

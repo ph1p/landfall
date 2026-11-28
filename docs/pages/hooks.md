@@ -167,6 +167,8 @@ Every hook gets these:
 | `LANDFALL_FAILED_STEP` | what failed: the hook's name, or `build`, `deploy` (`onfailure`) |
 | `LANDFALL_FAILED_HOOK` | the hook that failed, if one did (`onfailure`) |
 | `LANDFALL_ERROR` | the error message (`onfailure`) |
+| `LANDFALL_SERVERS` | the group's servers, like `vps1,vps2` (a [group deploy](multi-server.md#deploy-to-a-group)) |
+| `LANDFALL_FAILED_SERVER` | the server of the group where the deploy failed (`onfailure`) |
 
 Server hooks also get the service's own environment, so `release` reaches the app's database.
 

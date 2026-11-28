@@ -25,6 +25,7 @@ lf volume backup rm content-20261027-181500.tar.gz   # delete a backup (cannot b
 A volume declared plainly (no `external`, `driver`, `driver_opts` or own `name:`) lives in `/opt/landfall/sites/<site>/volumes/<volume>`, next to the releases.
 The override binds it there (`driver_opts: {type: none, o: bind, device: …}`), so `docker volume ls`, `docker compose` and `lf volume` work as before.
 `lf sites rm` keeps the folder and backups; `--volumes` deletes the folder, keeping backups. `lf volume rm --data` deletes it too.
+Volumes are not shared between servers. A deploy to a group refuses them unless marked `x-landfall: { local: true }` ([Several servers](multi-server.md#what-a-group-deploy-refuses)).
 
 ## Add and remove
 
