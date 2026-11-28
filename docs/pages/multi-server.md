@@ -327,6 +327,7 @@ services:
       healthcheck: { path: /up }
 ```
 
+- The edge sends plain HTTP to port 80 of each server's private address. The servers answer it there only to the edge: any other address gets 403.
 - `lf edge add` refuses a server without a private address, a server that does not trust the edge, and a service without `tls: lb`.
 - In the project folder, `.landfall.json` keeps the edge as `edge`.
 - The edge checks each server with the main service's `healthcheck`. A server that fails it gets no requests. Without one, landfall warns.
@@ -421,6 +422,5 @@ lf undo 4 -s vps2
 - `lf sync` does not revert the servers it already changed when one fails. It names them.
 - Without an edge, every server serves the domains. Your DNS or load balancer decides which server a visitor reaches.
 - The edge is one server. If it fails, the site is down: it is the single point of failure in front of the group.
-- The edge reaches the servers on port 80. Keep that port closed to the internet, or the servers answer plain HTTP to anyone.
 - No groups for tenant logins.
 - Volumes are not shared between servers.

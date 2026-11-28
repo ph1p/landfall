@@ -124,7 +124,7 @@ lf traefik behind off -s vps
 - Name the balancer's addresses: IPs or CIDR ranges. `0.0.0.0/0` is refused: every client could fake its address.
 - With `--proxy-protocol`, a connection from these addresses must start with a PROXY header. Direct requests from them fail.
 - A TCP balancer that passes 443 through needs nothing else: each server still gets its certificate, so use the DNS challenge there.
-- A balancer that ends TLS itself sends plain HTTP. Mark the services with `tls: lb` in `x-landfall` ([Compose sites](compose.md#tls-at-a-load-balancer)). Their routers then answer on port 80 without a redirect.
+- A balancer that ends TLS itself sends plain HTTP. Mark the services with `tls: lb` in `x-landfall` ([Compose sites](compose.md#tls-at-a-load-balancer)). Their routers then answer on port 80 without a redirect, to these addresses only.
 - `lf undo` reverts it.
 
 **Removing Traefik.** `lf traefik rm` stops landfall's Traefik and removes its config. Sites stay, unreachable until `lf undo` or `lf traefik setup`. Certificates stay unless `--certs`. After `traefik use`, it only detaches sites from your Traefik, which keeps running.

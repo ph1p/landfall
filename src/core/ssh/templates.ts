@@ -12,6 +12,8 @@ export const DYNAMIC_DIR = `${TRAEFIK_DIR}/dynamic`;
 export const NETWORK = "web";
 /** Traefik's dashboard for `lf traefik dashboard`: inside the container, or on the host's loopback in host mode. */
 export const TUNNEL_PORT = 8080;
+/** The middleware every x-landfall.tls: lb router starts with: only the balancer (lf traefik behind) may send plain HTTP. */
+export const LB_ONLY = "lb-only";
 /** The router that serves the dashboard on TUNNEL_PORT; `lf traefik dashboard` looks for it. */
 export const TUNNEL_ROUTER = "dashboard-tunnel";
 /** The major tag: every deploy and `lf update` gets the newest v3 release; v4 needs a config review. */
@@ -20,6 +22,8 @@ export const DEFAULT_TRAEFIK_IMAGE = "traefik:v3";
 export const PROXY_FILE = `${ROOT}/proxy.env`;
 /** Shell test: the Traefik in TRAEFIK_DIR is landfall's own (its compose file carries landfall's mark). */
 export const OWN_TRAEFIK = `grep -qs "managed by landfall" ${TRAEFIK_DIR}/docker-compose.yml`;
+/** Shell test: landfall's own Traefik serves sites and defines LB_ONLY (set up by a landfall that knows it). */
+export const HAS_LB_ONLY = `[ ! -f ${PROXY_FILE} ] && grep -qs 'traefik.http.middlewares.${LB_ONLY}.' ${TRAEFIK_DIR}/docker-compose.yml`;
 /** Append-only log of every change landfall made, each with the shell that reverts it (lf log, lf undo). */
 export const JOURNAL = `${ROOT}/journal.log`;
 /** Backups `saved` keeps per file; undo of an older change leaves that file as it is. */
@@ -832,6 +836,11 @@ export function traefikCompose(o: TraefikOpts): string {
     // A tenant's tunnel comes through a relay container on the network.
     `traefik.http.middlewares.tunnel-only.ipallowlist.sourcerange=127.0.0.1/32,${t ? "${LANDFALL_SUBNET:-127.0.0.1/32}" : "${LANDFALL_GATEWAY:-127.0.0.1}/32"}`,
   );
+  // tls: lb routers listen on port 80 next to the redirect: they answer the balancer and the server itself, others get 403.
+  // PROXY protocol hands Traefik the visitor's address, not the balancer's: there (and without lf traefik behind) all pass,
+  // and the cloud firewall must keep the others out.
+  const lbFrom = b && !b.proxyProtocol ? [...b.ips, "127.0.0.1/32", "${LANDFALL_GATEWAY:-127.0.0.1}/32"] : ["0.0.0.0/0", "::/0"];
+  if (!t) labels.push(`traefik.http.middlewares.${LB_ONLY}.ipallowlist.sourcerange=${lbFrom.join(",")}`);
   if (o.dashboard) {
     labels.push(
       `traefik.http.routers.dashboard.rule=Host(\`${o.dashboard.host}\`)`,

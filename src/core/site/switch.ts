@@ -4,7 +4,7 @@ import { wantedReplicas } from "./scale";
 import { hookLines, type HookCall } from "./hooks";
 import { siteDir } from "./site";
 import { shq, writeFileCmd } from "../ssh/ssh";
-import { DYNAMIC_DIR, JOURNAL, OWN_TRAEFIK, PROXY_FILE, type Proxy } from "../ssh/templates";
+import { DYNAMIC_DIR, HAS_LB_ONLY, JOURNAL, OWN_TRAEFIK, PROXY_FILE, type Proxy } from "../ssh/templates";
 
 /** Hooks of one site change, each run in the site's container. */
 export interface SiteHooks {
@@ -145,6 +145,12 @@ function stageLines(meta: SiteMeta, proxy: Proxy, env: string | undefined, write
     `here=$(pwd -P)/`,
     `other=$(docker ps -a --filter ${shq(`label=com.docker.compose.project=${project}`)} --format '{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null | while read -r d; do case "$d/" in ("$here"*) ;; (*) echo "\${d:-a container without a folder}"; break ;; esac; done || true)`,
     `[ -z "$other" ] || { echo ${shq(`a Compose project named ${project} already runs from`)} "$other:" ${shq(`deploying would replace its containers. Pick another site name, or make it a site with lf adopt ${project}`)} >&2; exit 1; }`,
+    // Its routers name landfall's own Traefik's lb-only: without it Traefik would drop them.
+    ...(release.services.some((s) => s.tls === "lb")
+      ? [
+          `${HAS_LB_ONLY} || { echo ${shq(`${meta.name} serves plain HTTP to a load balancer (x-landfall.tls: lb), which needs landfall's own Traefik, set up by this version: lf traefik setup`)} >&2; exit 1; }`,
+        ]
+      : []),
     env !== undefined ? writeFileCmd(".env.new", env, "600") : "[ -e .env ] || { touch .env && chmod 600 .env; }",
     // Releases from before .secrets get the link too, so a rollback still finds them.
     ...(meta.adopted

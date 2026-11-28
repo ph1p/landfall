@@ -213,6 +213,16 @@ describe("site shell run here", () => {
     expect(lines.slice(at, at + 4)).toEqual([expect.stringMatching(/^if ! \(cd -P current/), "put_back", "exit 1", "fi"]);
   });
 
+  test("a tls: lb site needs a Traefik with lb-only, checked before anything changes", () => {
+    const plain = siteLines(site("2", ["1", "2"]), OWN_PROXY).join("\n");
+    expect(plain).not.toContain("lb-only");
+    const meta = site("2", ["1", "2"]);
+    meta.releases[1].services = [{ name: "web", port: 3000, tls: "lb", networks: [] } as any];
+    const script = siteLines(meta, OWN_PROXY).join("\n");
+    parses(script);
+    expect(at(script, "middlewares.lb-only.")).toBeLessThan(at(script, "compose.override.yaml"));
+  });
+
   test("readying a release ahead of the switch builds, pulls and leaves the running site alone", () => {
     const script = readyLines(site("2", ["1", "2"]), OWN_PROXY, "A=1\n", { build: true }).join("\n");
     parses(script);

@@ -143,7 +143,9 @@ x-landfall:
 
 - Set `lf traefik behind <address>` on the server first. Without it, `lf deploy` warns and visitors still get redirected.
 - The service needs a `port`. Tenant logins cannot use it.
-- Only the balancer should reach port 80. Close it to everyone else in your cloud firewall.
+- Only the addresses of `lf traefik behind` and the server itself get the service on port 80. Every other address gets 403.
+- With `--proxy-protocol`, or without `lf traefik behind`, Traefik cannot tell the balancer apart. Close port 80 to everyone else in your cloud firewall.
+- A Traefik set up by an older landfall needs `lf traefik setup` once: the deploy refuses until then.
 
 See [Traefik: Certificates](traefik.md#certificates).
 

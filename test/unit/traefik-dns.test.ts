@@ -106,6 +106,10 @@ describe("traefikCompose", () => {
     expect(y).toContain("--entrypoints.web.http.redirections.entrypoint.priority=1");
     const plain = traefikCompose({ image: "traefik:v3.6", staging: false, behind: { ips: ["10.0.0.1"] } });
     expect(plain).not.toContain("proxyProtocol.trustedIPs=10.0.0.1");
+    // tls: lb routers answer the balancer only; with PROXY protocol or no balancer, Traefik cannot tell it apart.
+    expect(plain).toContain("traefik.http.middlewares.lb-only.ipallowlist.sourcerange=10.0.0.1,127.0.0.1/32,${LANDFALL_GATEWAY:-127.0.0.1}/32");
+    expect(y).toContain("lb-only.ipallowlist.sourcerange=0.0.0.0/0,::/0");
+    expect(traefikCompose({ image: "traefik:v3.6", staging: false })).toContain("lb-only.ipallowlist.sourcerange=0.0.0.0/0,::/0");
   });
 });
 
@@ -147,6 +151,15 @@ describe("x-landfall.tls: lb", () => {
     );
     expect(l["traefik.http.routers.blog_web.entrypoints"]).toBe("web");
     expect(Object.keys(l).some((k) => k.endsWith("certresolver"))).toBe(false);
+    // The balancer check first, before the site's own address check.
+    const allowed = routeLabels(
+      "blog",
+      a.services[0],
+      { port: 3000, domains: ["a.com"], allow: ["192.0.2.0/24"] },
+      { container: "traefik", network: "web", entrypoint: "websecure", resolver: "le" },
+    );
+    expect(l["traefik.http.routers.blog_web.middlewares"]).toBe("lb-only@docker");
+    expect(allowed["traefik.http.routers.blog_web.middlewares"]).toBe("lb-only@docker,blog_web-allow");
   });
 
   test("refuses another value, a tenant and a service without a port", () => {
