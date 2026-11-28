@@ -18,7 +18,7 @@ They cost more: you run more servers, and state (databases, uploads, sessions) h
 |---|---|
 | **group** | the servers a site runs on: `servers` in `.landfall.json`. The order counts. |
 | **primary** | the first server of the group. The others are compared with it. Hooks that must run once will run there. |
-| **drift** | the servers of a group differ: another release, another scale, or no site at all. |
+| **drift** | the servers of a group differ: another release, another scale, another `.env`, or no site at all. |
 
 ## Name the servers
 
@@ -247,6 +247,8 @@ lf sites rm blog -s vps3
 
 The group's health is `ok` when every server answers, runs the site and matches the primary.
 It is `drift` when they differ, and `down` when a server is unreachable or the site is not running there.
+landfall compares `.env` by checksum; it never reads the values into the view.
+A `.env` your login cannot read is not compared.
 
 To fix drift, sync the group, or deploy to it again:
 

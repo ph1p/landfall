@@ -40,9 +40,11 @@ export interface GroupServer {
   autoscale?: Record<string, AutoscaleRule>;
   /** Not a server of the group, but site.json there names the group: the site was left behind when the group changed. */
   outside?: boolean;
+  /** Its .env by checksum (Overview.env): drift when it differs from the primary's. */
+  env?: string;
 }
 
-export type DriftKind = "release" | "scale" | "missing" | "outside" | "edge";
+export type DriftKind = "release" | "scale" | "env" | "missing" | "outside" | "edge";
 
 /** What lf sites info --json prints for a site with several servers. */
 export interface GroupSiteView {
@@ -85,7 +87,7 @@ export function groupViewOf(
     if (!o) return { server, reachable: false, error: error ?? "no answer", state: "unreachable", replicas: {}, pinned: [] };
     const st = o.sites.find((s) => s.meta.name === site);
     if (!st) return { server, reachable: true, state: "missing", replicas: {}, pinned: [] };
-    return { server, ...onServer(st.meta, st.status) };
+    return { server, ...onServer(st.meta, st.status), env: o.env };
   });
   const primary = servers[0];
   const drift: GroupSiteView["drift"] = [];
@@ -100,6 +102,8 @@ export function groupViewOf(
       drift.push({ kind: "release", server: s.server, detail: `release ${s.release ?? "none"}, ${primary.server} runs ${primary.release ?? "none"}` });
     if (scaleText(s.replicas) !== scaleText(primary.replicas))
       drift.push({ kind: "scale", server: s.server, detail: `${scaleText(s.replicas)}, ${primary.server} runs ${scaleText(primary.replicas)}` });
+    if (s.env && primary.env && s.env !== primary.env)
+      drift.push({ kind: "env", server: s.server, detail: s.env === "none" ? `no .env, ${primary.server} has one` : `.env differs from ${primary.server}'s` });
   }
   const down = servers.some((s) => !s.reachable || (s.state !== "missing" && statusKind(s.state) === "down"));
   // A server the group left that still runs the site: it serves the domains too. Unreachable ones are left out.
@@ -155,7 +159,7 @@ export async function groupView(site: string, servers: ServerRef[], edge?: Serve
   const reads = await Promise.all(
     servers.map(async ({ name, server }) => {
       try {
-        return { server: name, overview: await within(overview(server), ms, name) };
+        return { server: name, overview: await within(overview(server, { envOf: site }), ms, name) };
       } catch (e: any) {
         return { server: name, error: errorMessage(e) };
       }

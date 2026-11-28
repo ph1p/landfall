@@ -165,6 +165,21 @@ describe("groupViewOf", () => {
     expect(v.health).toBe("drift");
   });
 
+  test("drift: another .env; one the login cannot read is not compared", () => {
+    const ov2 = (env?: string) => ({ sites: [site("1")], env }) as never;
+    const v = groupViewOf("blog", [
+      { server: "a", overview: ov2("aaaa") },
+      { server: "b", overview: ov2("bbbb") },
+      { server: "c", overview: ov2("none") },
+      { server: "d", overview: ov2() },
+      { server: "e", overview: ov2("aaaa") },
+    ]);
+    expect(v.drift).toEqual([
+      { kind: "env", server: "b", detail: ".env differs from a's" },
+      { kind: "env", server: "c", detail: "no .env, a has one" },
+    ]);
+  });
+
   test("down: a server is unreachable or the site does not run", () => {
     const off = groupViewOf("blog", [
       { server: "a", overview: ov(site("1")) },

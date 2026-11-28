@@ -191,6 +191,16 @@ describe("deploy scripts", () => {
     reply.stdout = "READY\t1\nCTR\tweb\tUp 1 second\t\t\tnginx:alpine\t80/tcp\n";
     expect((await overview(server)).docker).toBeUndefined();
   });
+
+  test("overview with envOf reads that site's .env by checksum, for group drift", async () => {
+    scripts.length = 0;
+    reply.stdout = "READY\t1\nENV\t0123456789abcdef\n";
+    expect((await overview(server, { envOf: "blog" })).env).toBe("0123456789abcdef");
+    parses(scripts[0]);
+    expect(scripts[0]).toContain("sha256sum < '/opt/landfall/sites/blog/.env'");
+    await overview(server);
+    expect(scripts[1]).not.toContain("/.env");
+  });
 });
 
 describe("site shell run here", () => {
