@@ -57,7 +57,7 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 | `lf config [--tunnel-only] [--email e] [--keep n] [--default name] [--unset key] [--json]` | Defaults for all servers (a server's own wins), and every place landfall writes. |
 | `lf server rm <name> [--ssh-config]` | Forgets a server locally. `--ssh-config` also removes its `Host` block. |
 | `lf server uninstall <name> [--volumes] [--keep-setup] [--force]` | Deletes sites, Traefik and `/opt/landfall`, reverts setup (deploy user, hardening, firewall), forgets the server. Docker, packages, root's key and adopted sites stay. Refuses while the server has [tenants](tenants.md#turn-tenants-off). Alias: `uninstall`. |
-| `lf ssh [name] [-- cmd]` | Shell, or one command. |
+| `lf ssh [name] [-- cmd]` | Shell, or one command. Without a name: the server of `.landfall.json` (a group's primary), else the default server. |
 | `lf keygen <name>` | Creates `~/.ssh/landfall_<name>` and prints the public key. |
 
 **Tenants** (see [Tenants](tenants.md))

@@ -12,6 +12,8 @@ import {
   mainDomain,
   withPrimary,
   resolveServer,
+  loadProject,
+  projectGroup,
   updateConfig,
   patchServer,
   tildify,
@@ -271,10 +273,15 @@ export const serverSsh = defineCommand({
   name: "ssh",
   tenant: true,
   args: "[name] [-- command...]",
-  summary: "Open a shell on a server, or run a command there.",
+  summary: `Open a shell on a server, or run a command there.
+
+Without a name: the server of ./.landfall.json (a group's primary), else the default server.`,
   passthrough: true,
   async run([name], _, rest) {
-    const { server } = resolveServer(name);
+    const project = name ? undefined : loadProject(process.cwd());
+    const group = projectGroup(project);
+    if (group.length > 1) info(c.dim(`${project!.name} runs on ${group.join(", ")}: this opens the primary, ${group[0]} (lf ssh <server> for another)`));
+    const { server } = resolveServer(name ?? group[0]);
     return sshExec(server, rest);
   },
 });
