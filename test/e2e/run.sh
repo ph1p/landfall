@@ -1371,6 +1371,10 @@ answers() { for _ in 1 2 3 4 5 6; do via_edge; done | sort -u | wc -l | tr -d ' 
 answers_become() { for _ in $(seq 1 20); do [ "$(answers)" = "$1" ] && return; sleep 1; done; false; }
 answers_become 2 || { via_edge; die "the edge sends requests to both servers"; }
 pass "the edge sends requests to both servers"
+# The edge's access log names the server behind each answer: the web UI's Edge card counts them per server.
+ups=$(lf traffic -s m3 --json | jq -r '[.hosts[] | select(.host == "edg.test") | .upstreams[]?.addr | sub(":[0-9]+$"; "")] | unique | join(",")')
+[ "$ups" = "$(printf '%s\n' "$(ip_of m1)" "$(ip_of m2)" | LC_ALL=C sort | paste -sd, -)" ] || die "lf traffic on the edge names both servers (got $ups)"
+pass "the edge's traffic says which server answered"
 [ "$(lf edge --json | jq -r '[.servers[].name] | join(",")')" = m1,m2 ] || die "lf edge --json lists both"
 lf edge m2=off -y >/dev/null 2>&1 || die "lf edge m2=off"
 answers_become 1 || die "m2 off: one server answers"

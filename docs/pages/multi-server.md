@@ -376,6 +376,7 @@ lf edge rm blog
 - Turning off the last server that is on needs `--force`. The site would answer 503.
 - After `lf edge rm`, the servers still serve the site to the edge only. Remove `x-landfall.tls: lb`, deploy, then point DNS at the servers.
 - `lf undo` reverts each change.
+- The edge's access log names the server that answered each request. `lf traffic -s <edge> --json` lists them per host as `upstreams`. The web UI's Edge card shows each server's requests per minute, averaged over the Traffic range, and its 4xx and 5xx.
 
 ### Deploys behind an edge
 

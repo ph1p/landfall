@@ -66,6 +66,8 @@ ${AWK_JSON}
   L[h SUBSEP bucket(ms)]++
   S[h SUBSEP substr(t, 1, B) SUBSEP int(s / 100)]++
   PA[h SUBSEP p]++; if (s >= 400) { PE[h SUBSEP p]++; E[h SUBSEP s " " p]++ }
+  # The backend that answered: on an edge, which server of the group (lf edge).
+  u = str("ServiceAddr"); if (u != "") { U[h SUBSEP u]++; if (s >= 500) U5[h SUBSEP u]++; else if (s >= 400) U4[h SUBSEP u]++ }
   c = str("ClientHost"); I[h SUBSEP c]++
   # What the landfall-http jail of fail2ban counts: 400-405, never the /_lf/ paths of landfall.
   if (s >= 400 && s <= 405 && index(p, "/_lf/") != 1) IE[h SUBSEP c]++
@@ -80,6 +82,7 @@ END {
   for (x in PA) { split(x, a, SUBSEP); print "P\t" a[1] "\t" a[2] "\t" PA[x] "\t" PE[x] + 0 }
   for (x in I) { split(x, a, SUBSEP); print "I\t" a[1] "\t" a[2] "\t" I[x] "\t" IE[x] + 0 }
   for (x in E) { split(x, a, SUBSEP); print "E\t" a[1] "\t" a[2] "\t" E[x] }
+  for (x in U) { split(x, a, SUBSEP); print "U\t" a[1] "\t" a[2] "\t" U[x] "\t" U4[x] + 0 "\t" U5[x] + 0 }
 }' | LC_ALL=C sort -t"$T" -k1,1 -k2,2 -k4,4nr | awk -F'\t' '($1 != "P" && $1 != "I" && $1 != "E") || n[$1 FS $2]++ < 10'
 exit 0
 `;
@@ -174,7 +177,7 @@ export function parseTraffic(out: string, secs: number, now = new Date()): Traff
     else if (f[0] === "E") {
       const i = f[2].indexOf(" ");
       host(f[1]).errors.push({ status: Number(f[2].slice(0, i)), path: f[2].slice(i + 1), count: Number(f[3]) });
-    }
+    } else if (f[0] === "U") (host(f[1]).upstreams ??= []).push({ addr: f[2], count: Number(f[3]), "4xx": Number(f[4]) || 0, "5xx": Number(f[5]) || 0 });
   }
   t.hosts = [...hosts.values()]
     .map((x) => ({ ...x, ...summarize(x.codes, x.hist), series: keys.map((at) => ({ at, ...(x.series.get(at) ?? zero()) })) }))

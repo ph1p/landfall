@@ -28,6 +28,27 @@ export interface HostTraffic extends Detail {
   site?: string;
   /** Latency histogram: bucket k counts requests up to 2^(k/4) ms. */
   hist: Record<string, number>;
+  /** The backends (Traefik's ServiceAddr, ip:port) that answered, with their errors: on an edge, the group's servers. */
+  upstreams?: Upstream[];
+}
+
+export interface Upstream {
+  addr: string;
+  count: number;
+  "4xx": number;
+  "5xx": number;
+}
+
+/** What hosts' backends answered, summed by address without the port ("10.0.0.2", "fd00::2"). */
+export function upstreamsByIp(hosts: HostTraffic[]): Map<string, Omit<Upstream, "addr">> {
+  const out = new Map<string, Omit<Upstream, "addr">>();
+  for (const h of hosts)
+    for (const u of h.upstreams ?? []) {
+      const ip = u.addr.replace(/:\d+$/, "").replace(/^\[(.*)\]$/, "$1");
+      const x = out.get(ip) ?? { count: 0, "4xx": 0, "5xx": 0 };
+      out.set(ip, { count: x.count + u.count, "4xx": x["4xx"] + u["4xx"], "5xx": x["5xx"] + u["5xx"] });
+    }
+  return out;
 }
 
 /**

@@ -15,6 +15,7 @@ import { GroupRunsCard } from "./runs";
 import { GroupAutoscaleCard, GroupLoadCard, GroupTrafficCard } from "./load";
 import { Actions, Badge, Btn, Card, CardHead, Dot, Empty, MONO, NUM, Note, Sub, Table, cx, pending } from "../../ui/kit";
 import { Layers } from "lucide-react";
+import { upstreamsByIp } from "../../../../core/traefik/traffic-merge";
 
 const DOCS = "https://ph1p.github.io/landfall/multi-server";
 
@@ -168,6 +169,13 @@ function edgeWeight(site: string, edge: string, m: EdgeServer) {
 /** The edge in front of the group: which servers it sends requests to, their weights and health. */
 function EdgeCard({ site, edge }: { site: string; edge: NonNullable<GroupSiteView["edge"]> }) {
   const v = edge.view;
+  // Which server answered, from the edge's access log (the Traffic card below loads it).
+  const t = S.traffic[edge.server]?.data;
+  const answered = t && v ? upstreamsByIp(t.hosts.filter((h) => v.hosts.includes(h.host))) : undefined;
+  const perMin = (n: number) => {
+    const r = n / (t!.since / 60);
+    return r && r < 10 ? r.toFixed(1) : String(Math.round(r));
+  };
   return (
     <Card>
       <CardHead>
@@ -179,54 +187,71 @@ function EdgeCard({ site, edge }: { site: string; edge: NonNullable<GroupSiteVie
       {!v ? (
         <div className="px-4.5 py-3.5 text-md text-bad">{edge.error}</div>
       ) : (
-        <Table cols={[["server"], ["address"], ["weight", NUM], ["state"], ["health"], [""]]}>
-          {v.servers.map((m) => (
-            <tr key={m.name}>
-              <td className="font-[550]">{m.name}</td>
-              <td className={MONO}>{m.ip}</td>
-              <td className={cx(MONO, NUM)}>{m.weight}</td>
-              <td className={cx(m.off ? "faint" : "dim")}>{m.off ? "off" : m.drain ? "draining" : "on"}</td>
-              <td title={v.healthcheck ? undefined : "No x-landfall.healthcheck: the edge does not check the servers"}>
-                {m.healthy === undefined ? (
-                  <span className="faint">?</span>
-                ) : m.healthy ? (
-                  <span className="text-ok">up</span>
-                ) : (
-                  <span className="text-bad">down</span>
-                )}
+        <Table cols={[["server"], ["address"], ["weight", NUM], ["req/min", NUM], ["4xx", NUM], ["5xx", NUM], ["state"], ["health"], [""]]}>
+          {v.servers.map((m) => {
+            const a = answered && (answered.get(m.ip) ?? { count: 0, "4xx": 0, "5xx": 0 });
+            // – while the edge's traffic loads; a zero is faint, an error count coloured.
+            const cell = (n: number | undefined, hot = "", show: (n: number) => string = String) => (
+              <td
+                className={cx(MONO, NUM, n ? hot : "faint")}
+                title={
+                  a ? `Average over the last ${S.since}, from ${edge.server}'s access log` : (S.traffic[edge.server]?.error ?? "Loading the edge's traffic")
+                }
+              >
+                {n === undefined ? "–" : show(n)}
               </td>
-              <td className="text-right whitespace-nowrap">
-                {m.off ? (
-                  <Btn
-                    cls="sm"
-                    on={() =>
-                      edgeRun(
-                        site,
-                        edge.server,
-                        `${m.name}=on`,
-                        `Put ${m.name} back in the edge?`,
-                        `${edge.server} sends requests for ${site} to ${m.name} again.`,
-                        "Turn on",
-                      )
-                    }
-                  >
-                    On
+            );
+            return (
+              <tr key={m.name}>
+                <td className="font-[550]">{m.name}</td>
+                <td className={MONO}>{m.ip}</td>
+                <td className={cx(MONO, NUM)}>{m.weight}</td>
+                {cell(a?.count, "", perMin)}
+                {cell(a?.["4xx"], "text-warn")}
+                {cell(a?.["5xx"], "text-bad")}
+                <td className={cx(m.off ? "faint" : "dim")}>{m.off ? "off" : m.drain ? "draining" : "on"}</td>
+                <td title={v.healthcheck ? undefined : "No x-landfall.healthcheck: the edge does not check the servers"}>
+                  {m.healthy === undefined ? (
+                    <span className="faint">?</span>
+                  ) : m.healthy ? (
+                    <span className="text-ok">up</span>
+                  ) : (
+                    <span className="text-bad">down</span>
+                  )}
+                </td>
+                <td className="text-right whitespace-nowrap">
+                  {m.off ? (
+                    <Btn
+                      cls="sm"
+                      on={() =>
+                        edgeRun(
+                          site,
+                          edge.server,
+                          `${m.name}=on`,
+                          `Put ${m.name} back in the edge?`,
+                          `${edge.server} sends requests for ${site} to ${m.name} again.`,
+                          "Turn on",
+                        )
+                      }
+                    >
+                      On
+                    </Btn>
+                  ) : (
+                    <Btn
+                      cls="sm"
+                      on={() => edgeOff(site, edge.server, m, v.servers)}
+                      title={`Stop sending requests to ${m.name} (lf edge ${site} ${m.name}=off)`}
+                    >
+                      Off
+                    </Btn>
+                  )}{" "}
+                  <Btn cls="sm" on={() => edgeWeight(site, edge.server, m)} title={`lf edge ${site} ${m.name}=<weight>`}>
+                    Weight
                   </Btn>
-                ) : (
-                  <Btn
-                    cls="sm"
-                    on={() => edgeOff(site, edge.server, m, v.servers)}
-                    title={`Stop sending requests to ${m.name} (lf edge ${site} ${m.name}=off)`}
-                  >
-                    Off
-                  </Btn>
-                )}{" "}
-                <Btn cls="sm" on={() => edgeWeight(site, edge.server, m)} title={`lf edge ${site} ${m.name}=<weight>`}>
-                  Weight
-                </Btn>
-              </td>
-            </tr>
-          ))}
+                </td>
+              </tr>
+            );
+          })}
         </Table>
       )}
     </Card>

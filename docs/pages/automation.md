@@ -49,6 +49,7 @@ This page is the contract for running `lf` unattended. For CI, see also [Deploy 
 - `traefik status` includes `unknownHosts` when there is a container: what port 443 answers for a made-up hostname. `state` is `refused`, `default-cert` (browsers warn), `cert` (with `subject`) or `unreachable` (with `error`).
 - `traefik strict-tls` prints `{container, own, unknownHosts}`, with `unknownHosts` as in `traefik status`.
 - `traffic <site>` lists `ips`, each with `count` and `errors` (answers 400-405 outside `/_lf/`, what fail2ban's `landfall-http` jail counts). `f2bWeb` is `true` when `lf fail2ban web on` is in place, never for a tenant login.
+- Each host in `traffic` has `upstreams` when Traefik logged the backend that answered: `addr` (ip:port), `count`, `4xx` and `5xx`. On an edge, `addr` is a server of the group.
 - `fail2ban web` prints `{fail2ban, on, flood, ignore, mode, stale, jails, noIpv6}`, and `problem` when `web on` would refuse. `mode` is `bridge` or `host`; `stale` means the jails read the log of a Traefik that is gone.
 - `traefik dns` prints `{server, challenge, provider, vars}`. `challenge` is `http` or `dns`; `vars` are the variable names, never their values.
 - `traefik behind` prints `{server, behind, proxyProtocol}`. `behind` lists the trusted addresses.
