@@ -110,7 +110,7 @@ ${app}${
         ? `
 # Survive deploys and rollbacks; \`lf sites rm --volumes\` deletes them.
 volumes:
-${[...(db ? ["db"] : []), ...volumes.map(volumeName)].map((v) => `  ${v}:\n`).join("")}`
+${db ? "  db:\n" : ""}${volumes.map((v) => `  ${volumeName(v)}:\n${d.project?.localVolumes?.includes(volumeName(v)) ? "    x-landfall:\n      local: true\n" : ""}`).join("")}`
         : ""
     }`;
     if (worker) delete files["compose.override.yaml"];

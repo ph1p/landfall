@@ -31,8 +31,9 @@ const nodeMount = (i: unknown) => mountOf((i as { toJSON?: () => unknown })?.toJ
 /**
  * compose.yaml with a named volume `key` mounted at `path` in `service`, declared under the top-level
  * volumes too: plain Compose, comments and order kept. The key defaults to the path's last folders (/app/data: app-data).
+ * `local` marks the volume x-landfall.local (each server of a group keeps its own copy), also one `service` mounts at `path` already.
  */
-export function addVolumeMount(text: string, service: string, path: string, key = volumeName(path)): { compose: string; key: string } {
+export function addVolumeMount(text: string, service: string, path: string, key = volumeName(path), local = false): { compose: string; key: string } {
   if (!CONTAINER_PATH.test(path)) fail(`a volume goes on a folder in the container, like /app/data: not ${path}`);
   if (!VOLUME_KEY.test(key)) fail(`a volume name takes letters, digits, ., _ and -: not ${key}`);
   const doc = parseDocument(text);
@@ -45,16 +46,13 @@ export function addVolumeMount(text: string, service: string, path: string, key 
   const at = (p: string) => p.replace(/\/+$/, "");
   const list = s.get("volumes", true);
   const taken = isSeq(list) ? list.items.map(nodeMount).find((m) => m.path && at(m.path) === at(path)) : undefined;
-  if (taken) fail(`${service} already has ${taken.key ? `volume ${taken.key}` : "a folder"} at ${path}`);
-  const entry = doc.createNode(`${key}:${path}`);
-  if (isSeq(list)) list.items.push(entry);
-  else {
-    const seq = new YAMLSeq();
-    seq.items.push(entry);
-    s.set("volumes", seq);
-  }
+  if (taken && !(local && taken.key)) fail(`${service} already has ${taken.key ? `volume ${taken.key}` : "a folder"} at ${path}`);
+  if (taken) key = taken.key!;
+  else if (isSeq(list)) list.items.push(doc.createNode(`${key}:${path}`));
+  else s.set("volumes", doc.createNode([`${key}:${path}`]));
   const top = doc.get("volumes", true);
-  if (!isMap(top) || !top.has(key)) doc.setIn(["volumes", key], doc.createNode({}, { flow: true }));
+  if (!isMap(top) || !top.has(key) || (local && !isMap(top.get(key, true)))) doc.setIn(["volumes", key], doc.createNode({}, { flow: !local }));
+  if (local) doc.setIn(["volumes", key, "x-landfall", "local"], true);
   return { compose: doc.toString(), key };
 }
 

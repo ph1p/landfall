@@ -78,10 +78,15 @@ So a group deploy refuses:
 - a named volume, unless you mark it as fine to start empty on each server, or its service runs on the primary only;
 - a writable bind mount outside the release folder, like `/srv/uploads`.
 
-`lf volume add` in a group's folder says so too. For an app, it refuses: an app cannot mark a volume `local` or pin it.
+`lf volume add` in a group's folder says so too. For an app, it refuses without `--local`.
 
 Keep the data outside the servers (a database server, object storage).
-A volume that only holds a cache can stay, marked `local`:
+A volume that only holds a cache can stay, marked `local`: each server keeps its own copy, starting empty.
+
+```sh
+lf volume add /app/cache --local        # an app: .landfall.json lists app-cache in localVolumes; also marks a volume it keeps already
+lf volume add web:/cache --local        # compose.yaml: marks the volume as below
+```
 
 ```yaml
 volumes:

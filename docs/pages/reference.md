@@ -115,7 +115,7 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 | `lf tunnels [--json]` | Open tunnels here. |
 | `lf sites rm <name> [--volumes] [--skip-hook name...] [--skip-hooks]` | Deletes the site. Volumes and backups stay; `--volumes` deletes volumes after a backup (undoable). A failing `predestroy` [hook](hooks.md) stops it. |
 | `lf volumes [name] [--json]` | Size, mounts, backups. Alias: `volume ls`. |
-| `lf volume add [name] [service:]<path> [--as key]` | Keeps a container folder in a named volume, via `compose.yaml` or `.landfall.json`; `lf deploy` applies it. |
+| `lf volume add [name] [service:]<path> [--as key] [--local]` | Keeps a container folder in a named volume, via `compose.yaml` or `.landfall.json`; `lf deploy` applies it. `--local`: each server of a group keeps its own copy, starting empty. |
 | `lf volume rm [name] <volume> [--service s] [--data]` | Unmounts it (`--service`: from one). `--data` deletes it on the server after a backup (undoable). |
 | `lf volume backup [name] [volume] [--schedule hourly\|daily\|weekly\|off] [--keep n] [--offsite host:path]` | `.tar.gz` of a volume (default: all) in `backups/`; a database on it pauses. `--schedule`: cron. `--offsite`: mirror to another host. |
 | `lf volume backup rm [name] <backup...>` | Not undoable. |
@@ -251,6 +251,7 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 | `build` | static: runs locally before the upload. An app: runs on the server, in its image |
 | `start` | an app without a Dockerfile: its start command (default: the framework's) |
 | `volumes` | app, Dockerfile or image: folders in the container that outlive deploys |
+| `localVolumes` | of `volumes`, by name (`/app/cache`: `app-cache`), those each server of a group keeps its own copy of (`lf volume add --local`) |
 | `worker` | app, Dockerfile or image: runs without a port or a domain |
 | `gitignore` | leave out of the upload what the folder's `.gitignore` files ignore |
 | `exclude` / `include` | more to leave out / to send anyway, in `.gitignore` syntax |

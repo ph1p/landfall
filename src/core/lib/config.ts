@@ -341,6 +341,8 @@ export interface ProjectConfig {
   start?: string;
   /** App, Dockerfile or image: folders in the container that outlive deploys (named volumes). */
   volumes?: string[];
+  /** Of `volumes`, by name (/app/cache: app-cache), those each server of a group keeps its own copy of, starting empty: a group deploy accepts them. */
+  localVolumes?: string[];
   /** App, Dockerfile or image: runs without a port or a domain (a bot, a queue consumer). */
   worker?: boolean;
   /** Upload: also leave out what the folder's .gitignore files ignore. */

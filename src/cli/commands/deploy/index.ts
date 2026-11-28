@@ -450,7 +450,14 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
             ? {}
             : {
                 "compose.yaml": withBeside(
-                  generatedCompose(kind, { port: worker ? undefined : port, image: send ? sentImage : image, sent: send, app: app?.name, volumes }),
+                  generatedCompose(kind, {
+                    port: worker ? undefined : port,
+                    image: send ? sentImage : image,
+                    sent: send,
+                    app: app?.name,
+                    volumes,
+                    local: project.localVolumes,
+                  }),
                 ),
                 ...(kind === "static" && { "nginx.conf": nginxConf(spa) }),
               };

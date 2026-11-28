@@ -427,8 +427,12 @@ Writes it into this folder's project: compose.yaml gets the mount and the volume
 an app, Dockerfile or image keeps the path in .landfall.json. Redeploy to apply.
 
   lf volume add /app/data                          the app's /app/data, as volume app-data
-  lf volume add web:/data/content --as content     a service of compose.yaml`,
-  options: { as: { type: "string", desc: "compose.yaml: the volume's name (default: from the path, /app/data: app-data)" } },
+  lf volume add web:/data/content --as content     a service of compose.yaml
+  lf volume add /app/cache --local                 a group: each server keeps its own copy, starting empty`,
+  options: {
+    as: { type: "string", desc: "compose.yaml: the volume's name (default: from the path, /app/data: app-data)" },
+    local: { type: "boolean", desc: "each server of a group keeps its own copy, starting empty (a cache): a group deploy accepts it" },
+  },
   async run(pos, o) {
     if (!pos.length || pos.length > 2) fail("lf volume add [name] [service:]<path>");
     const d = here(pos.length > 1 ? pos[0] : undefined) ?? fail(`no ${PROJECT_FILE} here: run it in the folder that deploys the site (deploy it once first)`);
@@ -437,29 +441,32 @@ an app, Dockerfile or image keeps the path in .landfall.json. Redeploy to apply.
     const path = m ? m[2] : spec;
     if (!CONTAINER_PATH.test(path)) fail(`a volume goes on a folder in the container, like /app/data: not ${path}`);
     if (d.kind === "static") fail("a static site has no container to keep folders of: deploy an app, a Dockerfile or a compose.yaml");
-    // Each server of a group would keep its own copy: lf deploy refuses that unless compose.yaml pins the service or
-    // marks the volume local, which an app cannot say.
+    // Each server of a group would keep its own copy: lf deploy refuses that unless the volume is local or its service pinned.
     const group = projectGroup(d.project);
-    const copies = group.length > 1 && `${d.name} runs on ${group.join(", ")}, and each server would keep its own copy of ${path}`;
-    if (copies && d.kind !== "compose") fail(`${copies}: keep the data outside the servers, or deploy a compose.yaml that pins the service to the primary`);
+    const copies = !o.local && group.length > 1 && `${d.name} runs on ${group.join(", ")}, and each server would keep its own copy of ${path}`;
+    if (copies && d.kind !== "compose") fail(`${copies}: keep the data outside the servers, or, if each server may start empty, lf volume add ${spec} --local`);
+    const per = o.local ? ", one copy per server" : "";
     if (d.kind === "compose") {
       const services = d.analysis?.services.map((x) => x.name) ?? [];
       const service = m?.[1] ?? (services.length === 1 ? services[0] : fail(`which service? lf volume add <service>:${path} (${services.join(", ")})`));
       const file = join(d.path, d.compose!);
-      const { compose, key } = addVolumeMount(fs.readFileSync(file, "utf8"), service, path, o.as);
+      const { compose, key } = addVolumeMount(fs.readFileSync(file, "utf8"), service, path, o.as, o.local);
       fs.writeFileSync(file, compose);
-      ok(`${d.compose}: ${service} keeps ${path} in volume ${key}`);
-      const doc = parse(compose);
-      if (copies && !doc.services?.[service]?.["x-landfall"]?.server && !doc.volumes?.[key]?.["x-landfall"]?.local)
+      ok(`${d.compose}: ${service} keeps ${path} in volume ${key}${per}`);
+      const doc = copies && parse(compose);
+      if (doc && !doc.services?.[service]?.["x-landfall"]?.server && !doc.volumes?.[key]?.["x-landfall"]?.local)
         warn(`${copies}, so lf deploy refuses it: ${GROUP_VOLUME_FIX}`);
       return redeployHint();
     }
     if (m && m[1] !== "app") fail(`an app has one service, app: lf volume add ${path}`);
     if (o.as && o.as !== volumeName(path)) fail(`an app's volume is named after its path (${volumeName(path)}): --as is for compose.yaml`);
     const have = d.volumes ?? [];
-    if (have.some((v) => volumeName(v) === volumeName(path))) fail(`the app already keeps ${path} (volume ${volumeName(path)})`);
-    saveProject(d.path, { ...d.project!, volumes: [...have, path] });
-    ok(`${PROJECT_FILE}: the app keeps ${path} in volume ${volumeName(path)}`);
+    const key = volumeName(path);
+    const kept = have.some((v) => volumeName(v) === key);
+    if (kept && !o.local) fail(`the app already keeps ${path} (volume ${key})`);
+    const local = d.project?.localVolumes ?? [];
+    saveProject(d.path, { ...d.project!, volumes: kept ? have : [...have, path], ...(o.local && { localVolumes: [...new Set([...local, key])] }) });
+    ok(`${PROJECT_FILE}: the app keeps ${path} in volume ${key}${per}`);
     redeployHint();
   },
 });
@@ -524,7 +531,8 @@ function unmount(d: ReturnType<typeof detectProject>, key: string, service?: str
   const gone = have.filter((p) => volumeName(p) === key);
   if (!gone.length) return false;
   if (service && service !== "app") fail(`an app has one service, app: leave out --service`);
-  saveProject(d.path, { ...d.project!, volumes: have.filter((p) => !gone.includes(p)) });
+  const local = d.project?.localVolumes?.filter((k) => k !== key);
+  saveProject(d.path, { ...d.project!, volumes: have.filter((p) => !gone.includes(p)), localVolumes: local?.length ? local : undefined });
   ok(`${PROJECT_FILE}: the app no longer keeps ${gone.join(", ")}`);
   return true;
 }

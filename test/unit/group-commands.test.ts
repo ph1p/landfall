@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, test, vi } from "vitest";
@@ -296,4 +296,24 @@ test("site.json's group: the servers, and those that left it; one server ends it
   expect(groupMeta({ servers: ["a", "b"], left: ["c"] }, ["a", "b", "c"], false)).toEqual({ servers: ["a", "b", "c"] });
   expect(groupMeta({ servers: ["a", "b"] }, undefined, true)).toEqual({ servers: ["a", "b"] });
   expect(groupMeta({ servers: ["a", "b"] }, undefined, false)).toBeUndefined();
+});
+
+test("volume add on a group: an app's volume only with --local, which .landfall.json keeps", async () => {
+  const { volumeAdd, volumeRemove } = await import("../../src/cli/commands/volume");
+  const app = mkdtempSync(join(tmpdir(), "lf-group-volume-"));
+  writeFileSync(join(app, "Dockerfile"), "FROM alpine\n");
+  writeFileSync(join(app, ".landfall.json"), JSON.stringify({ name: "shop", servers: ["a", "b"] }));
+  const cwd = process.cwd();
+  process.chdir(app);
+  try {
+    await expect(volumeAdd.run(["/app/cache"], {} as any, [])).rejects.toThrow("lf volume add /app/cache --local");
+    await volumeAdd.run(["/app/cache"], { local: true } as any, []);
+    await volumeAdd.run(["/app/cache"], { local: true } as any, []);
+    const saved = () => JSON.parse(readFileSync(join(app, ".landfall.json"), "utf8"));
+    expect(saved()).toMatchObject({ volumes: ["/app/cache"], localVolumes: ["app-cache"] });
+    await volumeRemove.run(["app-cache"], {} as any, []);
+    expect(saved().localVolumes).toBeUndefined();
+  } finally {
+    process.chdir(cwd);
+  }
 });

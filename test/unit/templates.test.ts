@@ -216,6 +216,8 @@ describe("templates", () => {
     const worker = generatedCompose("dockerfile", { app: "Python", volumes: ["/app/data"] });
     expect(worker).not.toContain("x-landfall");
     expect(YAML.parse(worker)).toMatchObject({ services: { app: { volumes: ["app-data:/app/data"] } }, volumes: { "app-data": {} } });
+    const local = YAML.parse(generatedCompose("dockerfile", { volumes: ["/app/data", "/app/cache"], local: ["app-cache"] }));
+    expect(local.volumes).toEqual({ "app-data": {}, "app-cache": { "x-landfall": { local: true } } });
     expect(analyze(YAML.parse(worker), "/x")).toMatchObject({ errors: [], warnings: [expect.stringMatching(/no service is routed/)] });
     // backing services keep their settings (uninterpolated), lose their published ports, and the app depends on them
     const raw =
