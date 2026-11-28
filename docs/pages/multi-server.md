@@ -384,6 +384,8 @@ lf undo 4 -s vps2
 - A server that left the group but still runs the site shows with an **outside group** badge. Sync does not change it.
 - With an edge in .landfall.json, the group view shows an **Edge** card: each server's address, weight, state and health.
   **On**, **Off** and **Weight** run `lf edge <site> <server>=on|off|<weight> --edge <edge>`.
+- The group view has a **Group runs** card: the runs that went to several of its servers, with each server's entry.
+  **Undo** runs `lf undo <run id> -s <servers>`.
 - A server's Settings have a **Private networks** card: its address in each network and when each peer last talked.
   **Add** runs `lf network add <network> <server> [<other>]`; **Take out** runs `lf network rm <network> <server>`.
 - A server's private address is in its Settings, next to **private address**. Change runs `lf server config <server> --private-ip <ip>`.

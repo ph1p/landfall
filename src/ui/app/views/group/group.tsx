@@ -9,6 +9,7 @@ import { ifOk, run } from "../../lib/jobs";
 import { confirmDlg, dialog } from "../../ui/dialog";
 import { DEPLOY_HOOKS } from "../../../../core/site/hook-names";
 import { hookChoice } from "../hooks";
+import { GroupRunsCard } from "./runs";
 import { Actions, Badge, Btn, Card, CardHead, Dot, Empty, MONO, NUM, Note, Sub, Table, cx, pending } from "../../ui/kit";
 import { Layers } from "lucide-react";
 
@@ -360,6 +361,7 @@ export function GroupView({ site }: { site: string }) {
         </Table>
       </Card>
       {v.edge && <EdgeCard site={site} edge={v.edge} />}
+      <GroupRunsCard servers={g.servers} />
       <Card>
         <CardHead>Domains</CardHead>
         <div className="px-4.5 py-3.5 text-md">
