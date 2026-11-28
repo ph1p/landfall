@@ -21,6 +21,7 @@ import {
   type AutoscaleView,
 } from "../../core/site/autoscale";
 import { GROUP_TIMEOUT, within } from "../../core/views/group";
+import { readEach } from "../group";
 import type { AutoscaleRule } from "../../core/site/meta";
 import { ensureTools } from "../../core/ssh/privilege";
 import { runScript } from "../../core/ssh/ssh";
@@ -263,14 +264,11 @@ Undoable with lf undo.`,
   },
   // A group: the rules once, the count on each server and their sum.
   async groupRead(site, group) {
-    const reads = await Promise.all(
-      group.map(({ name, server }) =>
-        within(readAutoscale(server, site), GROUP_TIMEOUT, name).then(
-          (view) => ({ name, view }),
-          (e) => (warn(`${name}: ${e?.message ?? e}`), { name, view: undefined }),
-        ),
-      ),
-    );
+    const answers = await readEach(group, (t) => within(readAutoscale(t.server, site), GROUP_TIMEOUT, t.name));
+    const reads = answers.map((a) => {
+      if (a.error !== undefined) warn(`${a.name}: ${a.error}`);
+      return { name: a.name, view: a.error === undefined ? a.value : undefined };
+    });
     const rows = autoscaleGroupRows(reads);
     if (!rows.length) return info(`${site} does not scale on its own (lf autoscale ${site} <service>=<min>-<max> turns it on)`);
     table([["SERVICE", "MIN", "MAX", "CPU", ...group.map((g) => g.name), "TOTAL"].map((h) => c.dim(h)), ...rows]);
