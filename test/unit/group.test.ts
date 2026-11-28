@@ -105,6 +105,13 @@ describe("-s a,b and the group of this folder", () => {
     expect(loadProject(proj)?.servers).toEqual(["a", "b"]);
     expect(knownGroups([proj, other, proj, join(dir, "missing")])).toEqual([{ site: "blog", servers: ["a", "b"], path: proj }]);
   });
+
+  test("knownGroups keeps the edge; a broken edge is left out, the group stays", () => {
+    project({ servers: ["a", "b"], edge: "c" });
+    expect(knownGroups([proj])).toEqual([{ site: "blog", servers: ["a", "b"], path: proj, edge: "c" }]);
+    project({ servers: ["a", "b"], edge: "nope" });
+    expect(knownGroups([proj])).toEqual([{ site: "blog", servers: ["a", "b"], path: proj }]);
+  });
 });
 
 describe("groupViewOf", () => {
@@ -175,5 +182,28 @@ describe("groupViewOf", () => {
       { kind: "outside", server: "c", detail: "blog runs on c, which is not in the group: lf sites rm blog -s c, or add it to servers" },
     ]);
     expect(v.health).toBe("drift");
+  });
+
+  test("edge: tls edge, and drift for a server the edge does not know or one it knows outside the group", () => {
+    const m = (name: string) => ({ name, ip: `10.0.0.${name === "a" ? 2 : 3}`, weight: 1 });
+    const view = { site: "blog", edge: "e", hosts: ["blog.dev"], servers: [m("a"), m("c")], healthcheck: null, sticky: null };
+    const v = groupViewOf(
+      "blog",
+      [
+        { server: "a", overview: ov(site("1")) },
+        { server: "b", overview: ov(site("1")) },
+      ],
+      "lb",
+      [],
+      { server: "e", view },
+    );
+    expect(v.tls).toBe("edge");
+    expect(v.edge?.view?.servers.map((s) => s.name)).toEqual(["a", "c"]);
+    expect(v.drift.map((d) => [d.kind, d.server])).toEqual([
+      ["edge", "b"],
+      ["edge", "c"],
+    ]);
+    const unread = groupViewOf("blog", [{ server: "a", overview: ov(site("1")) }], "lb", [], { server: "e", error: "no edge for blog" });
+    expect([unread.tls, unread.drift]).toEqual(["lb", []]);
   });
 });

@@ -226,7 +226,8 @@ async function groupRead(site: string): Promise<Response> {
   const servers = g.servers.map((n) => resolveServer(n));
   const t = servers.find((s) => s.server.tenant);
   if (t) return failure(`a group view reads every server as its admin; ${t.name} is a tenant login`, 403);
-  return json(await groupView(site, servers));
+  const edge = g.edge ? resolveServer(g.edge) : undefined;
+  return json(await groupView(site, servers, edge?.server.tenant ? undefined : edge));
 }
 
 export async function api(req: Request, path: string[], policy: JobArgsPolicy): Promise<Response> {

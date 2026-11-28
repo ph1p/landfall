@@ -195,6 +195,7 @@ lf sync blog -s vps1,vps2
 - `scale`: another number of containers per service.
 - `missing`: the site is not on that server.
 - `outside`: a server that left the group still runs the site, and serves its domains. `lf sites info` marks it `outside group`.
+- `edge`: the [edge](#an-edge-in-front) does not send requests to a server of the group, or sends them to one outside it. `lf edge add` again fixes it.
 
 landfall knows a group's servers from `site.json` on each of them: a group deploy writes them there, with the servers that left.
 `lf sites info` checks those servers too, if this machine knows them (`lf server ls`).

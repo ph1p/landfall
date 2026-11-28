@@ -1,11 +1,12 @@
 // A group: one site that runs on several servers (.landfall.json's `servers`). Read here as one object: a row per
 // server and what differs between them (drift). lf sites info --json prints it; the web UI's group view reads it.
-import { loadConfig, loadProject, projectGroup, type Server } from "../lib/config";
+import { loadConfig, loadProject, projectEdge, projectGroup, type Server } from "../lib/config";
 import { overview, type Overview } from "../server/overview";
 import { currentRelease } from "../site/meta";
 import { scaleView } from "../site/scale";
 import { statusKind } from "../site/status";
 import { certMode } from "../traefik/dns";
+import { edgeView, readEdge, type EdgeView } from "../traefik/edge";
 
 /** One server of a group. */
 export interface GroupServer {
@@ -26,7 +27,7 @@ export interface GroupServer {
   outside?: boolean;
 }
 
-export type DriftKind = "release" | "scale" | "missing" | "outside";
+export type DriftKind = "release" | "scale" | "missing" | "outside" | "edge";
 
 /** What lf sites info --json prints for a site with several servers. */
 export interface GroupSiteView {
@@ -36,10 +37,14 @@ export interface GroupSiteView {
   /** The domains of the site, as the primary serves them. */
   domains: string[];
   /** How certificates are made: "http" (each server answers Let's Encrypt on port 80), "dns" (lf traefik dns on every
-   * server), "lb" (lf traefik behind on every server: the balancer ends TLS). Mixed settings count as "http". */
+   * server), "lb" (lf traefik behind on every server: the balancer ends TLS), "edge" (an edge server gets them and
+   * balances to the group). Mixed settings count as "http". */
   tls: "http" | "dns" | "lb" | "edge";
   servers: GroupServer[];
-  /** Where a server differs from the primary: another release or scale, no site at all, or a site outside the group. */
+  /** The edge in front of the group (edge in .landfall.json): its view, or why it was not read. */
+  edge?: { server: string; view?: EdgeView; error?: string };
+  /** Where a server differs from the primary: another release or scale, no site at all, a site outside the group, or
+   * a server the edge does not send to (or sends to, outside the group). */
   drift: { kind: DriftKind; server: string; detail: string }[];
   /** ok: every server reached, on the same release, running. drift: they differ. down: one is unreachable or not running. */
   health: "ok" | "drift" | "down";
@@ -59,6 +64,7 @@ export function groupViewOf(
   reads: { server: string; overview?: Overview; error?: string }[],
   tls: GroupSiteView["tls"] = "http",
   outside: { server: string; overview?: Overview }[] = [],
+  edge?: GroupSiteView["edge"],
 ): GroupSiteView {
   const servers: GroupServer[] = reads.map(({ server, overview: o, error }) => {
     if (!o) return { server, reachable: false, error: error ?? "no answer", state: "unreachable", replicas: {}, pinned: [] };
@@ -101,12 +107,27 @@ export function groupViewOf(
       detail: `${site} runs on ${server}, which is not in the group: lf sites rm ${site} -s ${server}, or add it to servers`,
     });
   }
+  // The edge balances to the servers it knows: one the group gained needs lf edge add again, one it lost goes.
+  const behind = edge?.view?.servers.map((m) => m.name);
+  if (behind) {
+    for (const { server } of reads)
+      if (!behind.includes(server))
+        drift.push({ kind: "edge", server, detail: `the edge ${edge!.server} does not send requests to ${server}: lf edge add ${edge!.server} ${site}` });
+    for (const server of behind)
+      if (!reads.some((r) => r.server === server))
+        drift.push({
+          kind: "edge",
+          server,
+          detail: `the edge ${edge!.server} sends requests to ${server}, which is not in the group: lf edge add ${edge!.server} ${site}`,
+        });
+  }
   const main = reads[0]?.overview?.sites.find((s) => s.meta.name === site);
   return {
     site,
     primary: primary?.server ?? "",
     domains: main?.domains ?? reads.flatMap((r) => r.overview?.sites.find((s) => s.meta.name === site)?.domains ?? []).filter((d, i, a) => a.indexOf(d) === i),
-    tls,
+    tls: edge?.view ? "edge" : tls,
+    ...(edge && { edge }),
     servers,
     drift,
     health: down ? "down" : drift.length ? "drift" : "ok",
@@ -122,8 +143,14 @@ export function within<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
   return Promise.race([p, late]).finally(() => clearTimeout(timer));
 }
 
-/** Reads every server of the group at once, each within `ms`. */
-export async function groupView(site: string, servers: { name: string; server: Server }[], ms = GROUP_TIMEOUT): Promise<GroupSiteView> {
+/** Reads every server of the group at once, each within `ms`, and the edge in front of it. */
+export async function groupView(
+  site: string,
+  servers: { name: string; server: Server }[],
+  edge?: { name: string; server: Server },
+  ms = GROUP_TIMEOUT,
+): Promise<GroupSiteView> {
+  const edgeRead = edge && readEdgeView(site, edge, ms);
   const reads = await Promise.all(
     servers.map(async ({ name, server }) => {
       try {
@@ -147,7 +174,18 @@ export async function groupView(site: string, servers: { name: string; server: S
   const outside = await Promise.all(
     left.map(async (name) => ({ server: name, overview: await within(overview(known[name]), ms, name).catch(() => undefined) })),
   );
-  return groupViewOf(site, reads, modes.size === 1 ? [...modes][0] : "http", outside);
+  return groupViewOf(site, reads, modes.size === 1 ? [...modes][0] : "http", outside, await edgeRead);
+}
+
+async function readEdgeView(site: string, edge: { name: string; server: Server }, ms: number): Promise<GroupSiteView["edge"]> {
+  try {
+    const { state, status } = await within(readEdge(edge.server, site), ms, edge.name);
+    return state
+      ? { server: edge.name, view: edgeView(edge.name, state, status) }
+      : { server: edge.name, error: `no edge for ${site}: lf edge add ${edge.name} ${site}` };
+  } catch (e: any) {
+    return { server: edge.name, error: e?.message ?? String(e) };
+  }
 }
 
 /** A group the web UI lists: a site, its servers and the project folder whose .landfall.json names them. */
@@ -155,6 +193,8 @@ export interface GroupEntry {
   site: string;
   servers: string[];
   path: string;
+  /** The edge in front of it: edge in .landfall.json. */
+  edge?: string;
 }
 
 /** The groups of these project folders: each one whose .landfall.json lists two or more servers. A broken file is skipped. */
@@ -164,7 +204,12 @@ export function knownGroups(paths: string[]): GroupEntry[] {
     try {
       const p = loadProject(path);
       const servers = projectGroup(p);
-      if (p && servers.length > 1 && !out.some((g) => g.site === p.name)) out.push({ site: p.name, servers, path });
+      if (!p || servers.length < 2 || out.some((g) => g.site === p.name)) continue;
+      let edge: string | undefined;
+      try {
+        edge = projectEdge(p);
+      } catch {}
+      out.push({ site: p.name, servers, path, ...(edge && { edge }) });
     } catch {}
   }
   return out;

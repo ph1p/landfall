@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { defineCommand, logOpts, paintStatus, serverOpt, splitAssignments } from "../cmd";
 import { serverTarget, siteTarget, siteTargets } from "../target";
-import { checkInt, type Server } from "../../core/lib/config";
+import { checkInt, loadProject, projectEdge, resolveServer, type Server } from "../../core/lib/config";
 import { COMPOSE_FILES, OVERRIDE_FILES, secretUsers } from "../../core/site/compose-config";
 import { currentRelease, gitLabel, projectName, SECRET_NAME, SECRETS_DIR, type SiteMeta } from "../../core/site/meta";
 import { routed, siteDomains, siteMain } from "../../core/site/routing";
@@ -76,7 +76,9 @@ export const sitesInfo = defineCommand({
   async run([n], o) {
     const targets = siteTargets(n, o.server);
     if (targets.group) {
-      const v = await groupView(targets.site, targets.servers);
+      const project = loadProject(process.cwd());
+      const edge = project?.name === targets.site ? projectEdge(project) : undefined;
+      const v = await groupView(targets.site, targets.servers, edge ? resolveServer(edge) : undefined);
       if (o.json) return void printJson(v);
       return void printGroup(v);
     }
@@ -142,6 +144,11 @@ function printGroup(v: GroupSiteView) {
       ),
     ]),
   ]);
+  if (v.edge?.view)
+    info(
+      `edge ${v.edge.server}: ${v.edge.view.servers.map((m) => `${m.name} ${m.off ? "off" : m.drain ? "draining" : m.healthy === false ? "down" : `×${m.weight}`}`).join(", ")}`,
+    );
+  else if (v.edge) warn(`edge ${v.edge.server}: ${v.edge.error}`);
   for (const d of v.drift) warn(`drift on ${d.server} (${d.kind}): ${d.detail}`);
 }
 
