@@ -1,5 +1,6 @@
 import { S, http, plural, sv, tilde } from "../../lib/store";
 import { expandHost, redirectHosts } from "../../../../core/traefik/redirects";
+import { certMode } from "../../../../core/traefik/cert-mode";
 import type { Detected, ExposureCheck, GitInfo, Redeploy } from "../../lib/types";
 import { loadGit } from "../../lib/api";
 import { run } from "../../lib/jobs";
@@ -34,17 +35,13 @@ interface DeployOpts {
 export async function deployDialog(det: Detected, o: DeployOpts = {}) {
   const p = det.project;
   const re = o.site;
-  const target = o.server ?? re?.server ?? p?.server ?? defaultServer() ?? "";
-  // A group project deploys to its servers, also from a site or a drop on one of them; else to the one target.
   const given = o.server ?? re?.server;
+  const target = given ?? p?.server ?? defaultServer() ?? "";
+  // A group project deploys to its servers, also from a site or a drop on one of them; else to the one target.
   const group = p?.servers && (!given || p.servers.includes(given)) ? p.servers : target ? [target] : [];
   /** The servers picked, in order: the first is the primary. */
   const on = (v: Values) => v.servers as string[];
   const at = (v: Values) => on(v)[0];
-  // Volumes each server of a group keeps its own copy of: lf deploy refuses those without x-landfall.local.
-  const vols = Object.entries(det.analysis?.about ?? {})
-    .filter(([, a]) => a.volumes?.length)
-    .map(([svc]) => svc);
   const name = re?.name ?? o.name ?? det.name;
   const image = det.kind === "image";
   // An image deploy without a name: the image's, as blog for ghcr.io/me/blog:1.2.
@@ -154,7 +151,7 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
             type: "custom",
             value: group,
             check: (x: string[]) => !x.length && "Pick a server",
-            render: (x: string[], set: (v: string[]) => void) => <ServerPicker value={x} set={set} group={p?.servers} edge={!!p?.edge} vols={vols} />,
+            render: (x: string[], set: (v: string[]) => void) => <ServerPicker value={x} set={set} group={p?.servers} edge={!!p?.edge} det={det} />,
           },
         ],
       },
@@ -336,12 +333,13 @@ const partial = (on: string[], group?: string[]) => !!group && group.length > 1 
  * The servers a deploy goes to, in the order picked: the first is the primary (pinned services run there).
  * Several make a group; what lf deploy refuses for one is said before the start.
  */
-function ServerPicker({ value, set, group, edge, vols }: { value: string[]; set: (v: string[]) => void; group?: string[]; edge: boolean; vols: string[] }) {
+function ServerPicker({ value, set, group, edge, det }: { value: string[]; set: (v: string[]) => void; group?: string[]; edge: boolean; det: Detected }) {
   const toggle = (n: string) => set(value.includes(n) ? value.filter((x) => x !== n) : [...value, n]);
   const several = value.length > 1;
   // Without a DNS challenge or a load balancer, only the server DNS points at gets a certificate (lf traefik dns).
-  const saved = (n: string) => S.state.servers.find((s) => s.name === n)?.saved;
-  const http = several && !edge ? value.filter((n) => !saved(n)?.dns && !saved(n)?.behind) : [];
+  const routed = det.kind !== "compose" || !!det.analysis?.routes.length;
+  const http = several && !edge && routed ? value.filter((n) => certMode(S.state.servers.find((s) => s.name === n)?.saved ?? {}) === "http") : [];
+  const kept = several ? (det.analysis?.groupKept ?? []) : [];
   return (
     <div className="grid gap-1.5">
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Servers">
@@ -375,10 +373,10 @@ function ServerPicker({ value, set, group, edge, vols }: { value: string[]; set:
           .
         </Note>
       )}
-      {several && vols.length > 0 && (
+      {kept.length > 0 && (
         <Note kind="warn">
-          {vols.join(", ")} {vols.length > 1 ? "keep" : "keeps"} data in volumes: each server would hold its own copy. lf deploy refuses a volume or bind mount
-          without <code>x-landfall: {"{ local: true }"}</code> in compose.yaml.
+          Each server would hold its own copy, so lf deploy refuses: {kept.join("; ")}. Keep the data outside the servers, or mark a volume{" "}
+          <code>x-landfall: {"{ local: true }"}</code> if each server may start empty.
         </Note>
       )}
       {several && <span className="text-sm text-dim">A group does not autodeploy: Deploy from CI (lf ci init) writes a job that deploys every server.</span>}

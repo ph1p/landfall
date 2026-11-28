@@ -23,7 +23,7 @@ vi.mock("../../src/core/ssh/ssh", async (orig) => ({
     pipes.push({ host: s.host, cmd, dir });
   },
 }));
-const { groupVolumes } = await import("../../src/core/site/compose-config");
+const { groupVolumes, longVolumes } = await import("../../src/core/site/compose-config");
 const { relayImages } = await import("../../src/core/deploy/buildlocal");
 const { undoRun } = await import("../../src/core/ssh/journal");
 const { CONFIG_PATH } = await import("../../src/core/lib/config");
@@ -61,6 +61,14 @@ describe("groupVolumes", () => {
       { cache: { "x-landfall": { local: true } } },
     );
     expect(groupVolumes(ok, DIR)).toEqual([]);
+  });
+
+  test("longVolumes reads a local file's short syntax the same way (the deploy dialog's warning)", () => {
+    const local = config(["data:/data", "cache:/cache", "./static:/static", "/srv/up:/u", "/etc/ssl:/ssl:ro", "/var/run/docker.sock:/s", "/anon"], {
+      data: {},
+      cache: { "x-landfall": { local: true } },
+    });
+    expect(groupVolumes(longVolumes(local, DIR), DIR)).toEqual(["web keeps data in the volume data", "web writes to /srv/up on the server"]);
   });
 });
 

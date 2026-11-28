@@ -4,10 +4,10 @@ import { useEffect, type ReactNode } from "react";
 import { S, plural } from "../../lib/store";
 import type { GroupSiteView, HostTraffic, Summary } from "../../lib/types";
 import { fetchTab } from "../../lib/api";
-import { mergeHosts, siteTraffic } from "../../../../core/traefik/traffic-merge";
-import { ms } from "../../../../core/lib/format";
+import { mergeHosts, siteHosts, siteTraffic } from "../../../../core/traefik/traffic-merge";
+import { cpuPct as pct } from "../../../../core/lib/format";
 import { Actions, Badge, Btn, Card, CardHead, HIDE, MONO, NUM, Sub, Table, cx } from "../../ui/kit";
-import { Zero, size } from "../shared";
+import { TrafficCells, Zero, size } from "../shared";
 
 /** Reads a tab's data on each server once; refresh reads it again. */
 function useEach(t: "stats" | "traffic", servers: string[]) {
@@ -25,8 +25,6 @@ const unread = (slot?: { loading?: boolean; error?: string }) =>
   ) : (
     <span className="faint">reading…</span>
   );
-
-const pct = (v: number) => `${Math.round(v * 10) / 10}%`;
 
 /** Each server's CPU and memory side by side, with the site's containers there and their sum. */
 export function GroupLoadCard({ site, servers }: { site: string; servers: string[] }) {
@@ -97,17 +95,11 @@ function TrafficRow({ label, x, missing }: { label: ReactNode; x: Summary | null
     <tr>
       <td>{label}</td>
       {missing ? (
-        <td colSpan={5}>{missing}</td>
+        <td colSpan={6}>{missing}</td>
       ) : x ? (
-        <>
-          <td className={NUM}>{x.requests.toLocaleString()}</td>
-          <td className={NUM}>{x.classes["4xx"] ? <Badge kind="warn">{x.classes["4xx"].toLocaleString()}</Badge> : <Zero />}</td>
-          <td className={NUM}>{x.classes["5xx"] ? <Badge kind="bad">{x.classes["5xx"].toLocaleString()}</Badge> : <Zero />}</td>
-          <td className={cx(NUM, HIDE)}>{ms(x.p95)}</td>
-          <td className={cx(NUM, HIDE)}>{size(x.bytes)}</td>
-        </>
+        <TrafficCells x={x} />
       ) : (
-        <td colSpan={5} className="faint">
+        <td colSpan={6} className="faint">
           no requests
         </td>
       )}
@@ -127,7 +119,7 @@ export function GroupTrafficCard({ v, servers }: { v: GroupSiteView; servers: st
   const rows = servers.map((s) => {
     const t = S.traffic[s]?.data;
     if (!t) return <TrafficRow key={s} label={s} x={null} missing={unread(S.traffic[s])} />;
-    hosts.push(...t.hosts.filter((h) => h.site === v.site || h.host === v.site));
+    hosts.push(...siteHosts(t, v.site));
     return <TrafficRow key={s} label={<a href={`#/${encodeURIComponent(s)}/traffic`}>{s}</a>} x={siteTraffic(t, v.site)} />;
   });
   const et = edge && S.traffic[edge]?.data;
@@ -146,7 +138,7 @@ export function GroupTrafficCard({ v, servers }: { v: GroupSiteView; servers: st
           </Btn>
         </Actions>
       </CardHead>
-      <Table cols={[["server"], ["requests", NUM], ["4xx", NUM], ["5xx", NUM], ["p95", cx(NUM, HIDE)], ["sent", cx(NUM, HIDE)]]}>
+      <Table cols={[["server"], ["requests", NUM], ["4xx", NUM], ["5xx", NUM], ["median", cx(NUM, HIDE)], ["p95", cx(NUM, HIDE)], ["sent", cx(NUM, HIDE)]]}>
         {edge && (
           <TrafficRow
             label={

@@ -3,7 +3,7 @@ import { basename, join, resolve } from "node:path";
 import { expandDomain, loadConfig, loadProject, mainDomain, type ProjectConfig } from "../lib/config";
 import { backingServices, STATIC_IMAGE } from "../site/generate";
 import { analyze, type Analysis } from "../site/analyze";
-import { COMPOSE_FILES, localCompose } from "../site/compose-config";
+import { COMPOSE_FILES, groupVolumes, localCompose, longVolumes } from "../site/compose-config";
 import { routePlan } from "../site/routing";
 import { volumeName } from "../site/compose-edit";
 import { wantedVars, type RequiredVar } from "../site/env-vars";
@@ -201,6 +201,8 @@ export interface Detected {
     routes: { service: string; port: number; domains: string[]; main?: boolean; members?: string[] }[];
     /** Each service's image or build context and volumes, as the file says: shown before a deploy. */
     about?: Record<string, { image?: string; build?: string; dockerfile?: string; volumes?: string[] }>;
+    /** What each server of a group would keep its own copy of (groupVolumes): lf deploy -s a,b refuses it. */
+    groupKept?: string[];
   };
   /** What the site's .env on the server should set: its compose file's `${NAME:?…}`, an example .env's keys (none for static).
    * local: the project's own .env has a value for it, which `deploy --local-env` takes. */
@@ -283,7 +285,13 @@ function analyzeLocal(path: string, file: string, project?: ProjectConfig): Dete
     );
     const main = server && mainDomain(server);
     const site = project?.domains?.length ? project.domains.map(expand) : main ? [`${project?.name ?? slug(basename(path))}.${main}`] : ["<site domain>"];
-    return { ...a, routes: routePlan(a.services, site), about };
+    // What lf deploy -s a,b would refuse: data each server of a group would keep its own copy of.
+    const groupKept = groupVolumes(
+      longVolumes(config, resolve(path)),
+      resolve(path),
+      a.services.filter((s) => s.pin).map((s) => s.name),
+    );
+    return { ...a, routes: routePlan(a.services, site), about, groupKept };
   } catch (e: any) {
     return { services: [], errors: [`cannot read ${file}: ${e?.message ?? e}`], warnings: [], notes: [], routes: [] };
   }

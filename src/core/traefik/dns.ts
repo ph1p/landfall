@@ -6,6 +6,7 @@ import { fail } from "../lib/fail";
 import { DNS_PROVIDERS } from "./dns-providers";
 
 export { DNS_PROVIDERS };
+export { certMode } from "./cert-mode";
 
 /** A lego provider name, as Traefik's dnschallenge.provider takes it. */
 const PROVIDER = /^[a-z][a-z0-9]{1,30}$/;
@@ -78,9 +79,4 @@ export function checkBehind(list: string[]): string[] {
   if (bad.length) fail(`not an IP address or CIDR range: ${bad.join(", ")}`);
   if (ips.some((v) => v === "0.0.0.0/0" || v === "::/0")) fail("trusting every address lets any client fake its own; name the load balancer's addresses");
   return ips;
-}
-
-/** How a server gets its certificates, as the web UI and lf traefik status show it. */
-export function certMode(s: { dns?: { provider: string }; behind?: { ips: string[] } }): "http" | "dns" | "lb" {
-  return s.dns ? "dns" : s.behind ? "lb" : "http";
 }

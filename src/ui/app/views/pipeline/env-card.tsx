@@ -11,8 +11,8 @@ import { ciDialog } from "../ci";
 import { GroupLink } from "../group/group";
 import { type PickedRef, refArgs, refField } from "./ref-picker";
 
-/** Where an environment's jobs run: every server of a group, else its server. */
-const where = (e: EnvRefs) => e.servers?.join(",") ?? e.server;
+/** Where an environment's jobs run: every server of a group, else its server; sep ", " for reading. */
+const where = (e: EnvRefs, sep = ",") => e.servers?.join(sep) ?? e.server;
 
 export function EnvCard({ path, e, next, refs, url }: { path: string; e: EnvRefs; next?: EnvRefs; refs: Ref[]; url?: string }) {
   const g = e.running?.git;
@@ -26,6 +26,8 @@ export function EnvCard({ path, e, next, refs, url }: { path: string; e: EnvRefs
   // The newest a rule allows: --tag latest for tags, the branch head for branches; without a rule, the working tree.
   const latest: string[] | undefined = !e.rule ? [] : tagRule ? ["--tag", "latest"] : e.newest ? ["--ref", e.newest.name] : undefined;
   const block = next && promoteBlock(e, next, refs);
+  // Each server would deploy on its own and the group would drift: lf autodeploy refuses a group.
+  const noAuto = !!e.servers && !e.auto;
   return (
     <Card className="mt-0!">
       <CardHead>
@@ -33,7 +35,7 @@ export function EnvCard({ path, e, next, refs, url }: { path: string; e: EnvRefs
         {e.site && (
           <Sub>
             {e.site}
-            {e.server && <> on {e.servers?.join(", ") ?? e.server}</>}
+            {e.server && <> on {where(e, ", ")}</>}
             {e.servers && e.server && (
               <>
                 {" "}
@@ -134,10 +136,9 @@ export function EnvCard({ path, e, next, refs, url }: { path: string; e: EnvRefs
           {g?.sha && (
             <Btn
               cls="sm ghost"
-              // Each server would deploy on its own and the group would drift: lf autodeploy refuses a group.
-              disabled={!!e.servers && !e.auto}
+              disabled={noAuto}
               title={
-                e.servers && !e.auto
+                noAuto
                   ? "A site on several servers does not autodeploy: each would deploy on its own and the group would drift"
                   : `${["lf autodeploy", ...envArgs(e.env)].join(" ")} ${e.auto ? "--off" : "--every …: the server deploys new commits on its own"}`
               }
@@ -148,7 +149,7 @@ export function EnvCard({ path, e, next, refs, url }: { path: string; e: EnvRefs
           )}
         </div>
         {next && block && <div className="text-xs faint">{block}</div>}
-        {e.servers && g?.sha && !e.auto && (
+        {noAuto && g?.sha && (
           <div className="text-xs faint">
             A group does not autodeploy.{" "}
             <a href="#" onClick={(ev) => (ev.preventDefault(), ciDialog(path))}>
@@ -195,7 +196,7 @@ function deployRefDialog(path: string, e: EnvRefs) {
   const refs = S.git[path]?.data?.refs ?? [];
   dialog({
     title: `Deploy to ${envLabel(e.env)}`,
-    text: `${e.site}${e.server ? ` on ${e.servers?.join(", ") ?? e.server}` : ""}. ${hasRule(e.rule) ? `Deploys ${e.ruleText}.` : "Any branch or tag."}`,
+    text: `${e.site}${e.server ? ` on ${where(e, ", ")}` : ""}. ${hasRule(e.rule) ? `Deploys ${e.ruleText}.` : "Any branch or tag."}`,
     fields: [refField(refs, e.rule)],
     ok: "Deploy",
     onOk: (v: Values) => {

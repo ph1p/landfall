@@ -8,6 +8,7 @@ import { JOURNAL_KEEP, kept, reclaimable, removable, removableVolumes, shortName
 import { toast } from "../ui/toast";
 import { Badge, Body, Btn, Card, CardHead, Actions, Note, Spin, Sub, Loading, pending, cx, NUM, HIDE, Table } from "../ui/kit";
 import { Zero, pct, StatusDot, isUp, size } from "./shared";
+import { cpuPct } from "../../../core/lib/format";
 import { RotateCw } from "lucide-react";
 import { GroupLink } from "./group/group";
 
@@ -155,7 +156,7 @@ export function StatsView({ n }: { n: string }) {
                       <span className="faint">{x.project || "-"}</span>
                     )}
                   </td>
-                  <td className={NUM}>{up(x) ? `${Math.round(x.cpu * 10) / 10}%` : ""}</td>
+                  <td className={NUM}>{up(x) ? cpuPct(x.cpu) : ""}</td>
                   <td className={NUM}>
                     {up(x) ? (
                       <>

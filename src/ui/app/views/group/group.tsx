@@ -4,7 +4,7 @@
 import { useEffect, type ReactNode } from "react";
 import { S, tilde, useStore } from "../../lib/store";
 import type { GroupSiteView } from "../../lib/types";
-import { go, loadGroup } from "../../lib/api";
+import { go, groupHref, loadGroup } from "../../lib/api";
 import { ifOk, run } from "../../lib/jobs";
 import { confirmDlg, dialog } from "../../ui/dialog";
 import { DEPLOY_HOOKS } from "../../../../core/site/hook-names";
@@ -213,7 +213,7 @@ export const knownGroups = () => S.state.groups ?? [];
 export function GroupLink({ n, site, children = "whole group" }: { n: string; site: string; children?: ReactNode }) {
   const g = knownGroups().find((x) => x.site === site && x.servers.includes(n));
   return g ? (
-    <a href={`#group/${encodeURIComponent(site)}`} title={`${site} on ${g.servers.join(", ")}: every server side by side`}>
+    <a href={groupHref(site)} title={`${site} on ${g.servers.join(", ")}: every server side by side`}>
       {children}
     </a>
   ) : null;
@@ -239,7 +239,7 @@ export function GroupsNav({ row, on }: { row: string; on: string }) {
         return (
           <a
             key={g.site}
-            href={`#group/${encodeURIComponent(g.site)}`}
+            href={groupHref(g.site)}
             className={cx(row, "no-underline text-fg", sel && on)}
             aria-current={sel ? "page" : undefined}
             title={`${g.site} on ${g.servers.join(", ")}${v ? `: ${HEALTH_WORD[v.health]}` : ""}`}

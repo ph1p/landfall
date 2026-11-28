@@ -25,8 +25,10 @@ export function goPipeline(path: string) {
   else route();
 }
 /** A site that runs on several servers, read as one (#group/<site>). */
+/** The link to a group's view. */
+export const groupHref = (site: string) => `#group/${encodeURIComponent(site)}`;
 export function goGroup(site: string) {
-  const hash = `#group/${encodeURIComponent(site)}`;
+  const hash = groupHref(site);
   if (location.hash !== hash) ((ours = true), (location.hash = hash));
   else route();
 }

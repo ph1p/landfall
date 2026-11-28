@@ -164,8 +164,11 @@ export function mergeHosts(hosts: HostTraffic[], keys: string[]): Detail {
 }
 
 /** One site's (or a host's) requests out of a server's traffic. */
+/** The hosts of t that belong to site: its own domains, or a host named like it. */
+export const siteHosts = (t: Traffic, site: string) => t.hosts.filter((h) => h.site === site || h.host === site);
+
 export function siteTraffic(t: Traffic, site: string): Detail | null {
-  const hs = t.hosts.filter((h) => h.site === site || h.host === site);
+  const hs = siteHosts(t, site);
   return hs.length
     ? mergeHosts(
         hs,

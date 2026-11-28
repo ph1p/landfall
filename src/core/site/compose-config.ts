@@ -14,6 +14,25 @@ export function secretUsers(config: any, keys: string[]): string[] {
 }
 
 /**
+ * A compose file's service volumes in long syntax, as `docker compose config` writes them, so groupVolumes reads a
+ * local file too: `name:/path` is a volume, `./dir:/path` and `/dir:/path` binds (relative to `dir`), `:ro` read-only.
+ */
+export function longVolumes(config: any, dir: string): any {
+  const bind = (src: string) => (/^[/~]/.test(src) ? src : join(dir, src));
+  const long = (v: any) => {
+    if (typeof v !== "string") return v?.type === "bind" && v.source ? { ...v, source: bind(String(v.source)) } : v;
+    const [source, target, mode] = v.split(":");
+    if (target === undefined) return { type: "volume", target: source };
+    const isBind = /^[./~]/.test(source);
+    return { type: isBind ? "bind" : "volume", source: isBind ? bind(source) : source, target, read_only: /(^|,)ro(,|$)/.test(mode ?? "") };
+  };
+  const services = Object.fromEntries(
+    Object.entries<any>(config?.services ?? {}).map(([n, s]) => [n, { ...s, volumes: (Array.isArray(s?.volumes) ? s.volumes : []).map(long) }]),
+  );
+  return { ...config, services };
+}
+
+/**
  * What keeps data on a server in `config` (`docker compose config`), for a group, where each server would get its
  * own copy: named volumes without x-landfall.local, and writable bind mounts outside the site's folder `dir`.
  */

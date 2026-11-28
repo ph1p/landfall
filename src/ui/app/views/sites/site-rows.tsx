@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import { S, ago, render, sv, tilde } from "../../lib/store";
 import type { SiteMeta, SiteStatus } from "../../lib/types";
 import { run, TunnelBtn, tunnelFor } from "../../lib/jobs";
-import { go } from "../../lib/api";
+import { go, groupHref } from "../../lib/api";
 import { ACTS, Badge, Btn, BtnGroup, HIDE, Kv, MONO, NAME, SHOW, cx, Icon } from "../../ui/kit";
 import { MenuBtn } from "../../ui/menu";
 import { DomainChip, siteSettings } from "../domains";
@@ -386,7 +386,7 @@ export function SiteRows({ n, site }: { n: string; site: SiteStatus }) {
             )}
             {group && (
               <a
-                href={`#group/${encodeURIComponent(name)}`}
+                href={groupHref(name)}
                 className="ml-1 no-underline"
                 title={`${name} runs on ${group.servers.join(", ")} (.landfall.json's servers): open the group`}
                 onClick={(e) => e.stopPropagation()}

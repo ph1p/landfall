@@ -394,7 +394,7 @@ lf undo 4 -s vps2
 - The group view has a **Group runs** card: the runs that went to several of its servers, with each server's entry.
   **Undo** runs `lf undo <run id> -s <servers>`.
 - The group view has a **Load** card: each server's CPU and memory, and the site's containers there, with their sum.
-- The group view has a **Traffic** card: the site's requests, errors, p95 and bytes on each server, and for all of them.
+- The group view has a **Traffic** card: the site's requests, errors, median, p95 and bytes on each server, and for all of them.
   With an edge, a first row shows what visitors sent, from the edge's access log.
 - With `lf autoscale` rules, the group view has an **Autoscale** card: each service's range, its count on each server and the total.
 - A server's Traffic tab for a group site links to the **whole group**. Its Stats tab links each group site's containers to the group.
