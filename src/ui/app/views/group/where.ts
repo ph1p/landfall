@@ -5,10 +5,11 @@ import type { Field, Values } from "../../ui/dialog";
 export const knownGroups = () => S.state.groups ?? [];
 
 /**
- * Where a change to server n's site goes: when the site is part of a group, a choice between every server (the
- * default, lf <cmd> -s a,b) and n only, which leaves the servers different. Else n, with no field.
+ * Where a change to server n's site goes: when the site is part of a group, a choice between every server
+ * (lf <cmd> -s a,b) and n only, which leaves the servers different. Else n, with no field. `start` picks the
+ * preselected one: every server for a change the group should share, n only for one that takes the site away.
  */
-export function whereChoice(site: string, n: string): { fields: Field[]; sv: (v: Values) => string[] } {
+export function whereChoice(site: string, n: string, start: "all" | "one" = "all"): { fields: Field[]; sv: (v: Values) => string[] } {
   const g = knownGroups().find((x) => x.site === site && x.servers.includes(n));
   if (!g) return { fields: [], sv: () => sv(n) };
   return {
@@ -17,7 +18,7 @@ export function whereChoice(site: string, n: string): { fields: Field[]; sv: (v:
         name: "where",
         label: "Servers",
         type: "select",
-        value: "all",
+        value: start,
         options: [
           { value: "all", label: `Every server of the group: ${g.servers.join(", ")}` },
           { value: "one", label: `Only ${n}: the servers then differ` },

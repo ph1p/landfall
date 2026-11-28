@@ -30,7 +30,7 @@ export function deleteSiteDialog(n: string, site: SiteStatus) {
   const { meta: m } = site;
   const name = m.name;
   const destroyHooks = hookChoice(liveRelease(site)?.hooks?.run, ["predestroy"], "sites rm", "The live release's predestroy hook runs before anything goes.");
-  const where = whereChoice(name, n);
+  const where = whereChoice(name, n, "one");
   dialog({
     title: m.adopted ? `Stop and forget ${name}?` : where.fields.length ? `Delete ${name}?` : `Delete ${name} from ${n}?`,
     text: m.adopted
@@ -84,7 +84,7 @@ export function ejectDialog(n: string, name: string, path: string) {
 
 export function stopDialog(n: string, site: SiteStatus) {
   const name = site.meta.name;
-  const where = whereChoice(name, n);
+  const where = whereChoice(name, n, "one");
   dialog({
     title: `Stop ${name}?`,
     text: `${site.domains.join(", ") || "The site"} stops answering until you start it again.`,
@@ -97,8 +97,8 @@ export function stopDialog(n: string, site: SiteStatus) {
 
 /** lf <cmd> on one service. Stop always asks; restart and start ask only where on a group's server. */
 function serviceRun(n: string, name: string, cmd: "restart" | "start" | "stop", svc: string) {
-  const where = whereChoice(name, n);
   const stop = cmd === "stop";
+  const where = whereChoice(name, n, stop ? "one" : "all");
   if (!stop && !where.fields.length) return run([cmd, name, svc, ...sv(n)]);
   const verb = cmd[0].toUpperCase() + cmd.slice(1);
   dialog({

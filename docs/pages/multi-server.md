@@ -438,11 +438,12 @@ lf undo 4 -s vps2
 - **More** in the group view has **Logs**: `lf logs -s <servers> <site> -f`, each line after its server.
   It also has **Roll back**, **Stop** and **Start**. Each runs on every server, with `-s <servers>`.
 - On a server's own page, a change to a group site asks where it goes: every server of the group, or only this one.
-  Every server is the default. Only this one leaves the servers different, and the group shows the drift.
+  Every server is the default. Stop and Delete are the exception: they start on only this one, since they take the site away.
+  Only this one leaves the servers different, and the group shows the drift.
   This holds for Edit, Roll back, Stop, Start, Restart, Scale, Traffic split and Delete.
 - **Sync** shows when the group drifts. It runs `lf sync -s <servers> <site>`.
 - A server that left the group but still runs the site shows with an **outside group** badge. Sync does not change it.
-- With an edge in .landfall.json, the group view shows an **Edge** card: each server's address, weight, state and health.
+- With an edge in .landfall.json, the group view shows an **Edge** card: each server's address, weight, requests per minute, 4xx, 5xx, state and health.
   **On**, **Off** and **Weight** run `lf edge <site> <server>=on|off|<weight> --edge <edge>`.
 - The group view has a **Group runs** card: the runs that went to several of its servers, with each server's entry.
   **Undo** runs `lf undo <run id> -s <servers>`.

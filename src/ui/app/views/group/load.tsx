@@ -9,8 +9,8 @@ import { cpuPct as pct } from "../../../../core/lib/format";
 import { Actions, Badge, Btn, Card, CardHead, HIDE, MONO, NUM, Sub, Table, cx } from "../../ui/kit";
 import { TrafficCells, Zero, size } from "../shared";
 
-/** Reads a tab's data on each server once; refresh reads it again. */
-function useEach(t: "stats" | "traffic", servers: string[]) {
+/** Reads a tab's data on each server once (a slot another card started is not read again); refresh reads it again. */
+export function useEach(t: "stats" | "traffic", servers: string[]) {
   const store = S[t];
   useEffect(() => servers.forEach((s) => store[s] || fetchTab(s, t)));
   return () => servers.forEach((s) => fetchTab(s, t));

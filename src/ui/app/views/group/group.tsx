@@ -3,7 +3,7 @@
 // page asks whether a change goes to every server or to that one only (where.ts).
 import { useEffect, type ReactNode } from "react";
 import { S, tilde, useStore } from "../../lib/store";
-import type { GroupSiteView } from "../../lib/types";
+import type { GroupEntry, GroupSiteView } from "../../lib/types";
 import { go, groupHref, loadGroup } from "../../lib/api";
 import { ifOk, run } from "../../lib/jobs";
 import { confirmDlg, dialog } from "../../ui/dialog";
@@ -12,7 +12,7 @@ import { MenuBtn } from "../../ui/menu";
 import { DEPLOY_HOOKS } from "../../../../core/site/hook-names";
 import { hookChoice } from "../hooks";
 import { GroupRunsCard } from "./runs";
-import { GroupAutoscaleCard, GroupLoadCard, GroupTrafficCard } from "./load";
+import { GroupAutoscaleCard, GroupLoadCard, GroupTrafficCard, useEach } from "./load";
 import { Actions, Badge, Btn, Card, CardHead, Dot, Empty, MONO, NUM, Note, Sub, Table, cx, pending } from "../../ui/kit";
 import { Layers } from "lucide-react";
 import { upstreamsByIp } from "../../../../core/traefik/traffic-merge";
@@ -34,9 +34,13 @@ const TLS_WORD: Record<GroupSiteView["tls"], string> = {
   edge: "An edge server ends TLS.",
 };
 
+type Group = Pick<GroupEntry, "site" | "servers">;
+/** -s for every server of the group, as lf takes it. */
+const onAll = (g: Group) => g.servers.join(",");
+
 /** lf deploy to every server of the group, from the project's folder, after saying exactly what runs. */
-function deployGroup(g: { site: string; servers: string[]; path: string }) {
-  const argv = ["deploy", "-y", "-s", g.servers.join(",")];
+function deployGroup(g: Group & { path: string }) {
+  const argv = ["deploy", "-y", "-s", onAll(g)];
   const det = S.det[g.path];
   const choice = hookChoice(det ? det.hooks?.run : undefined, DEPLOY_HOOKS, "deploy");
   dialog({
@@ -49,18 +53,19 @@ function deployGroup(g: { site: string; servers: string[]; path: string }) {
     ),
     fields: choice.fields,
     ok: "Deploy",
-    onOk: (v) => run([...argv, ...choice.skip(v)], { server: g.servers.join(","), cwd: g.path, after: ifOk(() => loadGroup(g.site, true)) }),
+    onOk: (v) => run([...argv, ...choice.skip(v)], { server: onAll(g), cwd: g.path, after: ifOk(() => loadGroup(g.site, true)) }),
   });
 }
 
-/** Confirms, then runs an lf command on every server of the group and reads the group again. */
-function confirmGroupRun(g: { site: string; servers: string[] }, argv: string[], title: string, text: string, ok: string) {
+/** Confirms, then runs lf <cmd> -y -s <servers> <site> and reads the group again. */
+function confirmGroupRun(g: Group, cmd: string, title: string, text: string, ok: string) {
+  const argv = [cmd, "-y", "-s", onAll(g), g.site];
   confirmDlg({
     title,
     text,
     extra: <code className="block mono text-sm px-3 py-2 rounded-md bg-hover wrap-anywhere">lf {argv.join(" ")}</code>,
     ok,
-    onOk: () => run(argv, { server: g.servers.join(","), after: ifOk(() => loadGroup(g.site, true)) }),
+    onOk: () => run(argv, { server: onAll(g), after: ifOk(() => loadGroup(g.site, true)) }),
   });
 }
 
@@ -68,11 +73,11 @@ function confirmGroupRun(g: { site: string; servers: string[] }, argv: string[],
 const syncs = (d: GroupSiteView["drift"][number]) => d.kind !== "outside" && d.kind !== "edge";
 
 /** lf sync: the others get the primary's release, .env, scale and rules. */
-function syncGroup(g: { site: string; servers: string[] }, v: GroupSiteView) {
+function syncGroup(g: Group, v: GroupSiteView) {
   const others = [...new Set(v.drift.filter(syncs).map((d) => d.server))].join(", ") || "The other servers";
   confirmGroupRun(
     g,
-    ["sync", "-y", "-s", g.servers.join(","), g.site],
+    "sync",
     `Bring ${g.site} in line with ${g.servers[0]}?`,
     `${others} get what ${g.servers[0]} runs: its release, .env, scale, weights and autoscale rules. lf undo <run id> reverts it.`,
     "Sync",
@@ -80,10 +85,10 @@ function syncGroup(g: { site: string; servers: string[] }, v: GroupSiteView) {
 }
 
 /** lf restart on each server, one after the other. */
-function restartGroup(g: { site: string; servers: string[] }) {
+function restartGroup(g: Group) {
   confirmGroupRun(
     g,
-    ["restart", "-y", "-s", g.servers.join(","), g.site],
+    "restart",
     `Restart ${g.site} on ${g.servers.length} servers?`,
     `Restarts its services on ${g.servers.join(", ")}, one server after the other.`,
     "Restart",
@@ -91,10 +96,10 @@ function restartGroup(g: { site: string; servers: string[] }) {
 }
 
 /** lf rollback on each server: back to the release before the one it runs. */
-function rollbackGroup(g: { site: string; servers: string[] }) {
+function rollbackGroup(g: Group) {
   confirmGroupRun(
     g,
-    ["rollback", "-y", "-s", g.servers.join(","), g.site],
+    "rollback",
     `Roll ${g.site} back on ${g.servers.length} servers?`,
     `Each of ${g.servers.join(", ")} goes back to the release before the one it runs. If one fails, the others go back to what they ran. lf undo <run id> reverts it.`,
     "Roll back",
@@ -102,11 +107,11 @@ function rollbackGroup(g: { site: string; servers: string[] }) {
 }
 
 /** lf stop or lf start on each server. */
-function stopStartGroup(g: { site: string; servers: string[] }, cmd: "stop" | "start") {
+function stopStartGroup(g: Group, cmd: "stop" | "start") {
   const stop = cmd === "stop";
   confirmGroupRun(
     g,
-    [cmd, "-y", "-s", g.servers.join(","), g.site],
+    cmd,
     `${stop ? "Stop" : "Start"} ${g.site} on ${g.servers.length} servers?`,
     stop
       ? `Its services stop on ${g.servers.join(", ")}: the site stops answering until you start it again.`
@@ -169,7 +174,8 @@ function edgeWeight(site: string, edge: string, m: EdgeServer) {
 /** The edge in front of the group: which servers it sends requests to, their weights and health. */
 function EdgeCard({ site, edge }: { site: string; edge: NonNullable<GroupSiteView["edge"]> }) {
   const v = edge.view;
-  // Which server answered, from the edge's access log (the Traffic card below loads it).
+  // Which server answered, from the edge's access log: the same read as the Traffic card's edge row, done once.
+  useEach("traffic", [edge.server]);
   const t = S.traffic[edge.server]?.data;
   const answered = t && v ? upstreamsByIp(t.hosts.filter((h) => v.hosts.includes(h.host))) : undefined;
   const perMin = (n: number) => {
@@ -324,7 +330,7 @@ export function GroupView({ site }: { site: string }) {
       )}
       <Actions>
         {g && (
-          <Btn cls="sm primary" on={() => deployGroup(g)} title={`Deploy to every server of the group (lf deploy -s ${g.servers.join(",")})`}>
+          <Btn cls="sm primary" on={() => deployGroup(g)} title={`Deploy to every server of the group (lf deploy -s ${onAll(g)})`}>
             Deploy
           </Btn>
         )}
@@ -334,7 +340,7 @@ export function GroupView({ site }: { site: string }) {
           </Btn>
         )}
         {g && (
-          <Btn cls="sm" on={() => restartGroup(g)} title={`Restart the site on every server (lf restart -s ${g.servers.join(",")} ${site})`}>
+          <Btn cls="sm" on={() => restartGroup(g)} title={`Restart the site on every server (lf restart -s ${onAll(g)} ${site})`}>
             Restart
           </Btn>
         )}
@@ -343,7 +349,7 @@ export function GroupView({ site }: { site: string }) {
             title={`More for ${site} on every server`}
             cls="sm"
             items={[
-              { label: "Logs", hint: "lf logs -f", run: () => run(["logs", site, "-s", g.servers.join(","), "-f"], { server: g.servers.join(",") }) },
+              { label: "Logs", hint: "lf logs -f", run: () => run(["logs", site, "-s", onAll(g), "-f"], { server: onAll(g) }) },
               "-",
               { label: "Roll back…", hint: "lf rollback", run: () => rollbackGroup(g) },
               { label: "Stop…", hint: "lf stop", run: () => stopStartGroup(g, "stop") },
@@ -354,11 +360,7 @@ export function GroupView({ site }: { site: string }) {
         <Btn cls="sm" on={() => loadGroup(site, true)} disabled={st?.loading} title={`Read every server again (lf sites info ${site} --json)`}>
           Refresh
         </Btn>
-        <Btn
-          cls="sm"
-          on={() => run(["check", "-s", (g?.servers ?? []).join(","), site])}
-          title="Ask each server for the site's domains directly (lf check -s a,b)"
-        >
+        <Btn cls="sm" on={() => run(["check", "-s", g ? onAll(g) : "", site])} title="Ask each server for the site's domains directly (lf check -s a,b)">
           Check each server
         </Btn>
       </Actions>
