@@ -24,7 +24,7 @@ die() { printf '\033[31mFAIL\033[0m %s\n' "$*"; exit 1; }
 
 # E2E_ONLY="volumes ui" runs setup, then only these sections and the ones whose sites they use.
 SECTIONS="static exposure spa dockerfile secrets environments node image autoscale compose volumes domains main updates stats traffic prune
-  system versions git security traefik remove firewall undo ui fail2ban-web undo-all uninstall tenants multi fresh debian dnf"
+  system versions git security traefik remove firewall undo ui fail2ban-web undo-all uninstall tenants multi edge fresh debian dnf"
 needs() {
   case $1 in
     environments) echo secrets ;;
@@ -35,6 +35,8 @@ needs() {
     undo) echo static dockerfile main firewall ;;
     # security leaves fail2ban installed and stopped: the advice whose fix button ui presses.
     ui) echo dockerfile image domains security ;;
+    # The edge sits in front of multi's two servers.
+    edge) echo multi ;;
   esac
 }
 ONLY=" "
@@ -1323,6 +1325,75 @@ pass "lf env changes every server under one run, lf undo <run> reverts both"
 lf sites rm grp -y >/dev/null 2>&1 || die "remove grp on the group"
 for n in m1 m2; do ! docker exec "$NAME-$n" test -e /opt/landfall/sites/grp || die "sites rm on $n"; done
 pass "sites rm removes the site from every server of the group"
+
+if want edge; then echo "== edge: a third server's Traefik in front of the group"
+M3_SSH=${M3_SSH:-2231} M3_HTTPS=${M3_HTTPS:-18449}
+docker rm -fv "$NAME-m3" >/dev/null 2>&1 || true
+docker run -d --privileged --name "$NAME-m3" -p "$M3_SSH:22" -p "$M3_HTTPS:443" -e AUTHORIZED_KEY="$(cat "$WORK/key.pub")" landfall-e2e >/dev/null
+for _ in $(seq 1 30); do docker exec "$NAME-m3" docker info >/dev/null 2>&1 && break; sleep 1; done
+lf setup m3 --host 127.0.0.1 --port "$M3_SSH" --key "$WORK/key" --email test@example.com --staging --no-firewall -y >"$WORK/m3.log" 2>&1 \
+  || { cat "$WORK/m3.log"; die "setup m3"; }
+trust_test_hosts "$NAME-m3"
+# The containers' addresses on Docker's bridge are their private addresses.
+ip_of() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$NAME-$1"; }
+for n in m1 m2 m3; do lf server config "$n" --private-ip "$(ip_of $n)" >/dev/null 2>&1 || die "private ip of $n"; done
+EDGE_IP=$(ip_of m3)
+mkdir -p "$WORK/edg" && cd "$WORK/edg"
+# Each copy answers with its container's name: requests through the edge show which server took them.
+edg_app() {
+  printf 'services:\n  web:\n    image: busybox:1.37\n    command: sh -c "mkdir -p /www && echo edg %s $$HOSTNAME > /www/index.html && httpd -f -p 8000 -h /www"\n    x-landfall: { port: 8000, tls: lb, healthcheck: / }\n' "$1" > compose.yaml
+}
+edg_app v1
+echo '{"servers":["m1","m2"]}' > .landfall.json
+lf deploy -d edg.test -y >"$WORK/edg.log" 2>&1 || { cat "$WORK/edg.log"; die "deploy edg to the group"; }
+{ ! lf edge add m3 >"$WORK/edg.log" 2>&1 && has "lf traefik behind $EDGE_IP -s m1" "$WORK/edg.log"; } || { cat "$WORK/edg.log"; die "edge add refuses a server that does not trust it"; }
+for n in m1 m2; do lf traefik behind 127.0.0.1 "$EDGE_IP" -s "$n" -y >/dev/null 2>&1 || die "traefik behind the edge on $n"; done
+lf edge add m3 -y >"$WORK/edg.log" 2>&1 || { cat "$WORK/edg.log"; die "edge add"; }
+[ "$(jq -r .edge .landfall.json)" = m3 ] || die ".landfall.json keeps the edge"
+pass "lf edge add puts m3 in front of m1 and m2 once both trust it"
+via_edge() { HTTPS_PORT=$M3_HTTPS get edg.test; }
+# Six requests through the edge: the round robin reaches both servers, a server gone makes the rest answer.
+answers() { for _ in 1 2 3 4 5 6; do via_edge; done | sort -u | wc -l | tr -d ' '; }
+# Traefik reloads the edge's file a moment after it changes.
+answers_become() { for _ in $(seq 1 20); do [ "$(answers)" = "$1" ] && return; sleep 1; done; false; }
+answers_become 2 || { via_edge; die "the edge sends requests to both servers"; }
+pass "the edge sends requests to both servers"
+[ "$(lf edge --json | jq -r '[.servers[].name] | join(",")')" = m1,m2 ] || die "lf edge --json lists both"
+lf edge m2=off -y >/dev/null 2>&1 || die "lf edge m2=off"
+answers_become 1 || die "m2 off: one server answers"
+{ ! lf edge m1=off -y >"$WORK/edg.log" 2>&1 && has -- "--force" "$WORK/edg.log"; } || die "the last server on needs --force"
+lf edge m2=on -y >/dev/null 2>&1 || die "lf edge m2=on"
+pass "lf edge turns a server off and on, never the last one without --force"
+# The health check takes a stopped server out; the other keeps answering.
+docker exec "$NAME-m2" sh -c 'docker stop $(docker ps -q --filter label=com.docker.compose.project=edg)' >/dev/null
+for _ in $(seq 1 20); do lf edge --json | jq -e '.servers[] | select(.name == "m2") | .healthy == false' >/dev/null && break; sleep 1; done
+codes=$(for _ in 1 2 3 4 5 6; do HTTPS_PORT=$M3_HTTPS code edg.test; echo; done | sort -u | tr -d '\n')
+[ "$codes" = 200 ] || die "with m2 down the edge answers from m1 (got $codes)"
+docker exec "$NAME-m2" sh -c 'docker start $(docker ps -aq --filter label=com.docker.compose.project=edg)' >/dev/null
+pass "the edge's health check takes a stopped server out"
+# A deploy drains each server while it switches: a client asking all the while gets no error.
+edg_app v2
+( while [ ! -e "$WORK/edg.done" ]; do HTTPS_PORT=$M3_HTTPS code edg.test; echo; sleep 0.2; done ) >"$WORK/edg.codes" &
+LOOP=$!
+lf deploy -y >"$WORK/edg.log" 2>&1 || { touch "$WORK/edg.done"; cat "$WORK/edg.log"; die "group deploy behind the edge"; }
+touch "$WORK/edg.done"; wait $LOOP
+{ lf history -s m3 --json | has "edge edg: drain m1" && lf history -s m3 --json | has "edge edg: drain m2"; } || die "the deploy takes each server out of the edge"
+bad=$(grep -cv '^200$' "$WORK/edg.codes" || true)
+[ "$bad" = 0 ] || { sort "$WORK/edg.codes" | uniq -c; die "requests failed during the deploy behind the edge"; }
+HTTPS_PORT=$M3_HTTPS expect edg.test / "edg v2"
+[ "$(lf edge --json | jq -r '[.servers[] | select(.drain or .off)] | length')" = 0 ] || die "both back on the edge"
+pass "a group deploy drains each server: $(wc -l <"$WORK/edg.codes" | tr -d ' ') requests, no error"
+lf edge rm -y >/dev/null 2>&1 || die "lf edge rm"
+for _ in $(seq 1 20); do [ "$(HTTPS_PORT=$M3_HTTPS code edg.test)" = 404 ] && break; sleep 1; done
+[ "$(HTTPS_PORT=$M3_HTTPS code edg.test)" = 404 ] || die "edge rm stops routing edg"
+[ "$(jq -r '.edge // empty' .landfall.json)" = "" ] || { cat .landfall.json; die "edge rm forgets the edge in .landfall.json"; }
+pass "lf edge rm takes the edge away"
+lf sites rm edg -y >/dev/null 2>&1 || die "remove edg"
+lf server rm m3 -y >/dev/null 2>&1 || true
+docker rm -fv "$NAME-m3" >/dev/null 2>&1 || true
+ssh-keygen -R "[127.0.0.1]:$M3_SSH" -f "$WORK/known_hosts" >/dev/null 2>&1 || true
+fi
+
 cd "$WORK"
 for n in m1 m2; do
   lf server rm "$n" -y >/dev/null 2>&1 || true
