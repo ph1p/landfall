@@ -104,6 +104,16 @@ lf deploy -s vps2 --partial
 - `.landfall.json` keeps the whole group as its servers.
 - The group drifts. `lf sync` brings it back.
 
+When the primary does not answer, `--partial` makes the next server the primary for this deploy.
+`lf sync` copies from the first server it is given. Once the old primary is back, name the server with the new release first:
+
+```sh
+# vps1 was down: vps2 got the new release
+lf deploy --partial
+# copy vps2's release to vps1, not the other way round
+lf sync -s vps2,vps1
+```
+
 ## Read a group
 
 These commands read every server of the group at once.
@@ -133,7 +143,7 @@ Run them in the project folder, or name the servers with `-s a,b`.
 ```sh
 # set a variable on every server
 lf env blog API_URL=https://api.example.com
-# three web containers on every server
+# three web containers on every server: six on two servers
 lf scale blog web=3
 # the previous release on every server
 lf rollback blog
