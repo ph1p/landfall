@@ -1,4 +1,4 @@
-import { S, plural, sv, tilde } from "../lib/store";
+import { S, plural, tilde } from "../lib/store";
 import type { Detected, Dns, Overview, SiteStatus } from "../lib/types";
 import { fetchInto, go, refreshState } from "../lib/api";
 import { run, ifOk } from "../lib/jobs";
@@ -13,6 +13,7 @@ import { Copy } from "lucide-react";
 import { expandHost, redirectHosts } from "../../../core/traefik/redirects";
 import { DEPLOY_HOOKS } from "../../../core/site/hook-names";
 import { hookChoice } from "./hooks";
+import { whereChoice } from "./group/where";
 import { EnvTable, NO_ENV_CHANGE, type EnvChange } from "./env";
 
 // ---- domains & login ---------------------------------------------------------
@@ -63,6 +64,7 @@ function settingsDialog(n: string, site: SiteStatus, path?: string, det?: Detect
   const untouched = build ? build.argv(defaults(build.fields)).join("\0") : "";
   const rebuilds = (v: Values) => !!build && build.argv(v).join("\0") !== untouched;
   const hooks = hookChoice(det?.hooks?.run, DEPLOY_HOOKS, "deploy", "A build change redeploys.");
+  const where = whereChoice(name, n);
   // The domains the form asks for, as lf domains expands them: @ = the main domain, a bare name = a subdomain of it.
   const nextDomains = (v: Values) => {
     if (v.noDomain) return [];
@@ -76,6 +78,7 @@ function settingsDialog(n: string, site: SiteStatus, path?: string, det?: Detect
     text: `On ${n}${path ? `, deployed from ${tilde(path)}${environment ? ` as its ${environment} environment` : ""}` : ""}. Saving runs one lf command per changed section${build ? "; a build change redeploys" : ""}.`,
     sidebar: true,
     fields: [
+      ...where.fields,
       svc && {
         legend: "Domains",
         when: served,
@@ -210,19 +213,20 @@ function settingsDialog(n: string, site: SiteStatus, path?: string, det?: Detect
     ].filter(Boolean) as Spec[],
     ok: "Save",
     onOk: (v) => {
+      const at = where.sv(v);
       const jobs: { argv: string[]; cwd?: string }[] = [];
       if (managed && served(v)) {
-        if (v.off) jobs.push({ argv: ["auth", name, ...sv(n), "--off", "-y"] });
-        else if (v.password) jobs.push({ argv: ["auth", name, ...sv(n), "-u", v.user.trim() || "admin", "--password", v.password] });
+        if (v.off) jobs.push({ argv: ["auth", name, ...at, "--off", "-y"] });
+        else if (v.password) jobs.push({ argv: ["auth", name, ...at, "-u", v.user.trim() || "admin", "--password", v.password] });
       }
       if (managed) {
         const e: EnvChange = v.env;
         const pairs = Object.entries(e.set).map(([k, x]) => `${k}=${x}`);
         const unset = e.unset.flatMap((k) => ["-u", k]);
-        if (pairs.length || unset.length) jobs.push({ argv: ["env", name, ...sv(n), ...pairs, ...unset] });
+        if (pairs.length || unset.length) jobs.push({ argv: ["env", name, ...at, ...pairs, ...unset] });
         const s: EnvChange | undefined = v.secrets;
         if (s && (Object.keys(s.set).length || s.unset.length)) {
-          jobs.push({ argv: ["secret", name, ...sv(n), ...Object.entries(s.set).map(([k, x]) => `${k}=${x}`), ...s.unset.flatMap((k) => ["-u", k])] });
+          jobs.push({ argv: ["secret", name, ...at, ...Object.entries(s.set).map(([k, x]) => `${k}=${x}`), ...s.unset.flatMap((k) => ["-u", k])] });
         }
       }
       let domains: string[] | undefined;
@@ -247,24 +251,13 @@ function settingsDialog(n: string, site: SiteStatus, path?: string, det?: Detect
       if (rebuild) {
         const to = domains && (domains.length ? domains.flatMap((d) => ["-d", d]) : ["--no-domain"]);
         jobs.push({
-          argv: [
-            "deploy",
-            "-y",
-            ...sv(n),
-            ...(environment ? ["-E", environment] : []),
-            "-n",
-            name,
-            ...flags,
-            ...(to ?? []),
-            ...deployRedirects,
-            ...hooks.skip(v),
-          ],
+          argv: ["deploy", "-y", ...at, ...(environment ? ["-E", environment] : []), "-n", name, ...flags, ...(to ?? []), ...deployRedirects, ...hooks.skip(v)],
           cwd: path,
         });
       } else if (domains || redirectArgs.length) {
         // None left: the site keeps running, unrouted.
         const args = !domains ? [] : domains.length ? domains.flatMap((d) => ["--set", d]) : m.domains.flatMap((d) => ["--rm", d]);
-        jobs.push({ argv: ["domains", name, ...sv(n), ...args, ...redirectArgs, "-y"], cwd: path });
+        jobs.push({ argv: ["domains", name, ...at, ...args, ...redirectArgs, "-y"], cwd: path });
       }
       if (!jobs.length) return void toast("Nothing changed");
       const chain = ([j, ...rest]: typeof jobs): unknown =>

@@ -198,7 +198,7 @@ lf rollback blog
 
 - One command is one run on every server. `lf undo <run id>` reverts it on each one.
 - When a server fails, the change goes back on the servers before it and on the failed one. The error names the servers not tried.
-- `restart`, `stop`, `sites rm` and the others in that row cannot be put back. They stop at the failed server and name the servers already done.
+- `restart`, `stop`, `sites rm` and the others in that row leave the servers before a failed one as they are. They stop at the failed server and name the servers already done.
 - `sites rm`, `release rm` and `domains` ask once before they remove something. Every server is read first, and nothing changes until you answer. A server with nothing to remove is not asked.
 - `lf autoscale blog` without rules reads every server: the rules, each server's count and the total.
 - `ls`, `stats`, `disk`, `traffic` and `certs`: a server that does not answer gets its error in its block. The others still show, and the command exits 1.
@@ -434,6 +434,10 @@ lf undo 4 -s vps2
 - A server's Traefik settings have a **Certificates** card: DNS challenge or load balancer.
   **Check each server** runs `lf check -s <servers> <site>`.
 - **Restart** in the group view runs `lf restart -s <servers> <site>`.
+- **More** in the group view has **Roll back**, **Stop** and **Start**. Each runs on every server, with `-s <servers>`.
+- On a server's own page, a change to a group site asks where it goes: every server of the group, or only this one.
+  Every server is the default. Only this one leaves the servers different, and the group shows the drift.
+  This holds for Edit, Roll back, Stop, Start, Restart, Scale, Traffic split and Delete.
 - **Sync** shows when the group drifts. It runs `lf sync -s <servers> <site>`.
 - A server that left the group but still runs the site shows with an **outside group** badge. Sync does not change it.
 - With an edge in .landfall.json, the group view shows an **Edge** card: each server's address, weight, state and health.

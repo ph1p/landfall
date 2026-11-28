@@ -1,12 +1,14 @@
 // A group: one site on several servers (.landfall.json's servers), read as one. Deploy runs lf deploy in the project's
 // folder, which goes to every server; Sync and Restart run lf sync and lf restart with -s <servers>. Each server's own
-// page changes one server only.
+// page asks whether a change goes to every server or to that one only (where.ts).
 import { useEffect, type ReactNode } from "react";
 import { S, tilde, useStore } from "../../lib/store";
 import type { GroupSiteView } from "../../lib/types";
 import { go, groupHref, loadGroup } from "../../lib/api";
 import { ifOk, run } from "../../lib/jobs";
 import { confirmDlg, dialog } from "../../ui/dialog";
+import { knownGroups } from "./where";
+import { MenuBtn } from "../../ui/menu";
 import { DEPLOY_HOOKS } from "../../../../core/site/hook-names";
 import { hookChoice } from "../hooks";
 import { GroupRunsCard } from "./runs";
@@ -84,6 +86,31 @@ function restartGroup(g: { site: string; servers: string[] }) {
     `Restart ${g.site} on ${g.servers.length} servers?`,
     `Restarts its services on ${g.servers.join(", ")}, one server after the other.`,
     "Restart",
+  );
+}
+
+/** lf rollback on each server: back to the release before the one it runs. */
+function rollbackGroup(g: { site: string; servers: string[] }) {
+  confirmGroupRun(
+    g,
+    ["rollback", "-y", "-s", g.servers.join(","), g.site],
+    `Roll ${g.site} back on ${g.servers.length} servers?`,
+    `Each of ${g.servers.join(", ")} goes back to the release before the one it runs. If one fails, the others go back to what they ran. lf undo <run id> reverts it.`,
+    "Roll back",
+  );
+}
+
+/** lf stop or lf start on each server. */
+function stopStartGroup(g: { site: string; servers: string[] }, cmd: "stop" | "start") {
+  const stop = cmd === "stop";
+  confirmGroupRun(
+    g,
+    [cmd, "-y", "-s", g.servers.join(","), g.site],
+    `${stop ? "Stop" : "Start"} ${g.site} on ${g.servers.length} servers?`,
+    stop
+      ? `Its services stop on ${g.servers.join(", ")}: the site stops answering until you start it again.`
+      : `Starts its services on ${g.servers.join(", ")}.`,
+    stop ? "Stop it" : "Start",
   );
 }
 
@@ -206,9 +233,6 @@ function EdgeCard({ site, edge }: { site: string; edge: NonNullable<GroupSiteVie
   );
 }
 
-/** The groups landfall knows: from this folder's and the remembered projects' .landfall.json. */
-export const knownGroups = () => S.state.groups ?? [];
-
 /** Server n's site as part of a group: a link to the group view, or nothing when it is not one. */
 export function GroupLink({ n, site, children = "whole group" }: { n: string; site: string; children?: ReactNode }) {
   const g = knownGroups().find((x) => x.site === site && x.servers.includes(n));
@@ -288,6 +312,17 @@ export function GroupView({ site }: { site: string }) {
           <Btn cls="sm" on={() => restartGroup(g)} title={`Restart the site on every server (lf restart -s ${g.servers.join(",")} ${site})`}>
             Restart
           </Btn>
+        )}
+        {g && (
+          <MenuBtn
+            title={`More for ${site} on every server`}
+            cls="sm"
+            items={[
+              { label: "Roll back…", hint: "lf rollback", run: () => rollbackGroup(g) },
+              { label: "Stop…", hint: "lf stop", run: () => stopStartGroup(g, "stop") },
+              { label: "Start…", hint: "lf start", run: () => stopStartGroup(g, "start") },
+            ]}
+          />
         )}
         <Btn cls="sm" on={() => loadGroup(site, true)} disabled={st?.loading} title={`Read every server again (lf sites info ${site} --json)`}>
           Refresh
