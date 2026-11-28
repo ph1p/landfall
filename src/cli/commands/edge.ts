@@ -7,6 +7,7 @@ import { mainService } from "../../core/site/routing";
 import { currentRelease } from "../../core/site/meta";
 import { readSite } from "../../core/site/site";
 import { edgePath, edgeState, edgeView, readEdge, serving, trusts, writeEdge, type EdgeServerView, type EdgeState } from "../../core/traefik/edge";
+import { edgeHealthText } from "../../core/traefik/edge-health";
 import { parseSince, spanLabel, traffic } from "../../core/traefik/traffic";
 import { upstreamsByIp } from "../../core/traefik/traffic-merge";
 import { serverList } from "../target";
@@ -79,11 +80,7 @@ lf undo puts the edge back.
         ["SERVER", "ADDRESS", "WEIGHT", "STATE", "HEALTH", ...(log ? [`REQUESTS (${spanLabel(secs)})`, "4XX", "5XX"] : [])],
         ...v.servers.map((m) => [m.name, m.ip, String(m.weight), stateOf(m), health(m), ...asked(m)]),
       ]);
-      info(
-        c.dim(
-          `${e.name} routes ${v.hosts.join(", ")}${v.healthcheck ? `, checks ${v.healthcheck.path} every ${v.healthcheck.interval}` : ", without a health check"}`,
-        ),
-      );
+      info(c.dim(`${e.name} routes ${v.hosts.join(", ")}, ${edgeHealthText(v.healthcheck)}`));
       return;
     }
     const next: EdgeState = structuredClone(state);

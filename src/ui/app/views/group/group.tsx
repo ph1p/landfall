@@ -16,6 +16,7 @@ import { GroupAutoscaleCard, GroupLoadCard, GroupTrafficCard, useEach } from "./
 import { Actions, Badge, Btn, Card, CardHead, Dot, Empty, MONO, NUM, Note, Sub, Table, cx, pending } from "../../ui/kit";
 import { Layers } from "lucide-react";
 import { upstreamsByIp } from "../../../../core/traefik/traffic-merge";
+import { edgeHealthText } from "../../../../core/traefik/edge-health";
 
 const DOCS = "https://ph1p.github.io/landfall/multi-server";
 
@@ -188,7 +189,7 @@ function EdgeCard({ site, edge }: { site: string; edge: NonNullable<GroupSiteVie
         Edge{" "}
         <Sub>
           {edge.server} holds the domains and sends each request to a server
-          {v?.healthcheck ? `, checked at ${v.healthcheck.path} every ${v.healthcheck.interval}` : ""}
+          {v && `, ${edgeHealthText(v.healthcheck)}`}
         </Sub>
       </CardHead>
       {!v ? (
