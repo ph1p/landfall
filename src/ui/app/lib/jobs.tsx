@@ -4,7 +4,7 @@ import type { Report } from "./types";
 import { invalidate, refreshState } from "./api";
 import { toast, say } from "../ui/toast";
 import { confirmDlg, dialog, portError, type Field } from "../ui/dialog";
-import { Btn, BtnGroup, Spin, cx } from "../ui/kit";
+import { Badge, Btn, BtnGroup, Spin, cx } from "../ui/kit";
 import { Check, Loader, SlidersHorizontal, Square, X } from "lucide-react";
 
 // ---- jobs ----------------------------------------------------------------
@@ -462,6 +462,7 @@ export function JobPanel() {
           <X className="size-4" aria-hidden="true" />
         </Btn>
       </div>
+      <ServerPhases phases={rep(j).servers} />
       <JobOut key={info.id} j={j} />
       <div className="px-3.5 py-2.5 border-t border-line flex gap-1.5 flex-wrap items-center">
         <span className="mr-auto text-md">{status}</span>
@@ -499,5 +500,27 @@ export function JobPanel() {
         </div>
       )}
     </aside>
+  );
+}
+
+const PHASE = {
+  waiting: ["", "waiting"],
+  switching: ["warn", "switching"],
+  done: ["ok", "switched"],
+  failed: ["bad", "failed"],
+  back: ["", "put back"],
+} as const;
+
+/** A group deploy's servers, each with where it is: waiting, switching, switched, failed or put back. */
+function ServerPhases({ phases }: { phases?: Report["servers"] }) {
+  if (!phases) return null;
+  return (
+    <div className="px-3.5 py-2 border-b border-line flex gap-1.5 flex-wrap" aria-label="Servers">
+      {Object.entries(phases).map(([server, p]) => (
+        <Badge key={server} kind={PHASE[p][0] || undefined}>
+          {server} · {PHASE[p][1]}
+        </Badge>
+      ))}
+    </div>
   );
 }

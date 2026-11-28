@@ -377,6 +377,7 @@ lf undo 4 -s vps2
 - A site row that belongs to a group shows a **group** badge. It opens the group.
 - The group view shows each server's release, state and replicas, the drift, the domains and how they get certificates.
 - **Deploy** in the group view runs `lf deploy -s <servers>` in the project's folder. Each server's row links to its history.
+  While it runs, the output shows each server's phase: waiting, switching, switched, failed or put back.
 - A server's Traefik settings have a **Certificates** card: DNS challenge or load balancer.
   **Check each server** runs `lf check -s <servers> <site>`.
 - **Restart** in the group view runs `lf restart -s <servers> <site>`.

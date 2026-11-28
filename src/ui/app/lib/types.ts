@@ -100,5 +100,7 @@ export interface Report {
   sudo?: string;
   password?: string;
   keyFile?: string;
+  /** A group deploy: each server's phase. */
+  servers?: Record<string, "waiting" | "switching" | "done" | "failed" | "back">;
 }
 export type ServerNetwork = ServerNetworkView;

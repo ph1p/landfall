@@ -695,10 +695,17 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
           );
         const drain = edge instanceof Error ? undefined : edge;
         let edgeChanged = false;
+        // Each server's phase, for the web UI's job panel: report() merges shallowly, so the whole map goes each time.
+        const phases: Record<string, "waiting" | "switching" | "done" | "failed" | "back"> = Object.fromEntries(names.map((n) => [n, "waiting"]));
+        const phase = (n: string, p: (typeof phases)[string]) => {
+          phases[n] = p;
+          if (group) report({ servers: phases });
+        };
         try {
           if (relay.length) await samePlatforms(per.map((t) => t.server));
           for (const [i, t] of per.entries()) {
             if (group) step(`switching ${t.name}${i ? "" : " (primary)"}`);
+            phase(t.name, "switching");
             if (i === 1 && relay.length)
               await relayImages(
                 per[0].server,
@@ -727,11 +734,13 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
               what: `deploy ${name} release ${id}${before ? "" : ` (new site, ${siteDomains(meta).join(", ")})`}${group ? ` (group ${names.join(",")})` : ""}${skip.note()}`,
             });
             switched = i + 1;
+            phase(t.name, "done");
             await drain?.back(t.name, metaOf(t));
           }
           offDiscard();
         } catch (e) {
           if (group) failedServer = names[switched];
+          if (failedServer) phase(failedServer, "failed");
           // A failed build or pull, or a start that went back to the previous release: its folder and images go,
           // on that server and those after it.
           await Promise.all(
@@ -746,8 +755,9 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
           // The servers that switched already go back, as lf undo would: a group never stays half deployed.
           for (const t of per.slice(0, switched).reverse()) {
             step(`putting ${t.name} back to the release it ran`);
-            await undoRun(t.server, journal.run).catch((e) =>
-              warn(`could not put ${t.name} back: ${e?.message ?? e}; run \`lf rollback ${name} -s ${t.name}\``),
+            await undoRun(t.server, journal.run).then(
+              () => phase(t.name, "back"),
+              (e) => warn(`could not put ${t.name} back: ${e?.message ?? e}; run \`lf rollback ${name} -s ${t.name}\``),
             );
           }
           // The edge last: its servers run what they ran, so each goes back in.
