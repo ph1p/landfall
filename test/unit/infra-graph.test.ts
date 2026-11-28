@@ -180,4 +180,16 @@ describe("infraGraph", () => {
     expect(g.nodes.find((n) => n.id === "server:down")).toMatchObject({ health: "down", sub: "cannot read it" });
     expect(edge(g, "machine", "server:down")?.health).toBe("down");
   });
+
+  it("links the same site on the servers of its group, and not on a server that left it", () => {
+    const on = (name: string, servers: string[]): ServerInput => ({
+      name,
+      target: name,
+      reach: "ok",
+      overview: overview({ sites: [site("blog", { meta: { name: "blog", volumes: [], group: { servers } } as never })] }),
+    });
+    const g = infraGraph([on("a", ["a", "b"]), on("b", ["a", "b"]), on("c", ["c"])], []);
+    expect(g.edges.filter((e) => e.kind === "group").map((e) => e.id)).toEqual(["group:site:a:blog>site:b:blog"]);
+    expect(g.nodes.find((n) => n.id === "site:a:blog")?.sub).toContain("group");
+  });
 });

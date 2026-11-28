@@ -37,7 +37,7 @@ export interface GraphNode {
   ref?: string;
   add?: AddAction;
 }
-export type EdgeKind = "ssh" | "proxy" | "route" | "runs" | "mount" | "serves" | "redirect" | "deploys" | "tunnel" | "passthrough";
+export type EdgeKind = "ssh" | "proxy" | "route" | "runs" | "mount" | "serves" | "redirect" | "deploys" | "tunnel" | "passthrough" | "group";
 export interface GraphEdge {
   id: string;
   from: string;
@@ -126,7 +126,14 @@ function foldedSummary(ov: Overview): string {
 const REACH: Record<string, Health> = { ok: "up", login: "warn", down: "down" };
 /** What a site's line says besides its status: how it gets there and who may see it. */
 const siteSub = (site: Overview["sites"][number]) =>
-  [site.kind, site.meta.adopted ? "adopted" : "", site.meta.autodeploy ? "autodeploy" : "", site.meta.auth?.length ? "login" : "", site.status || "not running"]
+  [
+    site.kind,
+    site.meta.adopted ? "adopted" : "",
+    site.meta.autodeploy ? "autodeploy" : "",
+    site.meta.auth?.length ? "login" : "",
+    site.meta.group ? "group" : "",
+    site.status || "not running",
+  ]
     .filter(Boolean)
     .join(" · ");
 
@@ -381,6 +388,16 @@ export function infraGraph(servers: ServerInput[], projects: Remembered[], o: Gr
     const id = node({ id: "add:server", kind: "add", add: "server", label: "Add a server", sub: "ssh alias or new machine", x: BOX.x, y });
     edge(machine, id, "ssh");
     y += STEP;
+  }
+
+  // A site that runs on several servers: each server's copy links to the nearest one above it in the same group.
+  const copies: { n: GraphNode; servers: string[] }[] = [];
+  for (const n of nodes) {
+    const g = n.kind === "site" ? servers.find((s) => s.name === n.server)?.overview?.sites.find((x) => x.meta.name === n.site)?.meta.group : undefined;
+    if (!g?.servers.includes(n.server!)) continue;
+    const prev = copies.findLast((c) => c.n.site === n.site && (c.servers.includes(n.server!) || g.servers.includes(c.n.server!)));
+    if (prev) edge(prev.n.id, n.id, "group");
+    copies.push({ n, servers: g.servers });
   }
 
   // Local projects sit beside the site they deploy, below the machine; one that lost its site points at its server.

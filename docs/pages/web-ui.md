@@ -11,6 +11,7 @@ The web UI is a front end for the CLI. Each action runs a plain `lf` command as 
 | ----------- | -------- |
 | Overview    | `lf server list --check`, recent deploys, `lf config` (defaults, where landfall puts things) |
 | Pipeline    | one entry per project with git rules (`#git/<folder>`): `lf refs`, `deploy --tag`/`--ref`, `promote`, `git track`, `ci init`/`ci rm`, `autodeploy`. See [Git deploys](git.md#in-the-web-ui) |
+| Groups      | one entry per site that runs on several servers (`#group/<site>`): `lf sites info -s <servers>`, `deploy -s <servers>`, `sync`, `restart`, `check`. See [Several servers](multi-server.md#in-the-web-ui) |
 | Map         | every server and what runs on it, as connected nodes; adds a server, a site or a domain, and deploys a dropped project (see below) |
 | Server menu | `lf server info`, `server use`, `reboot`, `server rm`, `server uninstall` |
 | Sites       | `lf ls`, `sites info`, `deploy`, `rollback`, `release rm`, `logs`, `restart`/`stop`/`start`, `env`, `secret`, `domains`, `auth`, `tunnel`, `scale`, `weight`, `sites rm`. A site's menu runs `lf check <site>`, `lf stats <site>`, and opens its traffic |
@@ -71,6 +72,7 @@ On a server where you are a [tenant](tenants.md), the web UI shows only what a t
 - Domains show whether their DNS points at the server and whether HTTPS answers.
 - Compose projects landfall did not deploy show as *not landfall's*. Containers no route reaches are grouped by Compose project.
 - On a server with tenants (`lf tenant`), each tenant sits beside the sites, with the domains its admin gave it. Its dot is green while its Docker runs, red when it is stopped.
+- A site that runs on several servers says `group` in its line. A dotted line links its copies on the servers of the group. Its panel lists the group's servers and opens the group view ([Several servers](multi-server.md)).
 - A site's line says when it deploys on its own (`lf autodeploy`) and when it asks for a login (`lf auth`). Its panel also shows the live release, its commit, hooks, replicas and secrets.
 - A tenant login sees its own Traefik and sites. It gets no **Set up this server** node: the server's admin sets it up.
 - Click a node for its details and actions in a side panel: logs, restart, redeploy, settings, open in the browser.

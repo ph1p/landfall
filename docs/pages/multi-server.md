@@ -268,6 +268,7 @@ lf undo 4 -s vps2
 - **Restart** in the group view runs `lf restart -s <servers> <site>`.
 - **Sync** shows when the group drifts. It runs `lf sync -s <servers> <site>`.
 - A server that left the group but still runs the site shows with an **outside group** badge. Sync does not change it.
+- On the map, a dotted line links the site's copies on the servers of the group. Selecting one lights the others.
 - The web UI finds groups in the `.landfall.json` of the folder it started in and of the projects you deployed from.
 
 ## Limits

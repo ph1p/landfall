@@ -114,11 +114,14 @@ export function chain(g: Graph, id: string): Set<string> {
     while (todo.length) {
       const c = todo.pop()!;
       for (const e of g.edges) {
+        // The same site on another server of its group is a neighbour, not a step on the path.
+        if (e.kind === "group") continue;
         const [a, b] = down ? [e.from, e.to] : [e.to, e.from];
         if (a === c && !seen.has(b)) (seen.add(b), out.add(b), todo.push(b));
       }
     }
   }
+  for (const e of g.edges) if (e.kind === "group" && (e.from === id || e.to === id)) out.add(e.from === id ? e.to : e.from);
   return out;
 }
 

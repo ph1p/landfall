@@ -3,7 +3,7 @@ import { ExternalLink, X } from "lucide-react";
 import type { Graph, GraphNode } from "../../../../core/views/infra-graph";
 import { S, isTenant, sv } from "../../lib/store";
 import type { Overview } from "../../lib/types";
-import { go } from "../../lib/api";
+import { go, goGroup } from "../../lib/api";
 import { run } from "../../lib/jobs";
 import { Btn, Dot, cx, MONO } from "../../ui/kit";
 import { bytes } from "../../../../core/lib/format";
@@ -113,8 +113,10 @@ export function Inspector({ x, g, close, folded, fold }: { x: GraphNode; g: Grap
         if (live?.hooks && definedHooks(live.hooks.run).length) rows.push(["Hooks", definedHooks(live.hooks.run).join(", ")]);
         if (m.secrets?.length) rows.push(["Secrets", m.secrets.length]);
         if (site.meta.adopted) rows.push(["Adopted from", <span className={MONO}>{site.meta.adopted}</span>]);
+        if (m.group?.servers.includes(n!)) rows.push(["Group", m.group.servers.join(", ")]);
         if (proj) rows.push(["Project", <span className={MONO}>{proj.path}</span>]);
         acts.push(["Open", open()]);
+        if (m.group?.servers.includes(n!)) acts.push(["Open the group", () => goGroup(m.name), "lf sites info"]);
         if (proj) acts.push(["Redeploy", () => redeploy(proj.path, n!, site.meta.name, site.kind, proj.environment), "lf deploy"]);
         acts.push(
           ["Domains and settings…", () => siteSettings(n!, site)],

@@ -20,6 +20,27 @@ export function Edge({ e, g, on, off }: { e: GraphEdge; g: Map<string, GraphNode
   const b = g.get(e.to);
   // What a server runs sits inside its box: the box says it, a line would only cross it.
   if (!a || !b || a.kind === "server") return null;
+  // The same site on two servers of a group: both sit in one column, so the link bows out to the left of it.
+  if (e.kind === "group") {
+    const x = PAD + a.x;
+    const y1 = anchor(a);
+    const y2 = anchor(b);
+    // Kept narrow: left of the column runs the proxy's trunk.
+    const bow = 48;
+    return (
+      <path
+        d={`M${x},${y1} C${x - bow},${y1} ${x - bow},${y2} ${x},${y2}`}
+        fill="none"
+        stroke="var(--accent)"
+        strokeWidth={on ? 2 : 1.5}
+        strokeDasharray="2 4"
+        opacity={off ? 0.18 : on ? 1 : 0.6}
+        className="transition-opacity duration-150"
+      >
+        <title>{`${a.label}: one group, on ${a.server} and ${b.server}`}</title>
+      </path>
+    );
+  }
   // Left to right from a's right side to b's left side; a redirect host points back at its site.
   const back = b.x < a.x;
   const x1 = PAD + a.x + (back ? 0 : NODE_W);
