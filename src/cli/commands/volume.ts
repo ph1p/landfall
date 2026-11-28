@@ -54,6 +54,7 @@ const runs = (line: string) => info(c.dim(`runs: ${line}`));
 
 export const volumeList = defineCommand({
   name: "volumes",
+  group: "primary",
   tenant: true,
   args: "[name]",
   summary: `List a site's Docker volumes: size, the services that mount them, their backups.`,
@@ -94,6 +95,7 @@ const KEEP_BACKUPS = 7;
 
 export const volumeBackup = defineCommand({
   name: "volume backup",
+  group: "primary",
   tenant: true,
   args: "[name] [volume]",
   summary: `Save a volume (default: all of the site's) as a .tar.gz in /opt/landfall/sites/<name>/backups.
@@ -135,6 +137,7 @@ the target accepts (lf says when it does not yet).`,
 
 export const volumeBackupRemove = defineCommand({
   name: "volume backup rm",
+  group: "primary",
   tenant: true,
   args: "[name] <backup...>",
   summary: `Delete backups from the site's backups folder (lf volumes lists them). Cannot be undone.`,
@@ -247,6 +250,7 @@ export async function scheduleBackups(server: Server, site: string, every: strin
 
 export const volumePull = defineCommand({
   name: "volume pull",
+  group: "primary",
   tenant: true,
   args: "[name] [volume]",
   summary: `Download a volume as a .tar.gz, or unpack it into a folder (--into).
@@ -321,6 +325,7 @@ function stops(v: Volume) {
 
 export const volumePush = defineCommand({
   name: "volume push",
+  group: "primary",
   tenant: true,
   args: "[name] <volume> <folder|file.tar.gz>",
   summary: `Replace a volume's contents with a local folder or .tar.gz.
@@ -376,6 +381,7 @@ export async function offerSeed(server: Server, site: string, dir: string, uploa
 
 export const volumeRestore = defineCommand({
   name: "volume restore",
+  group: "primary",
   tenant: true,
   args: "[name] [volume] [backup]",
   summary: `Replace a volume's contents with one of its backups (default: the newest).
@@ -450,6 +456,7 @@ an app, Dockerfile or image keeps the path in .landfall.json. Redeploy to apply.
 
 export const volumeRemove = defineCommand({
   name: "volume rm",
+  group: "primary",
   tenant: true,
   args: "[name] <volume>",
   summary: `Stop keeping a volume: take its mounts out of this folder's compose.yaml (or .landfall.json).

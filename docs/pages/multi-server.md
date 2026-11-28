@@ -35,8 +35,7 @@ List the servers in `.landfall.json` instead of `server`:
 - Each name must be a server landfall knows (`lf server add`).
 - A name may appear once. `server` and `servers` together are refused.
 - An environment can set its own `server` or `servers`. Either one replaces the project's.
-- `lf deploy`, `lf history` and `lf undo` work on the whole group.
-- A command that works on one server (`lf scale`, `lf env`, `lf rollback`, …) asks you to pick one with `-s <server>`.
+- `lf deploy`, `lf history`, `lf undo` and the site commands work on the whole group. See [Change a group](#change-a-group).
 
 ## Deploy to a group
 
@@ -45,8 +44,6 @@ List the servers in `.landfall.json` instead of `server`:
 lf deploy
 # or name the servers; .landfall.json then keeps them as its servers
 lf deploy -s vps1,vps2
-# deploy to one server of the group only
-lf deploy -s vps2
 ```
 
 What happens, in order:
@@ -66,6 +63,7 @@ What happens, in order:
 - Values that `lf deploy` asks for (a missing env variable) are asked once and go to every server.
 - The output ends with the run id. `lf undo <run id>` reverts the whole deploy on every server.
 - The servers' clocks should agree. landfall warns when they differ by more than a minute.
+- `lf ci init` gives the CI job a login on every server of the group. See [Git deploys](git.md).
 
 ### What a group deploy refuses
 
@@ -87,7 +85,24 @@ volumes:
 
 A group deploy also refuses domains that get certificates by HTTP challenge. See [Certificates](#certificates).
 
-`--git` and `--host` work on one server only. Pick it with `-s <server>`.
+`--git` and `--host` work on one server only. Pick it with `-s <server>` and `--partial`.
+
+### Deploy to part of a group
+
+A deploy to the group needs every server.
+If one does not answer, nothing is deployed.
+
+```sh
+# deploy to the servers that answer; the others keep their release
+lf deploy --partial
+# deploy to vps2 only
+lf deploy -s vps2 --partial
+```
+
+- Without `--partial`, both are refused. The servers would differ.
+- `--partial` warns which servers it deploys to, and which one is the primary.
+- `.landfall.json` keeps the whole group as its servers.
+- The group drifts. `lf sync` brings it back.
 
 ## Read a group
 
@@ -110,6 +125,54 @@ lf check blog
 - `lf check` on a group sends each request to the server's own address (as `--resolve`). It exits 1 when one fails.
 - A tenant login reads one server at a time. Group reads need each server's admin.
 
+## Change a group
+
+The site commands run on every server of the group, one after the other.
+Run them in the project folder, or name the servers with `-s a,b`.
+
+```sh
+# set a variable on every server
+lf env blog API_URL=https://api.example.com
+# three web containers on every server
+lf scale blog web=3
+# the previous release on every server
+lf rollback blog
+```
+
+| how | commands |
+|---|---|
+| every server; a failure puts the others back | `env`, `secret`, `domains`, `auth`, `scale`, `weight`, `autoscale`, `rollback` |
+| every server; a failure stops | `restart`, `stop`, `start`, `release rm`, `sites rm` |
+| the primary only | `tunnel`, `open`, `eject`, `volumes`, `volume …` |
+| refused | `adopt`, `autodeploy` |
+
+- One command is one run on every server. `lf undo <run id>` reverts it on each one.
+- When a server fails, the change goes back on the servers before it and on the failed one. The error names the servers not tried.
+- `restart`, `stop`, `sites rm` and the others in that row cannot be put back. They stop at the failed server and name the servers already done.
+- `--json` and `--pull` read the primary. Pass `-s <server>` to read another.
+- Values read from stdin (`--dotenv -`, `--password-stdin`) are read once and go to every server.
+- `-s <one server>` changes that server only. landfall warns that the group drifts.
+
+## Sync a group
+
+`lf sync` brings every server in line with the primary.
+It copies what the primary runs. It does not deploy anything new.
+
+```sh
+# show what differs, ask, then copy it
+lf sync blog
+# the group as vps1,vps2; vps1 is the primary
+lf sync blog -s vps1,vps2
+```
+
+- It copies the release (files and built images), `.env`, scale, weights and autoscale rules.
+- A service the primary autoscales keeps each server's own count. The rule sets it there.
+- A release a server lacks is fetched once from the primary and sent to it.
+- The servers must share one platform when the release has built images.
+- The site must be on every server. If it is not, run `lf deploy`.
+- Adopted sites are refused.
+- `lf undo <run id>` reverts the sync on every server.
+
 ## Drift
 
 `lf sites info` compares each server with the primary and warns about what differs:
@@ -121,13 +184,15 @@ lf check blog
 The group's health is `ok` when every server answers, runs the site and matches the primary.
 It is `drift` when they differ, and `down` when a server is unreachable or the site is not running there.
 
-To fix drift, deploy to the group again. Or deploy the same commit to the server that differs:
+To fix drift, sync the group, or deploy to it again:
 
 ```sh
-# bring every server to this commit
+# copy what the primary runs to the others
+lf sync
+# bring every server to this folder's code
 lf deploy
-# or only vps2
-lf deploy -s vps2
+# or deploy only to vps2
+lf deploy -s vps2 --partial
 ```
 
 ## Certificates
@@ -153,15 +218,18 @@ lf traefik behind 10.0.0.0/16 -s vps2
 Each server keeps its own journal and numbers its runs itself. A group deploy has one run id on every server.
 
 ```sh
-# the runs of every server; a group deploy shows once, with its servers
+# the runs of every server; a run on several servers is marked as a group run
 lf history
-# revert a group deploy on every server, the primary last
+# revert the newest group run on every server
+lf undo
+# revert a group run by its id, the primary last
 lf undo mih3k2x1ab12
 # one server's run #4
 lf undo 4 -s vps2
 ```
 
-- `lf undo` on a group needs the run id. A run number means nothing across servers.
+- A run number means nothing across servers. On a group, `lf undo` takes a run id, or none for the newest group run.
+- `lf undo -s vps2` reverts on that server only. landfall warns that the group drifts.
 - It checks every server before it changes one, then asks once.
 - If a server fails, it stops and names the servers not reverted yet. Run the same `lf undo` again.
 
@@ -173,12 +241,15 @@ lf undo 4 -s vps2
 - **Deploy** in the group view runs `lf deploy -s <servers>` in the project's folder. Each server's row links to its history.
 - A server's Traefik settings have a **Certificates** card: DNS challenge or load balancer.
   **Check each server** runs `lf check -s <servers> <site>`.
+- **Restart** in the group view runs `lf restart -s <servers> <site>`.
+- **Sync** shows when the group drifts. It runs `lf sync -s <servers> <site>`.
 - The web UI finds groups in the `.landfall.json` of the folder it started in and of the projects you deployed from.
 
 ## Limits
 
 - A deploy pulls an image by its tag on each server. If the tag moves during the deploy, servers can run different images. Pin images by digest (`image@sha256:…`).
-- `lf rollback`, `lf scale`, `lf env` and the other site commands work on one server at a time.
+- Site commands change one server after the other. For a moment, the servers differ.
+- `lf sync` does not revert the servers it already changed when one fails. It names them.
 - Every server serves the domains. Your DNS or load balancer decides which server a visitor reaches.
 - No groups for tenant logins.
 - Volumes are not shared between servers.

@@ -21,6 +21,16 @@ export interface Command<O extends Record<string, OptSpec> = Record<string, OptS
   options?: O;
   /** A tenant login may run it: it touches only the tenant's own sites, Docker and files. Admin logins only otherwise. */
   tenant?: boolean;
+  /**
+   * On a site that runs on several servers (.landfall.json's servers, or -s a,b): "all" runs it on each server in turn
+   * under one run id and reverts what it changed when one fails; "each" does the same without reverting; "primary" runs
+   * it on the first server only. A `refuse` text refuses it. Without `group`, the command needs -s <server>.
+   */
+  group?: "all" | "each" | "primary" | { refuse: string };
+  /** This call only reads (no change asked for): on a group it changes nothing, so nothing to revert and no drift. */
+  reads?: (pos: string[], opts: Record<string, any>) => boolean;
+  /** This call's output is one local file (like env --pull): on a group it reads the primary, as --json does. */
+  primaryWhen?: (pos: string[], opts: Record<string, any>) => boolean;
   /** Everything after `--` is handed to run untouched. */
   passthrough?: boolean;
   run(pos: string[], opts: Record<string, any>, rest: string[]): Promise<void | number>;
@@ -32,6 +42,14 @@ export const defineCommand = <O extends Record<string, OptSpec>>(cmd: Command<O>
 export function runWith(cmd: Command, pos: string[], o: Record<string, unknown>) {
   const defaults = Object.fromEntries(Object.entries(cmd.options ?? {}).flatMap(([k, v]) => ("default" in v ? [[k, v.default]] : [])));
   return cmd.run(pos, { ...defaults, ...o }, []);
+}
+
+/** A site command's positionals: names (the site), and KEY=VALUE assignments. */
+export function splitAssignments(pos: string[]): { names: string[]; pairs: string[] } {
+  const names: string[] = [];
+  const pairs: string[] = [];
+  for (const p of pos) (p.includes("=") ? pairs : names).push(p);
+  return { names, pairs };
 }
 
 export const serverOpt = { type: "string", short: "s", desc: "server name or ssh alias" } as const;

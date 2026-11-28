@@ -13,6 +13,7 @@ import { adminOnly } from "../core/server/tenant-policy";
 import { askSecret, c, CliError, report, setAssumeYes } from "../core/lib/term";
 import { refreshUpdate, updateCheckOff, updateNotice } from "../core/lib/self-update";
 import { VERSION } from "../core/lib/version";
+import { runOnGroup } from "./group";
 
 function help(print: (text: string) => void = console.log) {
   const groups: [string, string[]][] = [
@@ -120,6 +121,7 @@ function help(print: (text: string) => void = console.log) {
         "autoscale",
         "weight",
         "rollback",
+        "sync",
         "release rm",
         "restart",
         "stop",
@@ -200,7 +202,7 @@ async function main(argv: string[], sudoPassword?: string): Promise<number> {
   if (values.environment !== undefined) process.env.LANDFALL_ENV = values.environment;
   journal.cmd = journalCmd(cmd, positionals, values);
   adminOnly.cmd = cmd.tenant ? undefined : cmd.name;
-  const code = await cmd.run(positionals, values, passthrough);
+  const code = await runOnGroup(cmd, positionals, values, passthrough);
   return typeof code === "number" ? code : 0;
 }
 

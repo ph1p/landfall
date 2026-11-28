@@ -113,20 +113,38 @@ export async function samePlatforms(servers: Server[]): Promise<string> {
  * file, loaded on each. Never built twice: two builds of one commit are not the same image.
  */
 export async function relayImages(from: Server, to: Server[], tags: string[]) {
-  if (!tags.length || !to.length) return;
+  if (!tags.length) return;
+  await relay(
+    from,
+    to.map((s) => ({ name: s.host, server: s })),
+    {
+      what: tags.length === 1 ? "the image" : `${tags.length} images`,
+      down: `docker save ${tags.map(shq).join(" ")} | gzip -1`,
+      up: "gzip -dc | docker load -q >/dev/null",
+    },
+  );
+}
+
+/**
+ * Streams `down`'s output from one server into a local temp file once, then into `up` on each target: one download
+ * however many targets. `before` runs on a target ahead of its upload (a journal record, say).
+ */
+export async function relay<T extends { name: string; server: Server }>(
+  from: Server,
+  to: T[],
+  o: { what: string; down: string; up: string; before?: (t: T) => Promise<unknown> },
+) {
+  if (!to.length) return;
   const tmp = buildTmp();
   const off = onStop(async () => fs.rmSync(tmp, { recursive: true, force: true }));
   try {
-    const file = join(tmp, "images.tar.gz");
-    step(`fetching ${tags.length === 1 ? "the image" : `${tags.length} images`} from ${from.host}`);
-    await sshPipe(from, `docker save ${tags.map(shq).join(" ")} | gzip -1`, { file }, "down").catch((e) =>
-      fail(`fetching ${tags.join(", ")} from ${from.host} failed: ${e?.message ?? e}`),
-    );
-    for (const s of to) {
-      step(`sending ${tags.length === 1 ? "the image" : `${tags.length} images`} to ${s.host}`);
-      await sshPipe(s, "gzip -dc | docker load -q >/dev/null", { file }, "up").catch((e) =>
-        fail(`sending ${tags.join(", ")} to ${s.host} failed: ${e?.message ?? e}`),
-      );
+    const file = join(tmp, "relay.gz");
+    step(`fetching ${o.what} from ${from.host}`);
+    await sshPipe(from, o.down, { file }, "down").catch((e) => fail(`fetching ${o.what} from ${from.host} failed: ${e?.message ?? e}`));
+    for (const t of to) {
+      step(`sending ${o.what} to ${t.name}`);
+      await o.before?.(t);
+      await sshPipe(t.server, o.up, { file }, "up").catch((e) => fail(`sending ${o.what} to ${t.name} failed: ${e?.message ?? e}`));
     }
   } finally {
     off();

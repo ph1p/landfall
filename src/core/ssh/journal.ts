@@ -104,10 +104,11 @@ export function stillNeeded(runs: Run[], steps: Step[]): { user: string; runs: R
     .filter((x) => x.runs.length);
 }
 
-export async function readJournal(s: Server): Promise<Run[]> {
+export async function readJournal(s: Server, o: { batch?: boolean } = {}): Promise<Run[]> {
   const unreadable = `echo "cannot read ${JOURNAL}: log in as its owner, or with passwordless sudo" >&2; exit 1`;
   const { stdout } = await runScript(s, `cat ${JOURNAL} 2>/dev/null || sudo -n cat ${JOURNAL} 2>/dev/null || [ ! -e ${JOURNAL} ] || { ${unreadable}; }`, {
     capture: true,
+    batch: o.batch,
   });
   return parseJournal(stdout);
 }

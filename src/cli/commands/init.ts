@@ -165,6 +165,7 @@ function adopt(root: string, file: string, a: NonNullable<ReturnType<typeof dete
 
 export const eject = defineCommand({
   name: "eject",
+  group: "primary",
   tenant: true,
   args: "[site]",
   summary: `Write what landfall adds to a site into its project, to run it behind your own Traefik.

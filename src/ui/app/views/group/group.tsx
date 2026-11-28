@@ -1,11 +1,12 @@
 // A group: one site on several servers (.landfall.json's servers), read as one. Deploy runs lf deploy in the project's
-// folder, which goes to every server; each server's own page changes the rest.
+// folder, which goes to every server; Sync and Restart run lf sync and lf restart with -s <servers>. Each server's own
+// page changes one server only.
 import { useEffect } from "react";
 import { S, tilde, useStore } from "../../lib/store";
 import type { GroupSiteView } from "../../lib/types";
 import { go, loadGroup } from "../../lib/api";
 import { ifOk, run } from "../../lib/jobs";
-import { dialog } from "../../ui/dialog";
+import { confirmDlg, dialog } from "../../ui/dialog";
 import { DEPLOY_HOOKS } from "../../../../core/site/hook-names";
 import { hookChoice } from "../hooks";
 import { Actions, Badge, Btn, Card, CardHead, Dot, Empty, MONO, Note, Sub, Table, cx, pending } from "../../ui/kit";
@@ -45,6 +46,40 @@ function deployGroup(g: { site: string; servers: string[]; path: string }) {
     ok: "Deploy",
     onOk: (v) => run([...argv, ...choice.skip(v)], { server: g.servers.join(","), cwd: g.path, after: ifOk(() => loadGroup(g.site, true)) }),
   });
+}
+
+/** Confirms, then runs an lf command on every server of the group and reads the group again. */
+function confirmGroupRun(g: { site: string; servers: string[] }, argv: string[], title: string, text: string, ok: string) {
+  confirmDlg({
+    title,
+    text,
+    extra: <code className="block mono text-sm px-3 py-2 rounded-md bg-hover wrap-anywhere">lf {argv.join(" ")}</code>,
+    ok,
+    onOk: () => run(argv, { server: g.servers.join(","), after: ifOk(() => loadGroup(g.site, true)) }),
+  });
+}
+
+/** lf sync: the others get the primary's release, .env, scale and rules. */
+function syncGroup(g: { site: string; servers: string[] }, v: GroupSiteView) {
+  const others = [...new Set(v.drift.map((d) => d.server))].join(", ") || "The other servers";
+  confirmGroupRun(
+    g,
+    ["sync", "-y", "-s", g.servers.join(","), g.site],
+    `Bring ${g.site} in line with ${g.servers[0]}?`,
+    `${others} get what ${g.servers[0]} runs: its release, .env, scale, weights and autoscale rules. lf undo <run id> reverts it.`,
+    "Sync",
+  );
+}
+
+/** lf restart on each server, one after the other. */
+function restartGroup(g: { site: string; servers: string[] }) {
+  confirmGroupRun(
+    g,
+    ["restart", "-y", "-s", g.servers.join(","), g.site],
+    `Restart ${g.site} on ${g.servers.length} servers?`,
+    `Restarts its services on ${g.servers.join(", ")}, one server after the other.`,
+    "Restart",
+  );
 }
 
 /** The groups landfall knows: from this folder's and the remembered projects' .landfall.json. */
@@ -110,6 +145,16 @@ export function GroupView({ site }: { site: string }) {
             Deploy
           </Btn>
         )}
+        {g && v && v.drift.length > 0 && (
+          <Btn cls="sm" on={() => syncGroup(g, v)} title={`Copy what ${g.servers[0]} runs to the others (lf sync ${site})`}>
+            Sync
+          </Btn>
+        )}
+        {g && (
+          <Btn cls="sm" on={() => restartGroup(g)} title={`Restart the site on every server (lf restart -s ${g.servers.join(",")} ${site})`}>
+            Restart
+          </Btn>
+        )}
         <Btn cls="sm" on={() => loadGroup(site, true)} disabled={st?.loading} title={`Read every server again (lf sites info ${site} --json)`}>
           Refresh
         </Btn>
@@ -147,7 +192,7 @@ export function GroupView({ site }: { site: string }) {
       {head}
       {v.drift.length > 0 && (
         <Note kind="warn">
-          <b>The servers differ.</b> <b>Deploy</b> brings them back in line.
+          <b>The servers differ.</b> <b>Sync</b> copies what the primary runs to the others; <b>Deploy</b> brings them all to your folder's code.
           <ul className="mt-1.5 mb-0 pl-4.5">
             {v.drift.map((d, i) => (
               <li key={i}>

@@ -22,6 +22,7 @@ import {
 } from "./commands/server";
 import { firewallAllow, firewallDeny, firewallDisable, firewallEnable, firewallRemove, firewallStatus, firewallUpdate } from "./commands/firewall";
 import { historyLog, historyUndo } from "./commands/history";
+import { sync } from "./commands/sync";
 import { keygen, setup } from "./commands/setup";
 import {
   sitesEnv,
@@ -116,6 +117,7 @@ export const commands: Command[] = [
   autoscale,
   weight,
   sitesRollback,
+  sync,
   releaseRemove,
   sitesRestart,
   sitesStop,

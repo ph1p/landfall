@@ -1,0 +1,163 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+
+// A site command on a group: run on each server in turn, revert on failure, refuse or pick the primary; lf sync's plan.
+const dir = mkdtempSync(join(tmpdir(), "lf-group-commands-"));
+process.env.LANDFALL_CONFIG_DIR = dir;
+process.env.LANDFALL_SSH_CONFIG = join(dir, "ssh_config");
+
+const undone: string[] = [];
+vi.mock("../../src/core/ssh/journal", async (orig) => ({
+  ...(await orig<typeof import("../../src/core/ssh/journal")>()),
+  undoRun: async (s: { host: string }) => {
+    undone.push(s.host);
+    return 1;
+  },
+}));
+const { runOnGroup } = await import("../../src/cli/group");
+const { defineCommand, serverOpt } = await import("../../src/cli/cmd");
+const { CONFIG_PATH } = await import("../../src/core/lib/config");
+const { CliError } = await import("../../src/core/lib/term");
+const { syncPlan, synced } = await import("../../src/cli/commands/sync");
+const { latestGroupRun } = await import("../../src/cli/commands/history");
+const { ciServers } = await import("../../src/core/deploy/ci");
+const { partOfGroup } = await import("../../src/cli/commands/deploy/index");
+const { commands } = await import("../../src/cli/registry");
+
+const a = { host: "a.example", user: "root" };
+const b = { host: "b.example", user: "root" };
+const c = { host: "c.example", user: "root" };
+
+beforeEach(() => {
+  writeFileSync(CONFIG_PATH, JSON.stringify({ default: "a", servers: { a, b, c } }), { mode: 0o600 });
+  undone.length = 0;
+});
+
+/** A command that notes the server it ran on, and fails on `failOn`. */
+const fake = (group: any, failOn?: string, reads = false) => {
+  const ran: string[] = [];
+  const cmd = defineCommand({
+    name: "fake",
+    summary: "",
+    group,
+    reads: () => reads,
+    options: { server: serverOpt, json: { type: "boolean", desc: "" } },
+    async run(_pos, o) {
+      ran.push(o.server);
+      if (o.server === failOn) throw new CliError("boom");
+    },
+  });
+  return { cmd, ran };
+};
+
+describe("runOnGroup", () => {
+  test("every command that runs on a group takes -s: runOnGroup hands each server to it that way", () => {
+    const missing = commands.filter((c) => c.group && !("server" in (c.options ?? {}))).map((c) => c.name);
+    expect(missing).toEqual([]);
+  });
+
+  test("runs on each server of -s a,b,c in order", async () => {
+    const { cmd, ran } = fake("all");
+    await runOnGroup(cmd, ["blog"], { server: "a,b,c" }, []);
+    expect(ran).toEqual(["a", "b", "c"]);
+  });
+
+  test("one server: runs as it is", async () => {
+    const { cmd, ran } = fake("all");
+    await runOnGroup(cmd, ["blog"], { server: "b" }, []);
+    expect(ran).toEqual(["b"]);
+  });
+
+  test("all: a failure reverts the run on the servers before it and the failed one, newest first", async () => {
+    const { cmd, ran } = fake("all", "b");
+    await expect(runOnGroup(cmd, ["blog"], { server: "a,b,c" }, [])).rejects.toThrow(/b: boom\nReverted on b, a\. Not tried: c\./);
+    expect(ran).toEqual(["a", "b"]);
+    expect(undone).toEqual(["b.example", "a.example"]);
+  });
+
+  test("each: a failure stops, nothing is reverted", async () => {
+    const { cmd } = fake("each", "b");
+    await expect(runOnGroup(cmd, ["blog"], { server: "a,b,c" }, [])).rejects.toThrow(/b: boom\nDone on a\. Not tried: c\./);
+    expect(undone).toEqual([]);
+  });
+
+  test("a call that only reads reverts nothing", async () => {
+    const { cmd } = fake("all", "b", true);
+    await expect(runOnGroup(cmd, ["blog"], { server: "a,b" }, [])).rejects.toThrow(/b: boom/);
+    expect(undone).toEqual([]);
+  });
+
+  test("primary, and --json, run on the first server only", async () => {
+    const p = fake("primary");
+    await runOnGroup(p.cmd, ["blog"], { server: "b,a" }, []);
+    expect(p.ran).toEqual(["b"]);
+    const j = fake("all");
+    await runOnGroup(j.cmd, ["blog"], { server: "a,b", json: true }, []);
+    expect(j.ran).toEqual(["a"]);
+    const f = fake("all");
+    f.cmd.primaryWhen = (_pos, o) => o.pull !== undefined;
+    await runOnGroup(f.cmd, ["blog", "A=1"], { server: "a,b", pull: "-" }, []);
+    expect(f.ran).toEqual(["a"]);
+  });
+
+  test("refuse fails with its text", async () => {
+    const { cmd, ran } = fake({ refuse: "not on a group" });
+    await expect(runOnGroup(cmd, ["blog"], { server: "a,b" }, [])).rejects.toThrow("not on a group");
+    expect(ran).toEqual([]);
+  });
+});
+
+describe("lf sync", () => {
+  const release = (id: string) => ({ id, at: id, services: [{ name: "web", networks: [] }] });
+  const meta = (o: object): any => ({ name: "blog", kind: "compose", domains: [], current: "2", releases: [release("1"), release("2")], ...o });
+
+  test("plans what differs from the primary", () => {
+    const p = meta({ scale: { web: 3 }, autoscale: { worker: { min: 1, max: 4, cpu: 70 } } });
+    expect(syncPlan({ meta: p, env: "A=1\n" }, { meta: structuredClone(p), env: "A=1\n" })).toEqual([]);
+    const t = meta({ current: "1", releases: [release("1")], scale: { worker: 2 } });
+    expect(syncPlan({ meta: p, env: "A=1\n" }, { meta: t, env: "A=2\n" })).toEqual(["release 1 → 2", ".env", "scale", "autoscale rules"]);
+  });
+
+  test("an autoscaled service keeps the server's own count", () => {
+    const p = meta({ scale: { web: 3, worker: 4 }, autoscale: { worker: { min: 1, max: 4, cpu: 70 } }, weights: { web: 1 } });
+    const t = meta({ current: "1", releases: [release("1")], scale: { worker: 2, web: 1 } });
+    synced(t, p);
+    expect(t.current).toBe("2");
+    expect(t.releases.map((r: any) => r.id)).toEqual(["1", "2"]);
+    expect(t.scale).toEqual({ web: 3, worker: 2 });
+    expect(t.autoscale).toEqual(p.autoscale);
+    expect(t.weights).toEqual({ web: 1 });
+  });
+});
+
+describe("history on a group", () => {
+  const run = (id: string, time: string, open = true): any => ({ id, time, n: 1, cmd: "x", steps: [{ what: "w", undo: open ? "u" : undefined }] });
+
+  test("lf undo without a run picks the newest run that went to several servers", () => {
+    const a1 = [run("g1", "2026-11-01"), run("solo", "2026-11-03")];
+    const b1 = [run("g1", "2026-11-01"), run("g2", "2026-11-02", false)];
+    const a2 = [...a1, run("g2", "2026-11-02", false)];
+    expect(latestGroupRun([a2, b1])).toBe("g1");
+    expect(latestGroupRun([[run("solo", "2026-11-03")], []])).toBeUndefined();
+  });
+});
+
+test("ci init: a group's servers each get a login, once", () => {
+  expect(
+    ciServers([
+      { env: "", server: "a", servers: ["a", "b"], branches: [], tags: [], prerelease: false },
+      { env: "staging", server: "b", branches: [], tags: [], prerelease: false },
+    ]),
+  ).toEqual(["a", "b"]);
+});
+
+test("lf deploy -s <one server of the group> needs --partial", () => {
+  const p = { name: "blog", servers: ["a", "b"] };
+  expect(() => partOfGroup(p, "b", false)).toThrow(/--partial deploys to b anyway/);
+  expect(() => partOfGroup(p, "b", true)).not.toThrow();
+  expect(() => partOfGroup(p, "a,b", false)).not.toThrow();
+  expect(() => partOfGroup(p, "c", false)).not.toThrow();
+  expect(() => partOfGroup({ name: "blog", server: "a" }, "b", false)).not.toThrow();
+});

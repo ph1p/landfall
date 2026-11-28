@@ -1,6 +1,6 @@
 import { defineCommand, serverOpt } from "../cmd";
-import { groupTarget, serverTarget } from "../target";
-import { type Server } from "../../core/lib/config";
+import { groupMember, groupTarget, serverTarget } from "../target";
+import { resolveServer, type Server } from "../../core/lib/config";
 import { parseRule, type Rule } from "../../core/server/inventory";
 import { findRun, laterConflicts, pending, readJournal, removedUsers, stillNeeded, undoSteps, type Run, type Step } from "../../core/ssh/journal";
 import { switchLogin } from "../../core/ssh/login";
@@ -66,10 +66,11 @@ export const historyLog = defineCommand({
     if (group) return groupHistory(group, Number(o.n) || 20, !!o.json);
     const { name, server } = serverTarget(o);
     if (o.json) return printJson(await historyView(server, Number(o.n) || 20));
-    const runs = (await readJournal(server)).reverse().slice(0, Number(o.n) || 20);
+    const [runs, peers] = await Promise.all([readJournal(server).then((x) => x.reverse().slice(0, Number(o.n) || 20)), peerRuns(name)]);
     if (!runs.length) return info(`nothing in ${paths(server).journal} on ${name} yet`);
     for (const r of runs) {
-      console.log(runLine(r));
+      const on = peers.get(r.id);
+      console.log(runLine(r) + (on ? c.cyan(`  (group run, ${plural(on.length + 1, "server")})`) : ""));
       r.steps.forEach((x, i) => console.log(stepLine(x, i)));
     }
     const open = runs.find((r) => pending(r).length);
@@ -98,11 +99,39 @@ async function groupHistory(group: Group, n: number, json: boolean) {
   if (open) console.log(c.dim(`\nlf undo ${open[0].r.id} reverts that run on every server it went to; -s <server> works on one`));
 }
 
+/** The site's other servers, when this folder's .landfall.json runs it on a group that includes `name`. */
+const groupPeers = (name: string) => groupMember(name)?.servers.filter((x) => x !== name) ?? [];
+
+/** Run id → the other servers of the group that have it too: those runs went to the group. Unreachable ones count as none. */
+async function peerRuns(name: string): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  await Promise.all(
+    groupPeers(name).map(async (peer) => {
+      const runs = await Promise.resolve()
+        .then(() => readJournal(resolveServer(peer).server, { batch: true }))
+        .catch((): Run[] => []);
+      for (const r of runs) out.set(r.id, [...(out.get(r.id) ?? []), peer]);
+    }),
+  );
+  return out;
+}
+
+/** The newest run that went to more than one server of the group and has steps left to undo. */
+export function latestGroupRun(journals: Run[][]): string | undefined {
+  return [...Map.groupBy(journals.flat(), (r) => r.id).values()]
+    .filter((rs) => rs.length > 1 && rs.some((r) => pending(r).length))
+    .sort((a, b) => b[0].time.localeCompare(a[0].time))[0]?.[0].id;
+}
+
 /** lf undo <run id> on a group: the run on each server that has it, the last server first, after one question. */
 async function groupUndo(group: Group, ref: string | undefined, force?: boolean) {
-  if (!ref || /^#?\d+(\.\d+)?$/.test(ref))
+  if (ref && /^#?\d+(\.\d+)?$/.test(ref))
     fail("each server numbers its runs itself: undo a run of the group by its id (lf history lists it), or one server's with -s <server>");
   const journals = await Promise.all(group.map((t) => readJournal(t.server)));
+  if (!ref) {
+    ref = latestGroupRun(journals);
+    if (!ref) return ok(`no run of the group left to undo on ${group.map((t) => t.name).join(", ")} (lf undo <run id> -s <server> undoes one server's)`);
+  }
   const plan = group
     .map((t, i) => ({ ...t, runs: journals[i], run: journals[i].find((r) => r.id === ref) }))
     .filter((x): x is typeof x & { run: Run } => !!x.run);
@@ -152,6 +181,9 @@ export const historyUndo = defineCommand({
     const group = o.all ? undefined : groupTarget(o.server);
     if (group) return groupUndo(group, ref, o.force);
     const { name, server } = serverTarget(o);
+    const peers = o.all ? [] : groupPeers(name);
+    if (peers.length)
+      warn(`${name} shares a site with ${peers.join(", ")}: this reverts only on ${name} (drift; lf undo <run id> without -s reverts a group run everywhere)`);
     const runs = await readJournal(server);
     let steps: Step[];
     let label: string;

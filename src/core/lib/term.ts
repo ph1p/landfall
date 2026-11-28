@@ -5,13 +5,18 @@ import { CliError, fail } from "./fail";
 
 export { CliError, fail };
 
-/** All of stdin, for secrets passed as --*-stdin / `-` instead of on the command line (where `ps` shows them). */
-export const readStdin = async () => {
-  if (process.stdin.isTTY) fail('expected the value on stdin, e.g. printf %s "$SECRET" | lf …');
-  let out = "";
-  for await (const chunk of process.stdin) out += chunk;
-  return out;
-};
+let stdinText: Promise<string> | undefined;
+/**
+ * All of stdin, for secrets passed as --*-stdin / `-` instead of on the command line (where `ps` shows them). Read once:
+ * a command that runs on each server of a group gets the same text every time.
+ */
+export const readStdin = () =>
+  (stdinText ??= (async () => {
+    if (process.stdin.isTTY) fail('expected the value on stdin, e.g. printf %s "$SECRET" | lf …');
+    let out = "";
+    for await (const chunk of process.stdin) out += chunk;
+    return out;
+  })());
 /** --password-stdin's line, else --password: undefined when neither was given. */
 export const passwordOption = async (o: { password?: string; "password-stdin"?: boolean }): Promise<string | undefined> =>
   o["password-stdin"] ? (await readStdin()).replace(/\r?\n$/, "") : o.password;

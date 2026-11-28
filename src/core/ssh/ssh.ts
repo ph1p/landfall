@@ -270,6 +270,8 @@ export interface ScriptOpts {
   sudo?: boolean;
   /** Nonzero exit codes the caller handles itself: returned instead of failing. */
   codes?: number[];
+  /** Never prompt for a password, give up after 10s without a connection: for reads that are only a side note. */
+  batch?: boolean;
 }
 
 /**
@@ -333,7 +335,7 @@ export async function runScript(s: Server, script: string, o: ScriptOpts = {}): 
   const waitFor = o.capture && process.stderr.isTTY && !quiet ? s.host : undefined;
   const attempt = (check: string) =>
     shared(s, () =>
-      spawnP("ssh", [...sshArgs(s), o.sudo && !sudoPassword ? "sudo -n bash -s" : "bash -s"], {
+      spawnP("ssh", [...sshArgs(s, { batch: o.batch }), o.sudo && !sudoPassword ? "sudo -n bash -s" : "bash -s"], {
         input: withSudo(`set -euo pipefail\n${remoteEnv(s)}\n${header}\n${check}\n${waitFor ? `echo ${STARTED} >&2\n` : ""}${remotePath(s, script)}\n`, o.sudo),
         capture: o.capture,
         waitFor,

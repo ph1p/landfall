@@ -2,7 +2,7 @@
 // The job's file is built here from .landfall.json; the key and the secrets are the CLI's part.
 import fs from "node:fs";
 import { join, relative } from "node:path";
-import { activeEnvironment, gitRules, loadConfig, loadProject, PROJECT_FILE, resolveServer, soleServer, type Server } from "../lib/config";
+import { activeEnvironment, gitRules, loadConfig, loadProject, PROJECT_FILE, projectGroup, resolveServer, soleServer, type Server } from "../lib/config";
 import { FORGES, loggedIn } from "./forge";
 import { git, repoInfo } from "./git";
 import { detectForge, globRe, hasRule, list, type Forge, type RefRule } from "./refs";
@@ -31,7 +31,10 @@ export interface CiServer {
 export interface CiTarget {
   /** "" is the project itself. */
   env: string;
+  /** The server it deploys to; on a group the primary. */
   server: string;
+  /** A site on several servers: the one lf deploy goes to all of them, so the job needs each one's login. */
+  servers?: string[];
   branches: string[];
   tags: string[];
   prerelease: boolean;
@@ -83,6 +86,9 @@ const PRERELEASE_RE = String.raw`/\d+\.\d+\.\d+-[0-9A-Za-z.-]+(\+[0-9A-Za-z.-]+)
 
 const q = (s: string) => JSON.stringify(s);
 
+/** Every server the job reaches, once, in order: what gets a login and a known host. */
+export const ciServers = (targets: CiTarget[]) => [...new Set(targets.flatMap((t) => t.servers ?? [t.server]))];
+
 /** The environments the job deploys and their servers: those with a rule, else the project on the current branch. */
 export async function ciPlan(cwd: string, forgeArg?: string): Promise<CiPlan> {
   if (activeEnvironment()) fail("lf ci init writes one job for every environment: drop -E (and LANDFALL_ENV)");
@@ -108,12 +114,18 @@ export async function ciPlan(cwd: string, forgeArg?: string): Promise<CiPlan> {
   }
   // A missing server falls back to the default, as a deploy here does; the job's config gets the same default.
   let defaultServer: string | undefined;
-  const serverOf = (env: string) => soleServer(loadProject(cwd, env), "lf ci init") ?? (defaultServer = resolveServer().name);
+  // A group: one job, whose lf deploy goes to every server of it.
+  const serverOf = (env: string): Pick<CiTarget, "server" | "servers"> => {
+    const p = loadProject(cwd, env);
+    const group = projectGroup(p);
+    if (group.length > 1) return { server: group[0], servers: group };
+    return { server: soleServer(p, "lf ci init") ?? (defaultServer = resolveServer().name) };
+  };
   const targets: CiTarget[] = fallbackBranch
-    ? [{ env: "", server: serverOf(""), branches: [fallbackBranch], tags: [], prerelease: false }]
-    : ruled.map(([env, r]) => ({ env, server: serverOf(env), branches: list(r.branch), tags: list(r.tag), prerelease: !!r.prerelease }));
+    ? [{ env: "", ...serverOf(""), branches: [fallbackBranch], tags: [], prerelease: false }]
+    : ruled.map(([env, r]) => ({ env, ...serverOf(env), branches: list(r.branch), tags: list(r.tag), prerelease: !!r.prerelease }));
 
-  const names = [...new Set(targets.map((t) => t.server))];
+  const names = ciServers(targets);
   const known = loadConfig().servers;
   const alias = (name: string) => name.replace(/^[^@]*@/, "");
   const config: CiPlan["config"] = {

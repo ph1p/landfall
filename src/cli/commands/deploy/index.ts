@@ -37,7 +37,7 @@ import { journal, runScript, setUpState, shq } from "../../../core/ssh/ssh";
 import { undoRun } from "../../../core/ssh/journal";
 import { PRELUDE } from "../../../core/ssh/templates";
 import { certMode } from "../../../core/traefik/dns";
-import { groupTarget } from "../../target";
+import { groupMember, groupTarget, serverList } from "../../target";
 import { ask, askSecret, c, confirm, fail, info, interactive, ok, report, step, warn } from "../../../core/lib/term";
 import { pickIp, serverIps, sslipDomain } from "../../../core/server/facts";
 import { bytes, plural } from "../../../core/lib/format";
@@ -211,6 +211,10 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
     git: { type: "string", desc: "deploy <url>[#ref]: the server fetches the repository (lf git key gives it a deploy key)" },
     "for-ref": { type: "string", desc: "CI: deploy this ref (refs/heads/main, refs/tags/v1.2.0) to the environment whose git rule matches it" },
     force: { type: "boolean", desc: "deploy what the environment's git rule (lf git track) does not allow" },
+    partial: {
+      type: "boolean",
+      desc: "a site on several servers: deploy to the servers that answer when one does not, or to the one -s names (the group drifts)",
+    },
     ...SKIP_OPTIONS,
   },
   async run([dirArg], o) {
@@ -225,16 +229,32 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
     // The server, connected (and set up) once: --git fetches there before anything is planned.
     let conn: Awaited<ReturnType<Connect>> | undefined;
     // A group (servers in .landfall.json, or -s a,b): the same release goes to each server, the first one is the primary.
-    const group = groupTarget(o.server);
+    let group = groupTarget(o.server);
+    // What .landfall.json keeps: every server of the group, also when --partial leaves one out.
+    const groupNames = group?.map((t) => t.name);
     if (group && o.git) fail("--git deploys to one server: pick it with -s <server>");
     if (group && o.host) fail("--host sets up one server: lf setup each server of the group first");
+    partOfGroup(project, o.server, !!o.partial);
     const connect: Connect = async () => {
       if (conn) return conn;
       if (group) {
-        const states = await Promise.all(group.map((t) => setUpState(t.server)));
-        const bad = group.filter((_, i) => states[i] !== "ready").map((t) => t.name);
+        const states = await Promise.all(group.map(async (t) => ({ t, state: await setUpState(t.server).catch((e: Error) => e) })));
+        const down = states.filter((x) => x.state instanceof Error).map((x) => x.t);
+        for (const x of states) if (x.state instanceof Error) warn(`${x.t.name}: ${x.state.message}`);
+        if (down.length && !o.partial)
+          fail(
+            `${down.map((t) => t.name).join(", ")} did not answer: nothing was deployed. --partial deploys to the others (the group drifts; lf sync brings it back)`,
+          );
+        const bad = states.filter((x) => x.state !== "ready" && !down.includes(x.t)).map((x) => x.t.name);
         if (bad.length)
           fail(`${bad.join(", ")} ${bad.length > 1 ? "are" : "is"} not set up by landfall: ${bad.map((n) => `\`lf setup ${n}\``).join(", ")} first`);
+        if (down.length) {
+          group = group.filter((t) => !down.includes(t));
+          if (!group.length) fail("no server of the group answered");
+          warn(
+            `deploying to ${group.map((t) => t.name).join(", ")} only; ${group[0].name} acts as the primary (lf sync <site> later brings the others in line)`,
+          );
+        }
         return (conn = { server: group[0].server, serverName: group[0].name });
       }
       let { name: serverName, server } = resolveServer(o.server ?? soleServer(project, "lf deploy"));
@@ -699,7 +719,7 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
         if (o.save && o.git) info(c.dim(`not saved to ${PROJECT_FILE}: a --git deploy takes its settings from the commit`));
         else if (o.save) {
           // A group keeps its servers: the deploy went to one of them (-s).
-          const where = group ? { servers: names } : !project.servers && { server: serverName };
+          const where = group ? { servers: groupNames } : !project.servers && { server: serverName };
           const saved = withRedirects({ name, ...where, domains }, redirects);
           if (kind === "image") Object.assign(saved, { image, ...(!fromImage && { port }), ...(send && { sendImage: true }) });
           else {
@@ -758,3 +778,18 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
 
 export { planDeploy } from "./plan";
 export { nextReleaseId, releaseId } from "./release";
+
+/**
+ * -s <one server> of a site that runs on several: allowed with --partial only, since the servers then differ.
+ * -y is not enough: it answers prompts, and this is no prompt.
+ */
+export function partOfGroup(project: Partial<ProjectConfig>, server: string | undefined, partial: boolean) {
+  const g = groupMember(server, project);
+  if (!g) return;
+  const [one] = serverList(server!);
+  if (!partial)
+    fail(
+      `${g.site} runs on ${g.servers.join(", ")}: a deploy to ${one} alone makes the servers differ. lf deploy deploys to all of them; --partial deploys to ${one} anyway`,
+    );
+  warn(`${g.site} runs on ${g.servers.join(", ")}: this deploys to ${one} only (drift; lf sync ${g.site} brings the others in line)`);
+}

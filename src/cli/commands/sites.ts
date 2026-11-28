@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { defineCommand, logOpts, paintStatus, serverOpt } from "../cmd";
+import { defineCommand, logOpts, paintStatus, serverOpt, splitAssignments } from "../cmd";
 import { serverTarget, siteTarget, siteTargets } from "../target";
 import { checkInt, type Server } from "../../core/lib/config";
 import { COMPOSE_FILES, OVERRIDE_FILES, secretUsers } from "../../core/site/compose-config";
@@ -166,6 +166,7 @@ const lifecycle = (verb: "restart" | "stop" | "start", compose: string, done: st
   defineCommand({
     name: verb,
     tenant: true,
+    group: "each",
     args: "[name] [service]",
     summary: `${verb[0].toUpperCase() + verb.slice(1)} a site's services, or one of them.`,
     options: { server: serverOpt },
@@ -189,6 +190,7 @@ export const sitesStart = lifecycle("start", "up -d --wait", "started", "stop", 
 
 export const sitesRollback = defineCommand({
   name: "rollback",
+  group: "all",
   tenant: true,
   args: "[name]",
   summary: `Switch a site back to the previous release (or --to <release>).
@@ -223,6 +225,7 @@ const RELEASE_ID = /^\d{14}$/;
 
 export const releaseRemove = defineCommand({
   name: "release rm",
+  group: "each",
   tenant: true,
   args: "[name] [release...]",
   summary: `Delete old releases of a site: their folders and the images built for them.
@@ -258,6 +261,7 @@ stays. Removed releases are gone for rollback: this cannot be undone. Volumes ar
 
 export const sitesAdopt = defineCommand({
   name: "adopt",
+  group: { refuse: "adopt takes over a site on one server: name it with -s <server>. A group comes from lf deploy -s a,b" },
   tenant: true,
   args: "<project>",
   summary: `Make a Compose project landfall did not deploy a site: \`lf sites\`, logs, restart,
@@ -302,6 +306,7 @@ stops it and forgets it again. The projects you can adopt are listed under \`lf 
 
 export const sitesRemove = defineCommand({
   name: "sites rm",
+  group: "each",
   tenant: true,
   args: "<name>",
   summary: `Stop a site and delete its files and releases from the server.
@@ -335,22 +340,19 @@ first; when it fails, nothing is removed.`,
 
 /** The site name and the KEY=VALUE pairs of `[name] [KEY=VALUE...]`, over the lines of --dotenv. */
 async function namedPairs(pos: string[], dotenv: string | undefined, oneLine = false) {
-  const [n] = pos.filter((p) => !p.includes("="));
-  return {
-    n,
-    set: {
-      ...(dotenv ? await readEnvFile(dotenv) : {}),
-      ...parseEnvPairs(
-        pos.filter((p) => p.includes("=")),
-        oneLine,
-      ),
-    },
-  };
+  const {
+    names: [n],
+    pairs,
+  } = splitAssignments(pos);
+  return { n, set: { ...(dotenv ? await readEnvFile(dotenv) : {}), ...parseEnvPairs(pairs, oneLine) } };
 }
 
 export const sitesEnv = defineCommand({
   name: "env",
   tenant: true,
+  group: "all",
+  reads: (pos, o) => !pos.some((p) => p.includes("=")) && !o.unset && !o.dotenv,
+  primaryWhen: (_, o) => o.pull !== undefined,
   args: "[name] [KEY=VALUE...]",
   summary: "Show or change a site's .env; services whose environment changed are recreated.",
   options: {
@@ -403,6 +405,8 @@ ${writeFileCmd(".env", next, "600")}`,
 export const sitesSecret = defineCommand({
   name: "secret",
   tenant: true,
+  group: "all",
+  reads: (pos, o) => !pos.some((p) => p.includes("=")) && !o.unset && !o.dotenv && !o.file,
   args: "[name] [NAME=VALUE...]",
   summary: "List or change a site's secret files; services read them at /run/secrets/<NAME>.",
   options: {
@@ -489,6 +493,7 @@ export const sitesSecret = defineCommand({
 
 export const sitesTunnel = defineCommand({
   name: "tunnel",
+  group: "primary",
   tenant: true,
   args: "[name] [service|private]",
   summary: `Open a site on localhost through an SSH tunnel, straight to its container.

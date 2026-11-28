@@ -1,4 +1,4 @@
-import { defineCommand, serverOpt } from "../cmd";
+import { defineCommand, serverOpt, splitAssignments } from "../cmd";
 import { checkInt } from "../../core/lib/config";
 import { currentRelease, type SiteMeta } from "../../core/site/meta";
 import { MAX_REPLICAS, MAX_WEIGHT } from "../../core/site/limits";
@@ -27,15 +27,18 @@ import { noSite } from "../../core/site/site";
 
 /** The site name and the service=value pairs of `[site] [service=value...]`. */
 function sitePairs(pos: string[], what: string) {
-  const [n, ...rest] = pos.filter((p) => !p.includes("="));
+  const {
+    names: [n, ...rest],
+    pairs,
+  } = splitAssignments(pos);
   if (rest.length) fail(`${rest.join(" ")}: give ${what} as service=value, like web=3`);
-  const pairs = pos
-    .filter((p) => p.includes("="))
-    .map((p) => {
+  return {
+    n,
+    pairs: pairs.map((p) => {
       const i = p.indexOf("=");
       return { service: p.slice(0, i), value: p.slice(i + 1) };
-    });
-  return { n, pairs };
+    }),
+  };
 }
 
 function services(meta: SiteMeta, site: string) {
@@ -88,6 +91,8 @@ async function printStats(name: string, meta: SiteMeta, secs: number, traffic: P
 export const scale = defineCommand({
   name: "scale",
   tenant: true,
+  group: "all",
+  reads: (pos) => !pos.some((p) => p.includes("=")),
   args: "[site] [service=count...]",
   summary: `Show or change how many containers each service of a site runs.
 
@@ -141,6 +146,8 @@ Undoable with lf undo.`,
 export const weight = defineCommand({
   name: "weight",
   tenant: true,
+  group: "all",
+  reads: (pos, o) => !!o.stats || !pos.some((p) => p.includes("=")),
   args: "[site] [service=weight...]",
   summary: `Show or change how a traffic split shares requests between its services.
 
@@ -209,6 +216,8 @@ function printAutoscale(v: AutoscaleView) {
 export const autoscale = defineCommand({
   name: "autoscale",
   tenant: true,
+  group: "all",
+  reads: (pos, o) => !o.now && !pos.some((p) => p.includes("=")),
   args: "[site] [service=min-max|off...]",
   summary: `Let a service's container count follow its CPU, between a min and a max.
 

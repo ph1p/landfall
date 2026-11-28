@@ -110,9 +110,11 @@ describe("lf undo on a group", () => {
   const line = (id: string, n: number) =>
     ["2026-11-01T00:00:00Z", id, "me@host", "root", "deploy blog", "do", `step ${n}`, Buffer.from(`echo ${n}`).toString("base64")].join("\t");
 
-  test("needs a run id: each server numbers its runs itself", async () => {
+  test("a run number means nothing across servers; no run picks the newest group run", async () => {
     await expect(historyUndo.run(["2"], { server: "a,b" } as any, [])).rejects.toThrow(/by its id/);
-    await expect(historyUndo.run([], { server: "a,b" } as any, [])).rejects.toThrow(/by its id/);
+    // No journal holds a run of both servers: nothing to undo, nothing run.
+    await expect(historyUndo.run([], { server: "a,b" } as any, [])).resolves.toBeUndefined();
+    expect(scripts).toEqual([]);
   });
 
   test("reverts the run on every server that has it, the primary last", async () => {
