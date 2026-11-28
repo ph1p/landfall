@@ -149,6 +149,8 @@ x-landfall:
 
 See [Traefik: Certificates](traefik.md#certificates).
 
+Behind an edge, `drain: <seconds>` sets how long a group deploy waits for a server's open requests ([Several servers](multi-server.md#deploys-behind-an-edge)).
+
 ## A compose.yaml without `x-landfall`
 
 It deploys as it is. landfall routes the HTTP ports its services publish (`ports:`) or `expose:`.

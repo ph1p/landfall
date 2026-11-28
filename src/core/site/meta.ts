@@ -50,6 +50,8 @@ export interface Service {
   match?: Match;
   /** x-landfall.tls: lb. A load balancer in front ends TLS: the router listens on web (port 80) and asks for no certificate. */
   tls?: "lb";
+  /** x-landfall.drain: the seconds an edge waits for a server's open requests before a group deploy switches it. */
+  drain?: number;
   /**
    * x-landfall.server: in a group it runs on that server only (the primary, which switches first), published on its
    * private address at these ports. The other servers run none of it and reach it by its name at that address.

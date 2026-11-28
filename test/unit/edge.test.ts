@@ -19,7 +19,8 @@ vi.mock("../../src/core/ssh/ssh", async (orig) => ({
     return { code: 0, stdout: reply.stdout, stderr: "" };
   },
 }));
-vi.mock("node:timers/promises", () => ({ setTimeout: async () => {} }));
+const slept: number[] = [];
+vi.mock("node:timers/promises", () => ({ setTimeout: async (ms: number) => void slept.push(ms) }));
 const { checkPrivateIp, drained, edgeDrain, edgeFile, edgeLines, edgeState, edgeView, parseEdge, serving, trusts } =
   await import("../../src/core/traefik/edge");
 const { edge, edgeAdd } = await import("../../src/cli/commands/edge");
@@ -163,8 +164,9 @@ test("a group deploy takes each server out of the edge while it switches, and pu
   reply.stdout = edgeFile(st) + SEP;
   const d = (await edgeDrain({ host: "e.example" } as any, "blog"))!;
   const written = () => parseEdge(Buffer.from(scripts.at(-1)!.match(/printf %s '([^']+)' \| base64 -d/)![1], "base64").toString())!;
-  await d.out("a");
+  await d.out("a", meta());
   expect(serving(written()).map((m) => m.name)).toEqual(["b"]);
+  expect(slept.at(-1)).toBe(5000);
   await d.back("a", meta({ healthcheck: { path: "/up" } }));
   expect(written().servers).toEqual(st.servers);
   // The last server that serves stays in; nothing changed, nothing written.
@@ -172,11 +174,25 @@ test("a group deploy takes each server out of the edge while it switches, and pu
   reply.stdout = edgeFile(st) + SEP;
   scripts.length = 0;
   const one = (await edgeDrain({ host: "e.example" } as any, "blog"))!;
-  await one.out("a");
+  await one.out("a", meta());
   await one.back("a", meta({ healthcheck: { path: "/up" } }));
   expect(scripts).toHaveLength(1);
   reply.stdout = SEP;
   expect(await edgeDrain({ host: "e.example" } as any, "blog")).toBeUndefined();
+});
+
+test("x-landfall.drain: the seconds the edge waits for a server's open requests", async () => {
+  const { analyze } = await import("../../src/core/site/analyze");
+  const svc = (drain: unknown, port = true) => ({ services: { web: { image: "w", "x-landfall": { ...(port && { port: 80 }), drain } } } });
+  expect(analyze(svc(30), "/x").services[0].drain).toBe(30);
+  expect(analyze(svc(301), "/x").errors.join()).toMatch(/0 to 300/);
+  expect(analyze(svc(30, false), "/x").errors.join()).toMatch(/drain applies to the service that serves the site's domains/);
+  // The release the server switches to sets the wait.
+  const m = meta();
+  m.releases[0].services[0].drain = 0;
+  reply.stdout = edgeFile(state()) + "\n--8<--edge--8<--\n";
+  await (await edgeDrain({ host: "e.example" } as any, "blog"))!.out("a", m);
+  expect(slept.at(-1)).toBe(0);
 });
 
 test("a server's overview lists the sites it is the edge of", async () => {

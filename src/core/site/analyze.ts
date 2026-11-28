@@ -193,6 +193,12 @@ export function analyze(config: any, dir: string, expand: (d: string) => string 
         else if (s.port === undefined) errors.push(`${name}: x-landfall.tls applies to x-landfall.port, which it has none of`);
         else s.tls = "lb";
       }
+      if (x.drain !== undefined) {
+        const d = posInt(x.drain, 0);
+        if (d === undefined || d > 300) errors.push(`${name}: x-landfall.drain must be whole seconds, 0 to 300`);
+        else if (s.port === undefined || s.domains) errors.push(`${name}: x-landfall.drain applies to the service that serves the site's domains`);
+        else s.drain = d;
+      }
       if (x.server !== undefined) {
         const ports = [x.expose ?? expose].flat().map((p) => toPort(String(p).replace(/\/tcp$/, "")));
         if (typeof x.server !== "string" || !x.server)

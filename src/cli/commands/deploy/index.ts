@@ -746,7 +746,7 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
             const before = t.site.meta;
             if (drain) {
               edgeChanged = true;
-              await drain.out(t.name);
+              await drain.out(t.name, metaOf(t));
             }
             await applySite(t.server, metaOf(t), t.site.proxy, {
               env: t.env,

@@ -375,7 +375,16 @@ lf edge rm blog
 ### Deploys behind an edge
 
 A group deploy takes each server out of the edge before it switches.
-It waits 5 seconds for the server's open requests, then switches it.
+It waits for the server's open requests, then switches it.
+The wait is 5 seconds. `drain` on the main service sets it, from 0 to 300 seconds:
+
+```yaml
+x-landfall:
+  port: 3000
+  tls: lb
+  drain: 30
+```
+
 After the switch, the server goes back in, with the domains and health check of the new release.
 
 - A server stays in when it is the only one the edge sends requests to.

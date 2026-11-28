@@ -50,7 +50,7 @@ export interface EdgeView {
 }
 
 const HEAD = "# landfall-edge ";
-/** How long a drained server keeps finishing requests before a group deploy switches it. */
+/** How long a group deploy waits for a drained server's requests when the main service sets no x-landfall.drain. */
 export const EDGE_DRAIN_SECONDS = 5;
 
 export const edgeName = (site: string) => `edge-${site}`;
@@ -221,7 +221,7 @@ export async function writeEdge(edge: Server, site: string, before: string, st: 
 
 /**
  * A group deploy's hold on the edge of `site`: `out` takes a server out of it before it switches, while another
- * server still serves, and waits for its requests to finish; `back` puts it in again with the hosts and checks of the
+ * server still serves, and waits for its requests to finish (x-landfall.drain of the release it switches to); `back` puts it in again with the hosts and checks of the
  * release it now runs. Undefined when the edge has no file for the site. Every write joins the deploy's run.
  */
 export async function edgeDrain(edge: Server, site: string) {
@@ -234,11 +234,11 @@ export async function edgeDrain(edge: Server, site: string) {
     [text, st] = [file, next];
   };
   return {
-    async out(name: string) {
+    async out(name: string, meta: SiteMeta) {
       const next = drained(st, name, true);
       if (!serving(st).some((m) => m.name === name) || !serving(next).length) return;
       await write(next, `edge ${site}: drain ${name}`);
-      await sleep(EDGE_DRAIN_SECONDS * 1000);
+      await sleep((mainService(currentRelease(meta))?.drain ?? EDGE_DRAIN_SECONDS) * 1000);
     },
     back: (name: string, meta: SiteMeta) =>
       write(
