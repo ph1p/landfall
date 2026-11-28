@@ -376,6 +376,10 @@ lf undo 4 -s vps2
 - The sidebar lists each group under **Groups**, with a dot for its health: green ok, yellow drift, red down.
 - A site row that belongs to a group shows a **group** badge. It opens the group.
 - The group view shows each server's release, state and replicas, the drift, the domains and how they get certificates.
+- The **Deploy** dialog picks one server or several. The first one picked is the primary. Several run `lf deploy -s <servers>`.
+  A group project starts with its servers picked. One of them alone runs `lf deploy --partial`.
+  Before the start, the dialog says what the deploy would refuse: a server without a DNS challenge or load balancer
+  (with a link to its Traefik certificates), volumes without `x-landfall: { local: true }`, and autodeploy.
 - **Deploy** in the group view runs `lf deploy -s <servers>` in the project's folder. Each server's row links to its history.
   While it runs, the output shows each server's phase: waiting, switching, switched, failed or put back.
 - A server's Traefik settings have a **Certificates** card: DNS challenge or load balancer.
