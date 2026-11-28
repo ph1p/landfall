@@ -132,7 +132,7 @@ function printGroup(v: GroupSiteView) {
   table([
     ["server", "release", "state", "replicas"].map(c.dim),
     ...v.servers.map((s) => [
-      s.server,
+      s.outside ? `${s.server} ${c.yellow("outside group")}` : s.server,
       s.release ?? c.dim("-"),
       !s.reachable ? c.red(`unreachable: ${s.error}`) : s.state === "missing" ? c.yellow("missing") : paintStatus(s.state),
       c.dim(

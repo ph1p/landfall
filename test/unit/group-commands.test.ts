@@ -23,7 +23,7 @@ const { CliError } = await import("../../src/core/lib/term");
 const { aheadOfPrimary, syncPlan, synced } = await import("../../src/cli/commands/sync");
 const { latestGroupRun } = await import("../../src/cli/commands/history");
 const { ciServers } = await import("../../src/core/deploy/ci");
-const { partOfGroup } = await import("../../src/cli/commands/deploy/index");
+const { groupMeta, partOfGroup } = await import("../../src/cli/commands/deploy/index");
 const { commands } = await import("../../src/cli/registry");
 const { autoscaleGroupRows } = await import("../../src/cli/commands/scale");
 
@@ -189,4 +189,13 @@ test("lf deploy -s <one server of the group> needs --partial", () => {
   expect(() => partOfGroup(p, "a,b", false)).not.toThrow();
   expect(() => partOfGroup(p, "c", false)).not.toThrow();
   expect(() => partOfGroup({ name: "blog", server: "a" }, "b", false)).not.toThrow();
+});
+
+test("site.json's group: the servers, and those that left it; one server ends it unless --partial", () => {
+  expect(groupMeta(undefined, ["a", "b"], false)).toEqual({ servers: ["a", "b"] });
+  expect(groupMeta({ servers: ["a", "b", "c"] }, ["a", "b"], false)).toEqual({ servers: ["a", "b"], left: ["c"] });
+  // c comes back: it is in the group again, not left.
+  expect(groupMeta({ servers: ["a", "b"], left: ["c"] }, ["a", "b", "c"], false)).toEqual({ servers: ["a", "b", "c"] });
+  expect(groupMeta({ servers: ["a", "b"] }, undefined, true)).toEqual({ servers: ["a", "b"] });
+  expect(groupMeta({ servers: ["a", "b"] }, undefined, false)).toBeUndefined();
 });

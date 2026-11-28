@@ -1,6 +1,6 @@
 // A group: one site that runs on several servers (.landfall.json's `servers`). Read here as one object: a row per
 // server and what differs between them (drift). lf sites info --json prints it; the web UI's group view reads it.
-import { loadProject, projectGroup, type Server } from "../lib/config";
+import { loadConfig, loadProject, projectGroup, type Server } from "../lib/config";
 import { overview, type Overview } from "../server/overview";
 import { currentRelease } from "../site/meta";
 import { scaleView } from "../site/scale";
@@ -22,9 +22,11 @@ export interface GroupServer {
   replicas: Record<string, number>;
   /** Services that run on this server only (phase 2); always empty for now. */
   pinned: string[];
+  /** Not a server of the group, but site.json there names the group: the site was left behind when the group changed. */
+  outside?: boolean;
 }
 
-export type DriftKind = "release" | "env" | "scale" | "missing" | "outside";
+export type DriftKind = "release" | "scale" | "missing" | "outside";
 
 /** What lf sites info --json prints for a site with several servers. */
 export interface GroupSiteView {
@@ -37,7 +39,7 @@ export interface GroupSiteView {
    * server), "lb" (lf traefik behind on every server: the balancer ends TLS). Mixed settings count as "http". */
   tls: "http" | "dns" | "lb" | "edge";
   servers: GroupServer[];
-  /** Where a server differs from the primary: another release or scale, or no site at all. */
+  /** Where a server differs from the primary: another release or scale, no site at all, or a site outside the group. */
   drift: { kind: DriftKind; server: string; detail: string }[];
   /** ok: every server reached, on the same release, running. drift: they differ. down: one is unreachable or not running. */
   health: "ok" | "drift" | "down";
@@ -52,7 +54,12 @@ const scaleText = (r: Record<string, number>) =>
     .join(" ") || "none";
 
 /** The group view from each server's overview (or the error reaching it). No I/O: the tests call it directly. */
-export function groupViewOf(site: string, reads: { server: string; overview?: Overview; error?: string }[], tls: GroupSiteView["tls"] = "http"): GroupSiteView {
+export function groupViewOf(
+  site: string,
+  reads: { server: string; overview?: Overview; error?: string }[],
+  tls: GroupSiteView["tls"] = "http",
+  outside: { server: string; overview?: Overview }[] = [],
+): GroupSiteView {
   const servers: GroupServer[] = reads.map(({ server, overview: o, error }) => {
     if (!o) return { server, reachable: false, error: error ?? "no answer", state: "unreachable", replicas: {}, pinned: [] };
     const st = o.sites.find((s) => s.meta.name === site);
@@ -81,6 +88,19 @@ export function groupViewOf(site: string, reads: { server: string; overview?: Ov
       drift.push({ kind: "scale", server: s.server, detail: `${scaleText(s.replicas)}, ${primary.server} runs ${scaleText(primary.replicas)}` });
   }
   const down = servers.some((s) => !s.reachable || (s.state !== "missing" && statusKind(s.state) === "down"));
+  // A server the group left that still runs the site: it serves the domains too. Unreachable ones are left out.
+  for (const { server, overview: o } of outside) {
+    const st = o?.sites.find((s) => s.meta.name === site);
+    if (!st) continue;
+    const release = currentRelease(st.meta)?.id ?? st.meta.current;
+    const replicas = Object.fromEntries(scaleView(st.meta).map((r) => [r.service, r.replicas]));
+    servers.push({ server, reachable: true, release, state: st.status, replicas, pinned: [], outside: true });
+    drift.push({
+      kind: "outside",
+      server,
+      detail: `${site} runs on ${server}, which is not in the group: lf sites rm ${site} -s ${server}, or add it to servers`,
+    });
+  }
   const main = reads[0]?.overview?.sites.find((s) => s.meta.name === site);
   return {
     site,
@@ -114,7 +134,20 @@ export async function groupView(site: string, servers: { name: string; server: S
     }),
   );
   const modes = new Set(servers.map(({ server }) => certMode(server)));
-  return groupViewOf(site, reads, modes.size === 1 ? [...modes][0] : "http");
+  // Servers that were in the group (site.json on a member names them) but are not now, if this machine knows them.
+  const known = loadConfig().servers;
+  const left = [
+    ...new Set(
+      reads.flatMap((r) => {
+        const g = r.overview?.sites.find((s) => s.meta.name === site)?.meta.group;
+        return [...(g?.servers ?? []), ...(g?.left ?? [])];
+      }),
+    ),
+  ].filter((n) => !servers.some((s) => s.name === n) && known[n] && !known[n].tenant);
+  const outside = await Promise.all(
+    left.map(async (name) => ({ server: name, overview: await within(overview(known[name]), ms, name).catch(() => undefined) })),
+  );
+  return groupViewOf(site, reads, modes.size === 1 ? [...modes][0] : "http", outside);
 }
 
 /** A group the web UI lists: a site, its servers and the project folder whose .landfall.json names them. */

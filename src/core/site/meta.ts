@@ -178,6 +178,11 @@ export interface SiteMeta {
   autodeploy?: AutodeploySetting;
   /** lf autoscale, per service: the server's crontab runs autoscale.sh, which keeps `scale` between min and max by CPU. */
   autoscale?: Record<string, AutoscaleRule>;
+  /**
+   * The group the site was last deployed or synced to, as \`lf deploy\` named its servers. \`left\`: servers that were in it
+   * before; \`lf sites info\` checks them for a copy of the site that still runs. A deploy to one server (no --partial) drops it.
+   */
+  group?: { servers: string[]; left?: string[] };
   createdAt: string;
   updatedAt: string;
 }

@@ -643,6 +643,7 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
           redirects: redirects.length ? redirects : undefined,
           auth: withLogin(t.site.meta?.auth, login),
           volumes: t.vols.length ? t.vols : undefined,
+          group: groupMeta(t.site.meta?.group, groupNames, !!o.partial),
           current: id,
           releases: [...(t.site.meta?.releases ?? []), release],
           createdAt: t.site.meta?.createdAt ?? now,
@@ -790,6 +791,14 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
 
 export { planDeploy } from "./plan";
 export { nextReleaseId, releaseId } from "./release";
+
+/** site.json's group after a deploy: the whole group (also when --partial leaves a server out), and the servers that left it. */
+export function groupMeta(old: SiteMeta["group"], servers: string[] | undefined, partial: boolean): SiteMeta["group"] {
+  // One server: --partial deploys to part of the group, anything else ends it.
+  if (!servers) return partial ? old : undefined;
+  const left = [...new Set([...(old?.left ?? []), ...(old?.servers ?? [])])].filter((n) => !servers.includes(n));
+  return left.length ? { servers, left } : { servers };
+}
 
 /**
  * -s <one server> of a site that runs on several: allowed with --partial only, since the servers then differ.

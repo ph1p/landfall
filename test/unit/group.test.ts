@@ -155,4 +155,25 @@ describe("groupViewOf", () => {
     ]);
     expect(stopped.health).toBe("down");
   });
+
+  test("outside: a server that left the group and still runs the site; one without it is not shown", () => {
+    const v = groupViewOf(
+      "blog",
+      [
+        { server: "a", overview: ov(site("2")) },
+        { server: "b", overview: ov(site("2")) },
+      ],
+      "http",
+      [{ server: "c", overview: ov(site("1")) }, { server: "d", overview: ov() }, { server: "e" }],
+    );
+    expect(v.servers.map((s) => [s.server, !!s.outside])).toEqual([
+      ["a", false],
+      ["b", false],
+      ["c", true],
+    ]);
+    expect(v.drift).toEqual([
+      { kind: "outside", server: "c", detail: "blog runs on c, which is not in the group: lf sites rm blog -s c, or add it to servers" },
+    ]);
+    expect(v.health).toBe("drift");
+  });
 });

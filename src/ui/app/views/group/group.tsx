@@ -61,7 +61,7 @@ function confirmGroupRun(g: { site: string; servers: string[] }, argv: string[],
 
 /** lf sync: the others get the primary's release, .env, scale and rules. */
 function syncGroup(g: { site: string; servers: string[] }, v: GroupSiteView) {
-  const others = [...new Set(v.drift.map((d) => d.server))].join(", ") || "The other servers";
+  const others = [...new Set(v.drift.filter((d) => d.kind !== "outside").map((d) => d.server))].join(", ") || "The other servers";
   confirmGroupRun(
     g,
     ["sync", "-y", "-s", g.servers.join(","), g.site],
@@ -145,7 +145,7 @@ export function GroupView({ site }: { site: string }) {
             Deploy
           </Btn>
         )}
-        {g && v && v.drift.length > 0 && (
+        {g && v && v.drift.some((d) => d.kind !== "outside") && (
           <Btn cls="sm" on={() => syncGroup(g, v)} title={`Copy what ${g.servers[0]} runs to the others (lf sync ${site})`}>
             Sync
           </Btn>
@@ -214,6 +214,7 @@ export function GroupView({ site }: { site: string }) {
                   {s.server}
                 </a>{" "}
                 {s.server === v.primary && <Badge title="Compared with the others; hooks that run once run here">primary</Badge>}
+                {s.outside && <Badge title={`Not a server of the group, but ${site} still runs there and serves its domains`}>outside group</Badge>}
               </td>
               <td className={MONO}>{s.release ?? <span className="faint">none</span>}</td>
               <td className={cx(!s.reachable || s.state === "missing" ? "text-bad" : "dim")} title={s.error}>

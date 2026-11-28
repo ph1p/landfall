@@ -60,6 +60,7 @@ export function synced(t: SiteMeta, p: SiteMeta): void {
   else delete t.weights;
   if (p.autoscale) t.autoscale = structuredClone(p.autoscale);
   else delete t.autoscale;
+  if (p.group) t.group = structuredClone(p.group);
 }
 
 /** Copies a release folder from the primary to servers that lack it: one download, one upload each. Journaled. */

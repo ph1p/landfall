@@ -194,6 +194,16 @@ lf sync blog -s vps1,vps2
 - `release`: another release is live.
 - `scale`: another number of containers per service.
 - `missing`: the site is not on that server.
+- `outside`: a server that left the group still runs the site, and serves its domains. `lf sites info` marks it `outside group`.
+
+landfall knows a group's servers from `site.json` on each of them: a group deploy writes them there, with the servers that left.
+`lf sites info` checks those servers too, if this machine knows them (`lf server ls`).
+Remove the site there, or put the server back in `servers`:
+
+```sh
+# take blog off vps3, which left the group
+lf sites rm blog -s vps3
+```
 
 The group's health is `ok` when every server answers, runs the site and matches the primary.
 It is `drift` when they differ, and `down` when a server is unreachable or the site is not running there.
@@ -257,6 +267,7 @@ lf undo 4 -s vps2
   **Check each server** runs `lf check -s <servers> <site>`.
 - **Restart** in the group view runs `lf restart -s <servers> <site>`.
 - **Sync** shows when the group drifts. It runs `lf sync -s <servers> <site>`.
+- A server that left the group but still runs the site shows with an **outside group** badge. Sync does not change it.
 - The web UI finds groups in the `.landfall.json` of the folder it started in and of the projects you deployed from.
 
 ## Limits
