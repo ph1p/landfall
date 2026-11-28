@@ -148,6 +148,9 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 | `lf firewall allow` / `deny <port[/proto]> [--from ip] [--comment c] [--force]` | Adds a rule. Denies go first and win. |
 | `lf firewall update <n\|rule> [--port p] [--from ip] [--comment c] [--action allow\|deny\|limit] [--force]` | Changes a rule. |
 | `lf firewall rm <n\|rule> [--force]` / `enable [--force]` / `disable [--force]` | Removes a rule; ufw on/off. `--force`: even if it blocks ssh (enable: ports in use; disable: the server has tenants). |
+| `lf network [name] [--json]` | Lists the private networks; with a name, each server's address, state and peers with their last handshake. |
+| `lf network add <name> <server...> [--subnet 10.77.0.0/24] [--port 51820]` | Joins servers in a private WireGuard network, or adds servers to one. With no new server, writes it to all its servers again. Keys are made on the servers. Opens the UDP port in ufw. Needs systemd. Undoable on the servers. See [Several servers](multi-server.md#a-private-network). |
+| `lf network rm <name> [server...]` | Takes servers out of a network; without servers, or with one left, removes it. Undoable on the servers. |
 | `lf updates [--no-refresh] [--all] [--json]` | Pending packages, newer images, Docker/compose versions. |
 | `lf update [site...] [--packages] [--security] [--reboot] [--images] [--compose]` | Image and compose updates are undoable. Alias: `upgrade`. |
 | `lf scan [site...] [--all] [--fixable] [--no-others] [--json] [--remove]` | Trivy vulnerability scan of running images, with fixes. |

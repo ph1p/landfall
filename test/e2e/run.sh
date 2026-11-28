@@ -13,7 +13,7 @@ cleanup() {
   [ -z "${UI_PID:-}" ] || kill "$UI_PID" 2>/dev/null || true
   [ -z "${TUNNEL_PID:-}" ] || kill "$TUNNEL_PID" 2>/dev/null || true
   [ "${KEEP:-}" = 1 ] && { echo "kept container $NAME and $WORK"; return; }
-  docker rm -fv "$NAME" "$NAME-tn" "$NAME-fresh" "$NAME-deb" "$NAME-fedora" "$NAME-rocky" "$NAME-m1" "$NAME-m2" >/dev/null 2>&1 || true
+  docker rm -fv "$NAME" "$NAME-tn" "$NAME-fresh" "$NAME-deb" "$NAME-fedora" "$NAME-rocky" "$NAME-m1" "$NAME-m2" "$NAME-w1" "$NAME-w2" >/dev/null 2>&1 || true
   [ -z "${FRESH_PORT:-}" ] || ssh-keygen -R "[127.0.0.1]:$FRESH_PORT" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
@@ -24,7 +24,7 @@ die() { printf '\033[31mFAIL\033[0m %s\n' "$*"; exit 1; }
 
 # E2E_ONLY="volumes ui" runs setup, then only these sections and the ones whose sites they use.
 SECTIONS="static exposure spa dockerfile secrets environments node image autoscale compose volumes domains main updates stats traffic prune
-  system versions git security traefik remove firewall undo ui fail2ban-web undo-all uninstall tenants multi edge pin fresh debian dnf"
+  system versions git security traefik remove firewall undo ui fail2ban-web undo-all uninstall tenants multi edge pin network fresh debian dnf"
 needs() {
   case $1 in
     environments) echo secrets ;;
@@ -1438,6 +1438,39 @@ for n in m1 m2; do
   docker rm -fv "$NAME-$n" >/dev/null 2>&1 || true
   ssh-keygen -R "[127.0.0.1]:$(ssh_of $n)" -f "$WORK/known_hosts" >/dev/null 2>&1 || true
 done
+fi
+
+if want network; then echo "== network: WireGuard between two servers"
+# Ubuntu boxes with systemd: wg-quick@ needs it. Both are reached at 127.0.0.1, so each names the other's
+# endpoint wrong and no handshake happens here; the check is that the interfaces, keys and journal are right.
+W1_SSH=${W1_SSH:-2232} W2_SSH=${W2_SSH:-2233}
+docker build -q -t landfall-e2e-tenants "$ROOT/test/e2e/ubuntu" >/dev/null
+for n in w1 w2; do
+  p=$W1_SSH; [ $n = w2 ] && p=$W2_SSH
+  docker rm -fv "$NAME-$n" >/dev/null 2>&1 || true
+  docker run -d --name "$NAME-$n" --privileged --cgroupns=private -p "$p:22" -e AUTHORIZED_KEY="$(cat "$WORK/key.pub")" landfall-e2e-tenants >/dev/null
+  for _ in $(seq 1 60); do ssh-keyscan -p "$p" 127.0.0.1 >/dev/null 2>&1 && break; sleep 1; done
+  lf server add $n --host 127.0.0.1 --port "$p" --user root -i "$WORK/key" </dev/null >"$WORK/net.log" 2>&1 || { cat "$WORK/net.log"; die "server add $n"; }
+done
+wg_on() { docker exec "$NAME-$1" wg show lf-lan "${@:2}"; }
+lf network add lan w1 w2 >"$WORK/net.log" 2>&1 || { cat "$WORK/net.log"; die "network add"; }
+for n in w1 w2; do
+  docker exec "$NAME-$n" systemctl is-active --quiet wg-quick@lf-lan || die "wg-quick@lf-lan runs on $n"
+  docker exec "$NAME-$n" grep -q PrivateKey /etc/wireguard/lf-lan.conf && die "the file on $n holds no private key"
+  [ "$(wg_on $n peers | wc -l)" -eq 1 ] || die "$n has the other server as its one peer"
+done
+[ "$(wg_on w1 public-key)" = "$(docker exec "$NAME-w2" sed -n 's/^PublicKey = //p' /etc/wireguard/lf-lan.conf)" ] || die "w2 knows w1's public key"
+lf network lan --json | jq -e '[.servers[] | .up] == [true, true]' >/dev/null || die "lf network lan: both up"
+[ "$(jq -r .servers.w1.privateIp "$LANDFALL_CONFIG_DIR/config.json")" = 10.77.0.1 ] || die "w1's private address is its network address"
+pass "network add: wg-quick up on both, each the other's peer, keys stayed on the servers"
+
+lf network rm lan w2 -y >"$WORK/net.log" 2>&1 || { cat "$WORK/net.log"; die "network rm"; }
+for n in w1 w2; do docker exec "$NAME-$n" test -e /etc/wireguard/lf-lan.key && die "the key on $n is gone"; done
+lf network --json | jq -e 'length == 0' >/dev/null || die "a network of one server is removed"
+lf undo -s w1 -y >"$WORK/net.log" 2>&1 || { cat "$WORK/net.log"; die "undo on w1"; }
+docker exec "$NAME-w1" systemctl is-active --quiet wg-quick@lf-lan || die "lf undo brings the network back on w1"
+pass "network rm: both left, lf undo brings it back"
+docker rm -fv "$NAME-w1" "$NAME-w2" >/dev/null 2>&1 || true
 fi
 
 if want fresh; then echo "== fresh server with password"

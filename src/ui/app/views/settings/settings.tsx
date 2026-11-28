@@ -9,6 +9,7 @@ import { MenuBtn } from "../../ui/menu";
 import { loginDialog, privateIpDialog, providerDialog, rootLoginDialog } from "../flows/server-dialogs";
 import { confirmDlg, dialog, promptDlg } from "../../ui/dialog";
 import { RegistriesCard } from "./registries";
+import { NetworksCard } from "./networks";
 
 /** A row of the main domains list: text on the left, its buttons on the right. */
 const DROW = "flex flex-wrap items-start gap-x-4 gap-y-2 py-3 border-b border-line first:pt-0 last:border-b-0 last:pb-0";
@@ -242,6 +243,7 @@ export function SettingsView({ n }: { n: string }) {
           )}
         </Body>
       </Card>
+      <NetworksCard n={n} />
       <RegistriesCard n={n} />
       <Card>
         <CardHead>

@@ -1,3 +1,4 @@
+import { serverNetworks } from "../../core/server/network";
 import { pluginContext, pluginNamed, pluginsView } from "../../core/plugins/plugins";
 import { panelView } from "../../core/plugins/plugin-api";
 import { updateCommand, VERSION } from "../../core/lib/version";
@@ -147,6 +148,8 @@ export const READS: Record<string, Read> = {
   prune: { tenant: true, view: async ({ server }) => json(await pruneView(server)) },
   system: { view: async ({ name, server }) => json(await systemView(name, server)) },
   users: { view: async ({ server }) => json(await usersView(server)) },
+  // The networks the server is in (lf network add) and its peers there.
+  networks: { view: async ({ name, server }) => json(await serverNetworks(name, server)) },
   updates: { view: async ({ server, q }) => json(await updatesView(server, q.get("refresh") === "1")) },
   scan: { tenant: true, view: async ({ server, q }) => json(await scanView(server, q.get("others") !== "0", q.get("install") === "1")) },
   trivy: { tenant: true, view: async ({ server, q }) => json(await trivyState(server, q.get("sizes") !== "0")) },

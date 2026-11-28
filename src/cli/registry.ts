@@ -24,6 +24,7 @@ import { firewallAllow, firewallDeny, firewallDisable, firewallEnable, firewallR
 import { historyLog, historyUndo } from "./commands/history";
 import { sync } from "./commands/sync";
 import { edge, edgeAdd, edgeRemove } from "./commands/edge";
+import { network, networkAdd, networkRemove } from "./commands/network";
 import { keygen, setup } from "./commands/setup";
 import {
   sitesEnv,
@@ -216,6 +217,9 @@ export const commands: Command[] = [
   firewallDeny,
   firewallUpdate,
   firewallRemove,
+  network,
+  networkAdd,
+  networkRemove,
   historyLog,
   historyUndo,
   keygen,

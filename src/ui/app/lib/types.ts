@@ -5,6 +5,7 @@ import type { ciView } from "../../../core/deploy/ci";
 import type { configView, dnsView, gitView, factsView, firewallView, historyBrief, systemView, updatesView } from "../../../core/views/views";
 export type { ProjectConfig } from "../../../core/lib/config";
 import type { Stats } from "../../../core/server/stats";
+import type { ServerNetworkView } from "../../../core/server/network";
 import type { Advice } from "../../../core/server/security";
 import type { JobInfo } from "./jobs";
 import type { volumes } from "../../../core/site/volumes";
@@ -100,3 +101,4 @@ export interface Report {
   password?: string;
   keyFile?: string;
 }
+export type ServerNetwork = ServerNetworkView;

@@ -95,6 +95,7 @@ function help(print: (text: string) => void = console.log) {
       ],
     ],
     ["Firewall", ["firewall status", "firewall enable", "firewall disable", "firewall allow", "firewall deny", "firewall update", "firewall rm"]],
+    ["Network", ["network", "network add", "network rm"]],
     [
       "Sites",
       [

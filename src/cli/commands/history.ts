@@ -158,8 +158,12 @@ async function groupUndo(group: Group, ref: string | undefined, force?: boolean)
       await undoSteps(x.server, x.todo);
       ok(`reverted ${plural(x.todo.length, "change")} on ${x.name}`);
     } catch (e: any) {
-      const left = todo.slice(0, todo.indexOf(x) + 1).map((y) => y.name);
-      fail(`undo stopped on ${x.name}: ${e?.message ?? e}. Not reverted yet: ${left.join(", ")} (lf undo ${ref} again, or -s <server>)`);
+      const at = todo.indexOf(x);
+      const left = todo.slice(0, at + 1).map((y) => y.name);
+      const back = todo.slice(at + 1).map((y) => y.name);
+      fail(
+        `undo stopped on ${x.name}: ${e?.message ?? e}.${back.length ? ` Reverted on ${back.join(", ")}.` : ""} Not reverted yet: ${left.join(", ")} (lf undo ${ref} again, or -s <server>)`,
+      );
     }
   }
 }

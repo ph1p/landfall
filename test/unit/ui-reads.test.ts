@@ -27,7 +27,7 @@ const { READS, api } = await import("../../src/ui/server/api");
 const { SECTIONS, TENANT_SECTIONS, URLS, showSection } = await import("../../src/ui/app/lib/sections");
 const { CAPS, tenantCaps } = await import("../../src/core/server/facts");
 
-const DENY = ["firewall", "users", "system", "updates", "tenants"];
+const DENY = ["firewall", "networks", "users", "system", "updates", "tenants"];
 
 describe("ui server reads", () => {
   test("only the admin's views are closed to tenants", () => {

@@ -261,13 +261,40 @@ lf traefik behind 10.0.0.0/16 -s vps2
 - `lf sites info` shows the group's `tls`: `dns` or `lb` when every server uses it, else `http`.
 - See [Traefik: Certificates](traefik.md#certificates).
 
+## A private network
+
+The servers of a group, and an edge, talk over a private network.
+Your provider may have one. If not, `lf network` makes one with WireGuard.
+
+```sh
+# join edge1, vps1 and vps2 in a private network called lan
+lf network add lan edge1 vps1 vps2
+# add vps3 later
+lf network add lan vps3
+# each server's address, its peers and when they last talked
+lf network lan
+# take vps3 out again; lf network rm lan removes the whole network
+lf network rm lan vps3
+```
+
+- Each server gets an address from `10.77.0.0/24`, or the next free range. `--subnet` and `--port` choose them for a new network.
+- A server without a private address gets its network address as its private address. An edge and pinned services use it.
+- Each server makes its own key. The private key never leaves the server; only public keys pass through your computer.
+- The servers send UDP to each other on port 51820, or the network's port. landfall opens it in ufw.
+  Open it in a cloud firewall in front of the servers yourself.
+- The others are reached at the address ssh uses for them. A server behind NAT or a jump host needs that address to reach it.
+- It needs systemd. It installs `wireguard-tools` and runs `wg-quick@lf-<name>`, so the network comes back after a reboot.
+- A peer whose handshake is missing or older than a few minutes does not get packets: check the firewall in front.
+- `lf undo` takes a server's part back on that server. Your local list of networks stays as it was.
+- `lf network add` with no new server writes the network to all its servers again. That restarts WireGuard there. It brings back a network that `lf undo` or a reinstall took off.
+
 ## An edge in front
 
 An edge is one more landfall server in front of the group.
 Its Traefik holds the site's domains, gets their certificates and sends each request to a server of the group.
 DNS points at the edge only.
 
-The edge reaches the servers over a private network.
+The edge reaches the servers over a private network (see [A private network](#a-private-network)).
 Each server's Traefik trusts the edge and gets plain HTTP from it.
 
 ```sh
@@ -357,6 +384,8 @@ lf undo 4 -s vps2
 - A server that left the group but still runs the site shows with an **outside group** badge. Sync does not change it.
 - With an edge in .landfall.json, the group view shows an **Edge** card: each server's address, weight, state and health.
   **On**, **Off** and **Weight** run `lf edge <site> <server>=on|off|<weight> --edge <edge>`.
+- A server's Settings have a **Private networks** card: its address in each network and when each peer last talked.
+  **Add** runs `lf network add <network> <server> [<other>]`; **Take out** runs `lf network rm <network> <server>`.
 - A server's private address is in its Settings, next to **private address**. Change runs `lf server config <server> --private-ip <ip>`.
 - On the map, a dotted line links the site's copies on the servers of the group. Selecting one lights the others.
 - On the map, the edge's Traefik links to each copy it sends requests to. A server turned off there has a grey line.

@@ -75,10 +75,21 @@ export interface Defaults {
   keep?: number;
 }
 
+/** A private WireGuard network between servers (`lf network add`). The keys stay on the servers. */
+export interface Network {
+  /** The IPv4 range its addresses come from, like 10.77.0.0/24. */
+  subnet: string;
+  /** The UDP port each server listens on. */
+  port: number;
+  /** Each server in it and its address there. */
+  servers: Record<string, string>;
+}
+
 export interface Config {
   default?: string;
   defaults?: Defaults;
   servers: Record<string, Server>;
+  networks?: Record<string, Network>;
 }
 
 export const DEFAULT_KEEP = 5;
