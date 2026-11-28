@@ -729,6 +729,9 @@ done
 S ufw show added 2>/dev/null | sed -n 's/^ufw /ufw_rule=/p'
 kv ufw_in "$(sed -n 's/^DEFAULT_INPUT_POLICY="*\([A-Z]*\).*/\1/p' /etc/default/ufw 2>/dev/null)"
 kv ssh_port "$(sshd_opt port)"
+# Where a private network may be: the default route's interface and source, and every interface's IPv4 address.
+kv route4 "$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* dev \([^ ]*\).* src \([0-9.]*\).*/\1 \2/p' | head -n1)"
+kv addrs4 "$(ip -4 -o addr show scope global 2>/dev/null | awk '{sub(/\/.*/, "", $4); printf "%s=%s ", $2, $4}')"
 # Published container ports skip ufw only while Docker manages iptables/ip6tables NAT.
 kv docker_fw "$(S docker info -f '{{.FirewallBackend.Driver}}' 2>/dev/null)"
 kv docker_nat4 "$(yn S iptables -t nat -n -L DOCKER)"

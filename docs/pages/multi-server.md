@@ -321,6 +321,13 @@ DNS points at the edge only.
 The edge reaches the servers over a private network (see [A private network](#a-private-network)).
 Each server's Traefik trusts the edge and gets plain HTTP from it.
 
+`lf setup` finds the private address of a new server and remembers it.
+It takes the default route's address when that is private, like on a LAN.
+Otherwise it takes a private address on another interface.
+That is where Hetzner and DigitalOcean put their private networks.
+Setup does not change the address of a server landfall knows already.
+Set or change it by hand where setup found none or the wrong one.
+
 ```sh
 # each server's address in the private network
 lf server config edge1 --private-ip 10.0.0.1

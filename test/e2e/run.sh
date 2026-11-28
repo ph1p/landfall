@@ -1265,6 +1265,10 @@ for n in m1 m2; do
 done
 # The containers' addresses on Docker's bridge are their private addresses.
 ip_of() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$NAME-$1"; }
+for n in m1 m2; do
+  [ "$(jq -r ".servers.$n.privateIp" "$LANDFALL_CONFIG_DIR/config.json")" = "$(ip_of $n)" ] || die "setup finds $n's private address"
+done
+pass "setup finds the private addresses"
 # tls: lb routes plain HTTP (the balancer in front ends TLS): ask each server's port 80 from inside its container.
 expect_on() { # expect_on <server> <host> <path> <needle>
   for _ in $(seq 1 20); do docker exec "$NAME-$1" curl -s --max-time 10 -H "Host: $2" "http://127.0.0.1$3" | has "$4" && { pass "$1: http://$2$3 contains '$4'"; return; }; sleep 1; done

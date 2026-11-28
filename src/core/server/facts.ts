@@ -289,7 +289,9 @@ export function support(id: string, version: string, pkg: string, today = new Da
   return { level: "ok" };
 }
 
-const PRIVATE4 = /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/;
+/** The private ranges (RFC 1918); PRIVATE4 adds loopback, link-local and carrier-grade NAT. */
+const RFC1918 = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
+const PRIVATE4 = new RegExp(`${RFC1918.source}|^(127\\.|169\\.254\\.|100\\.(6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])\\.)`);
 export const isPublic4 = (ip: string) => isIP(ip) === 4 && !PRIVATE4.test(ip);
 
 /** The server's IPv4 addresses as the world sees them: what ssh connects to, and its own default route. */
@@ -297,6 +299,22 @@ export async function serverIps(s: Server, f?: Pick<Facts, "ip4">): Promise<stri
   const host = effectiveSsh(s).hostname;
   const resolved = isIP(host) ? [host] : await dns.resolve4(host).catch(() => [] as string[]);
   return [...new Set([...resolved, ...(f?.ip4 ? [f.ip4] : [])])];
+}
+
+/** Interfaces that are no network between the servers: loopback, containers, VMs, Kubernetes, VPNs and tunnels. */
+const NOT_LAN = /^(lo|docker|br-|veth|virbr|cni|flannel|cali|cilium|kube|weave|vxlan|tunl|tun|tap|wg|lf-|zt|tailscale)/;
+
+/**
+ * The server's address in a private network, from the probe's route4 and addrs4: the default route's source when it
+ * is private (a LAN, a VPC behind NAT), else a private address on another interface (Hetzner's, DigitalOcean's).
+ */
+export function detectPrivateIp(route4 = "", addrs4 = ""): string | undefined {
+  const [dev, src] = route4.split(" ");
+  if (src && RFC1918.test(src)) return src;
+  for (const a of addrs4.split(/\s+/)) {
+    const [d, ip] = a.split("=");
+    if (ip && d !== dev && !NOT_LAN.test(d) && RFC1918.test(ip)) return ip;
+  }
 }
 
 /** The address a no-DNS URL should point at: public first, else whatever ssh reaches. */

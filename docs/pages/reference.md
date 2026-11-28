@@ -51,7 +51,7 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 | `lf server config [name] [--json]` | All landfall and ssh settings for a server. Does not connect. |
 | `lf server config [name] --cloud <provider\|none\|auto>` | Remembers the cloud provider. `none`: none. `auto`: detect again. |
 | `lf server config [name] --root-login <ssh-alias\|auto>` | An `~/.ssh/config` Host to the same machine for root work, when the login lacks passwordless sudo. `auto` forgets it. |
-| `lf server config [name] --private-ip <ip\|none>` | The server's address in a private network. An [edge](multi-server.md#an-edge-in-front) reaches it there. `none` forgets it. |
+| `lf server config [name] --private-ip <ip\|none>` | The server's address in a private network. An [edge](multi-server.md#an-edge-in-front) reaches it there. `lf setup` finds it for a new server. `none` forgets it. |
 | `lf server domain [name] [domain...] [-a d] [--primary d] [--rm d] [--clear] [--tunnel-only] [--json]` | Main domains (first is primary), DNS-checked. `--tunnel-only`: new sites get no domain. |
 | `lf server use <name>` | Sets the default server. |
 | `lf config [--tunnel-only] [--email e] [--keep n] [--default name] [--unset key] [--json]` | Defaults for all servers (a server's own wins), and every place landfall writes. |
