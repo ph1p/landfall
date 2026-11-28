@@ -6,7 +6,7 @@ import { DOMAIN } from "../../core/lib/config";
 import { bytes } from "../../core/server/facts";
 import { ms } from "../../core/lib/format";
 import { overview } from "../../core/server/overview";
-import { CERT_DAYS_BAD, certs, checkUrl, type Cert, type Check } from "../../core/traefik/certs";
+import { CERT_DAYS_BAD, certs, checkUrl, type Cert, type Certs, type Check } from "../../core/traefik/certs";
 import { parseSince, spanLabel, traffic } from "../../core/traefik/traffic";
 import { ACCESS_LOG_HINT, accessLogIssue, siteTraffic, type Detail, type Summary, type Traffic } from "../../core/traefik/traffic-merge";
 import { c, fail, info, table, warn, printJson } from "../../core/lib/term";
@@ -64,6 +64,7 @@ function printDetail(d: Detail, what: string, f2bWeb = false) {
 export const trafficCmd = defineCommand({
   name: "traffic",
   tenant: true,
+  group: "read",
   args: "[site]",
   summary: "Show requests, errors, response times, busiest paths and clients from Traefik's access log.\nWith a site (or a domain), only its requests.",
   options: {
@@ -71,48 +72,53 @@ export const trafficCmd = defineCommand({
     since: { type: "string", desc: "how far back: 30m, 24h, 7d (up to what the container log still holds)", default: "24h" },
     json: { type: "boolean", desc: "machine-readable output" },
   },
-  async run([site], o) {
+  async load([site], o) {
     const { name, server } = serverTarget(o);
     const secs = parseSince(o.since);
     const t = await traffic(server, secs);
     if (!t.proxy) fail(`no traefik on ${name} (lf traefik setup)`);
-    const one = site ? siteTraffic(t, site) : null;
-    if (o.json) return void printJson(site ? siteTrafficView(t, site) : t);
-    // A log landfall cannot read: say why, and how to fix it, before "no requests".
-    const problem = accessLogProblem(t, name, o.server ? ` -s ${name}` : "");
-    if (problem) {
-      warn(problem);
-      if (t.format !== "json") return;
-    }
-    const span = spanLabel(secs);
-    if (t.format === "none") {
-      return info(
-        `no requests on ${name} in the last ${span}${t.accessLog === "unknown" && t.own ? c.dim(` (or its traefik has no access log: ${ACCESS_LOG_HINT})`) : ""}`,
-      );
-    }
-    // The container log is capped (lf log-limit): it may not reach back the whole span.
-    const short = t.from && new Date(t.from).getTime() - (Date.now() - secs * 1000) > (t.bucket === "hour" ? 3_600_000 : 60_000) * 2;
-    console.log(`${c.bold(name)}${c.dim(` · last ${span}${short ? ` · the log reaches back to ${new Date(t.from!).toLocaleString()}` : ""}`)}`);
-    if (site) {
-      if (!one) fail(`no requests for "${site}" on ${name} in the last ${span}`);
-      return printDetail(one!, t.bucket, t.f2bWeb);
-    }
-    const other = t.hosts.filter((h) => !h.site);
-    table([
-      ["site", "requests", "4xx", "5xx", "p50", "p95", "sent"].map(c.dim),
-      ...t.sites.map((s) => [c.bold(s.site), ...classCells(s)]),
-      ...other.slice(0, 8).map((h) => [c.dim(h.host), ...classCells(h)]),
-      ...(other.length > 8 ? [[c.dim(`${other.length - 8} more hosts`), ...classCells(mergeSummary(other.slice(8)))]] : []),
-      [c.dim("total"), ...classCells(t.total)],
-    ]);
-    console.log(`\n${c.dim(`requests per ${t.bucket}`)}  ${sparkline(t.total.series)}`);
-    if (t.total.errors.length) {
-      console.log(`\n${c.bold("Errors")}`);
-      table(t.total.errors.slice(0, 5).map((e) => [num(e.count), e.status >= 500 ? c.red(String(e.status)) : c.yellow(String(e.status)), e.path]));
-    }
-    console.log(c.dim(`\nlf traffic <site> for its paths, errors and clients`));
+    if (o.json) return () => printJson(site ? siteTrafficView(t, site) : t);
+    return () => printTraffic(t, name, site, secs, o.server ? ` -s ${name}` : "");
   },
 });
+
+/** lf traffic's text: one server's log, or one site's part of it. */
+function printTraffic(t: Traffic, name: string, site: string | undefined, secs: number, sflag: string) {
+  const one = site ? siteTraffic(t, site) : null;
+  // A log landfall cannot read: say why, and how to fix it, before "no requests".
+  const problem = accessLogProblem(t, name, sflag);
+  if (problem) {
+    warn(problem);
+    if (t.format !== "json") return;
+  }
+  const span = spanLabel(secs);
+  if (t.format === "none") {
+    return info(
+      `no requests on ${name} in the last ${span}${t.accessLog === "unknown" && t.own ? c.dim(` (or its traefik has no access log: ${ACCESS_LOG_HINT})`) : ""}`,
+    );
+  }
+  // The container log is capped (lf log-limit): it may not reach back the whole span.
+  const short = t.from && new Date(t.from).getTime() - (Date.now() - secs * 1000) > (t.bucket === "hour" ? 3_600_000 : 60_000) * 2;
+  console.log(`${c.bold(name)}${c.dim(` · last ${span}${short ? ` · the log reaches back to ${new Date(t.from!).toLocaleString()}` : ""}`)}`);
+  if (site) {
+    if (!one) fail(`no requests for "${site}" on ${name} in the last ${span}`);
+    return printDetail(one!, t.bucket, t.f2bWeb);
+  }
+  const other = t.hosts.filter((h) => !h.site);
+  table([
+    ["site", "requests", "4xx", "5xx", "p50", "p95", "sent"].map(c.dim),
+    ...t.sites.map((s) => [c.bold(s.site), ...classCells(s)]),
+    ...other.slice(0, 8).map((h) => [c.dim(h.host), ...classCells(h)]),
+    ...(other.length > 8 ? [[c.dim(`${other.length - 8} more hosts`), ...classCells(mergeSummary(other.slice(8)))]] : []),
+    [c.dim("total"), ...classCells(t.total)],
+  ]);
+  console.log(`\n${c.dim(`requests per ${t.bucket}`)}  ${sparkline(t.total.series)}`);
+  if (t.total.errors.length) {
+    console.log(`\n${c.bold("Errors")}`);
+    table(t.total.errors.slice(0, 5).map((e) => [num(e.count), e.status >= 500 ? c.red(String(e.status)) : c.yellow(String(e.status)), e.path]));
+  }
+  console.log(c.dim(`\nlf traffic <site> for its paths, errors and clients`));
+}
 
 /** Why lf traffic shows nothing from this proxy's access log, and the command or edit that fixes it. */
 function accessLogProblem(t: Traffic, name: string, sflag: string): string | undefined {
@@ -147,42 +153,48 @@ function certCell(x?: Cert) {
 export const certsCmd = defineCommand({
   name: "certs",
   tenant: true,
+  group: "read",
   summary: "Show each site domain's HTTPS certificate: when it expires, who issued it, and why getting one failed.",
   options: {
     server: serverOpt,
     since: { type: "string", desc: "how far back to look for certificate errors", default: "7d" },
     json: { type: "boolean", desc: "machine-readable output" },
   },
-  async run(_, o) {
+  async load(_, o) {
     const { name, server } = serverTarget(o);
     const r = await certs(server, parseSince(o.since));
-    if (o.json) return void printJson(r);
+    if (o.json) return () => printJson(r);
     if (!r.proxy) fail(`no traefik on ${name} (lf traefik setup)`);
-    if (r.domains.length) {
-      table([
-        ["domain", "site", "certificate", "expires", "issuer"].map(c.dim),
-        ...r.domains.map((d) => [
-          d.domain,
-          c.dim(d.site ?? `→ ${d.redirect}`),
-          certCell(d.cert),
-          d.cert ? d.cert.expires.slice(0, 10) : "",
-          c.dim(d.cert?.issuer ?? ""),
-        ]),
-      ]);
-      for (const d of r.domains.filter((d) => d.error && (!d.cert || d.cert.days < 30)))
-        warn(`${d.domain}: ${d.error!.error}${d.error!.at ? c.dim(` (${new Date(d.error!.at).toLocaleString()})`) : ""}`);
-    } else info(`no site domains on ${name}`);
-    const used = new Set(r.domains.map((d) => d.cert));
-    const rest = r.certs.filter((x) => !used.has(x));
-    if (rest.length) {
-      console.log(`\n${c.bold("Other certificates")}`);
-      table(rest.map((x) => [x.domains.join(" "), certCell(x), c.dim(x.path ?? "acme.json")]));
-    }
-    const loose = r.errors.filter((e) => !e.domains.some((d) => r.domains.some((x) => x.domain === d))).slice(-3);
-    for (const e of loose) warn(`${e.domains.join(" ") || "acme"}: ${e.error}`);
-    if (r.denied.length) warn(`${r.denied.join(", ")} needs root to read: ${name}'s login has no passwordless sudo`);
+    return () => printCerts(r, name);
   },
 });
+
+/** lf certs's text: each site domain's certificate, then the others and the errors. */
+function printCerts(r: Certs, name: string) {
+  if (r.domains.length) {
+    table([
+      ["domain", "site", "certificate", "expires", "issuer"].map(c.dim),
+      ...r.domains.map((d) => [
+        d.domain,
+        c.dim(d.site ?? `→ ${d.redirect}`),
+        certCell(d.cert),
+        d.cert ? d.cert.expires.slice(0, 10) : "",
+        c.dim(d.cert?.issuer ?? ""),
+      ]),
+    ]);
+    for (const d of r.domains.filter((d) => d.error && (!d.cert || d.cert.days < 30)))
+      warn(`${d.domain}: ${d.error!.error}${d.error!.at ? c.dim(` (${new Date(d.error!.at).toLocaleString()})`) : ""}`);
+  } else info(`no site domains on ${name}`);
+  const used = new Set(r.domains.map((d) => d.cert));
+  const rest = r.certs.filter((x) => !used.has(x));
+  if (rest.length) {
+    console.log(`\n${c.bold("Other certificates")}`);
+    table(rest.map((x) => [x.domains.join(" "), certCell(x), c.dim(x.path ?? "acme.json")]));
+  }
+  const loose = r.errors.filter((e) => !e.domains.some((d) => r.domains.some((x) => x.domain === d))).slice(-3);
+  for (const e of loose) warn(`${e.domains.join(" ") || "acme"}: ${e.error}`);
+  if (r.denied.length) warn(`${r.denied.join(", ")} needs root to read: ${name}'s login has no passwordless sudo`);
+}
 
 const isDomain = (s: string) => s.includes(".") && DOMAIN.test(s.toLowerCase());
 

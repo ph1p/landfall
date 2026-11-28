@@ -15,7 +15,7 @@ import { composeCmd, groupLogs, liveConfig, readSecrets, siteLogs } from "../../
 import { groupView, type GroupSiteView } from "../../core/views/group";
 import { noSite, readSite, requireSite, siteDir, validName } from "../../core/site/site";
 import { envEntries, envView, maskedEnv, mergeEnv, parseEnvPairs, readEnvFile } from "../../core/site/dotenv";
-import { overview } from "../../core/server/overview";
+import { overview, type Overview } from "../../core/server/overview";
 import { newestFirst, oldReleases, removeReleases } from "../../core/site/releases";
 import { shq, writeFileCmd } from "../../core/ssh/ssh";
 import { ago, c, confirm, confirmRemoval, fail, info, ok, table, printJson, warn } from "../../core/lib/term";
@@ -26,43 +26,49 @@ import { ctrAddress, type Ctr, findContainer, openTunnel, openTunnels, portSchem
 export const sitesList = defineCommand({
   name: "sites list",
   tenant: true,
+  group: "read",
   summary: "List deployed sites on a server.",
   options: {
     server: serverOpt,
     json: { type: "boolean", desc: "machine-readable output" },
     others: { type: "boolean", desc: "with --json: {sites, others}, others = containers Traefik routes that landfall did not deploy" },
   },
-  async run(_, o) {
+  async load(_, o) {
     const { name, server } = serverTarget(o);
     const view = await overview(server);
-    const { sites, others } = view;
-    // --others: the whole overview the web UI reads (proxy, dashboard, unrouted containers too).
-    if (view.docker) warn(`Docker on ${name} does not answer, so its containers are not listed: ${view.docker}`);
-    if (o.json) return printJson(o.others ? view : sites);
-    if (others.length) {
-      console.log(c.dim(`not deployed by landfall, routed by Traefik (\`lf adopt <name>\` manages a Compose project):`));
-      table([
-        [c.dim("NAME"), c.dim("DOMAINS"), c.dim("FOLDER"), c.dim("STATUS")],
-        ...others.map((e) => [e.name, e.domains.join(", "), e.dir ?? c.dim(e.containers.join(", ")), paintStatus(e.status)]),
-      ]);
-      if (sites.length) console.log();
-    }
-    if (view.tenants?.length) info(`tenants run their own sites: ${view.tenants.map((t) => t.user).join(", ")}. See \`lf tenant ls\``);
-    if (!sites.length) return console.log(`no landfall sites on ${name} yet — ${c.bold("lf deploy --domain example.com")}`);
-    table([
-      [c.dim("NAME"), c.dim("KIND"), c.dim("DOMAINS"), c.dim("SERVICES"), c.dim("RELEASE"), c.dim("UPDATED"), c.dim("STATUS")],
-      ...sites.map(({ meta, status, services, kind, domains }) => [
-        c.bold(meta.name),
-        kind,
-        domains.join(", "),
-        services.map((x) => x.service).join(", ") || c.dim("-"),
-        meta.current || c.dim("-"),
-        ago(meta.updatedAt),
-        paintStatus(status),
-      ]),
-    ]);
+    return () => printSites(view, name, o);
   },
 });
+
+/** lf sites ls's output: the sites, and the containers Traefik routes that landfall did not deploy. */
+function printSites(view: Overview, name: string, o: Record<string, any>) {
+  const { sites, others } = view;
+  // --others: the whole overview the web UI reads (proxy, dashboard, unrouted containers too).
+  if (view.docker) warn(`Docker on ${name} does not answer, so its containers are not listed: ${view.docker}`);
+  if (o.json) return printJson(o.others ? view : sites);
+  if (others.length) {
+    console.log(c.dim(`not deployed by landfall, routed by Traefik (\`lf adopt <name>\` manages a Compose project):`));
+    table([
+      [c.dim("NAME"), c.dim("DOMAINS"), c.dim("FOLDER"), c.dim("STATUS")],
+      ...others.map((e) => [e.name, e.domains.join(", "), e.dir ?? c.dim(e.containers.join(", ")), paintStatus(e.status)]),
+    ]);
+    if (sites.length) console.log();
+  }
+  if (view.tenants?.length) info(`tenants run their own sites: ${view.tenants.map((t) => t.user).join(", ")}. See \`lf tenant ls\``);
+  if (!sites.length) return console.log(`no landfall sites on ${name} yet — ${c.bold("lf deploy --domain example.com")}`);
+  table([
+    [c.dim("NAME"), c.dim("KIND"), c.dim("DOMAINS"), c.dim("SERVICES"), c.dim("RELEASE"), c.dim("UPDATED"), c.dim("STATUS")],
+    ...sites.map(({ meta, status, services, kind, domains }) => [
+      c.bold(meta.name),
+      kind,
+      domains.join(", "),
+      services.map((x) => x.service).join(", ") || c.dim("-"),
+      meta.current || c.dim("-"),
+      ago(meta.updatedAt),
+      paintStatus(status),
+    ]),
+  ]);
+}
 
 export const sitesInfo = defineCommand({
   name: "sites info",

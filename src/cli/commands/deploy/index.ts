@@ -25,7 +25,7 @@ import { autoBase } from "../../../core/lib/domain-match";
 import { analyze, WEB_PORTS } from "../../../core/site/analyze";
 import { builtImage, currentRelease, type Release, type SiteMeta } from "../../../core/site/meta";
 import { askable, missingVars, wantedVars } from "../../../core/site/env-vars";
-import { folderVolumes, groupVolumes } from "../../../core/site/compose-config";
+import { folderVolumes, GROUP_VOLUME_FIX, groupVolumes } from "../../../core/site/compose-config";
 import { fixedDomains, subDomains, ownCert, routed, mainService, siteDomains, siteMain } from "../../../core/site/routing";
 import { besideCompose, besideName, generatedCompose, nginxConf } from "../../../core/site/generate";
 import { applySite, readyRelease } from "../../../core/site/apply";
@@ -549,7 +549,7 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
             : [];
           if (kept.length)
             fail(
-              `${name} keeps data on the server, and each server of the group would get its own copy:\n${kept.map((k) => `  - ${k}`).join("\n")}\npin the service that owns it to the primary (x-landfall.server: primary), keep the data outside the servers (a database server, object storage), or mark a volume x-landfall: { local: true } if each server may start empty`,
+              `${name} keeps data on the server, and each server of the group would get its own copy:\n${kept.map((k) => `  - ${k}`).join("\n")}\n${GROUP_VOLUME_FIX}`,
             );
           const rh = releaseHooks(hooks, a.services, kind);
           release = {

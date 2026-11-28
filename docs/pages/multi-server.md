@@ -78,6 +78,8 @@ So a group deploy refuses:
 - a named volume, unless you mark it as fine to start empty on each server, or its service runs on the primary only;
 - a writable bind mount outside the release folder, like `/srv/uploads`.
 
+`lf volume add` in a group's folder says so too. For an app, it refuses: an app cannot mark a volume `local` or pin it.
+
 Keep the data outside the servers (a database server, object storage).
 A volume that only holds a cache can stay, marked `local`:
 
@@ -182,6 +184,7 @@ lf rollback blog
 |---|---|
 | every server; a failure puts the others back | `env`, `secret`, `domains`, `auth`, `scale`, `weight`, `autoscale`, `rollback` |
 | every server; a failure stops | `restart`, `stop`, `start`, `release rm`, `sites rm` |
+| every server at once, a block per server | `ls`, `stats`, `disk`, `traffic`, `certs` |
 | the primary only | `tunnel`, `open`, `eject`, `volumes`, `volume …` |
 | refused | `adopt`, `autodeploy` |
 
@@ -189,7 +192,8 @@ lf rollback blog
 - When a server fails, the change goes back on the servers before it and on the failed one. The error names the servers not tried.
 - `restart`, `stop`, `sites rm` and the others in that row cannot be put back. They stop at the failed server and name the servers already done.
 - `lf autoscale blog` without rules reads every server: the rules, each server's count and the total.
-- `--json` and `--pull` read the primary. Pass `-s <server>` to read another.
+- `ls`, `stats`, `disk`, `traffic` and `certs`: a server that does not answer gets its error in its block. The others still show, and the command exits 1.
+- `--json`, `--pull` and `lf stats --watch` read the primary. Pass `-s <server>` to read another.
 - Values read from stdin (`--dotenv -`, `--password-stdin`) are read once and go to every server.
 - `-s <one server>` changes that server only. landfall warns that the group drifts.
 

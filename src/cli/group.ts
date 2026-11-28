@@ -25,6 +25,9 @@ export async function readEach<T>(group: ServerRef[], read: (t: ServerRef) => Pr
   return out;
 }
 
+/** This call changes nothing: on a group, nothing to revert and no drift. */
+const isRead = (cmd: Command, pos: string[], o: Record<string, any>) => !!cmd.reads?.(pos, o);
+
 /** Runs cmd on the servers its `group` names, or as it is when the site has one server. */
 export async function runOnGroup(cmd: Command, pos: string[], o: Record<string, any>, rest: string[]): Promise<void | number> {
   const mode = cmd.group;
@@ -38,13 +41,14 @@ export async function runOnGroup(cmd: Command, pos: string[], o: Record<string, 
   const names = group.map((g) => g.name);
   const named = splitAssignments(pos).names[0] ?? loadProject(process.cwd())?.name;
   const site = named ?? "the site";
-  const reads = cmd.reads?.(pos, o) ?? false;
+  const reads = isRead(cmd, pos, o);
   // --json prints one document, primaryWhen names a call that writes one local file: either reads the primary.
   if (mode === "primary" || o.json || cmd.primaryWhen?.(pos, o)) {
     const verb = mode === "primary" ? "works on" : "reads";
     info(c.dim(`${site} runs on ${names.join(", ")}: this ${verb} the primary, ${names[0]} (-s <server> for another)`));
     return cmd.run(pos, { ...o, server: names[0] }, rest);
   }
+  if (mode === "read") return readGroup(cmd, pos, o, group);
   if (reads && cmd.groupRead) return cmd.groupRead(named ?? fail("which site? pass a name or run inside a folder with .landfall.json"), group, o);
   const done: string[] = [];
   for (const name of names) {
@@ -63,6 +67,27 @@ export async function runOnGroup(cmd: Command, pos: string[], o: Record<string, 
   if (reads) return;
   const undo = mode === "all" ? c.dim(` (lf undo ${journal.run} reverts it on each)`) : "";
   ok(`${cmd.name} ${site}: done on ${plural(names.length, "server")}, ${names.join(", ")}${undo}`);
+}
+
+/** group "read": every server read at once, then a block per server in order. Exits 1 when one did not answer. */
+async function readGroup(cmd: Command, pos: string[], o: Record<string, any>, group: ServerRef[]): Promise<void | number> {
+  const load = cmd.load ?? fail(`${cmd.name} has group "read" but no load`);
+  const all = await readEach(group, (t) => load(pos, { ...o, server: t.name }));
+  let failed = false;
+  for (const a of all) {
+    step(a.name);
+    let error = a.error;
+    try {
+      if (a.error === undefined) a.value();
+    } catch (e) {
+      if (!(e instanceof CliError)) throw e;
+      error = e.message;
+    }
+    if (error === undefined) continue;
+    warn(`${a.name}: ${error}`);
+    failed = true;
+  }
+  if (failed) return 1;
 }
 
 /** The error to end with when a server fails: what is reverted, and what is left as it is. */
@@ -89,8 +114,7 @@ async function stopped(e: unknown, revert: boolean, group: ServerRef[], done: st
 
 /** -s <one server> on a site of a group: the change reaches that server only. */
 function driftNote(cmd: Command, pos: string[], o: Record<string, any>) {
-  if (cmd.group !== "all" && cmd.group !== "each") return;
-  if (cmd.reads?.(pos, o)) return;
+  if ((cmd.group !== "all" && cmd.group !== "each") || isRead(cmd, pos, o)) return;
   const p = groupMember(o.server);
   const named = splitAssignments(pos).names[0];
   if (!p || (named && named !== p.site)) return;

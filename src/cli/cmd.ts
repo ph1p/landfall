@@ -25,21 +25,35 @@ export interface Command<O extends Record<string, OptSpec> = Record<string, OptS
   /**
    * On a site that runs on several servers (.landfall.json's servers, or -s a,b): "all" runs it on each server in turn
    * under one run id and reverts what it changed when one fails; "each" does the same without reverting; "primary" runs
-   * it on the first server only. A `refuse` text refuses it. Without `group`, the command needs -s <server>.
+   * it on the first server only; "read" reads every server at once with `load` and prints a block per server, in
+   * order (a server that does not answer gets its error). A `refuse` text refuses it. Without `group`, the command
+   * needs -s <server>.
    */
-  group?: "all" | "each" | "primary" | { refuse: string };
+  group?: "all" | "each" | "read" | "primary" | { refuse: string };
   /** This call only reads (no change asked for): on a group it changes nothing, so nothing to revert and no drift. */
   reads?: (pos: string[], opts: Record<string, any>) => boolean;
   /** A read on a group as one: instead of one output per server (not with --json, which reads the primary). */
   groupRead?: (site: string, group: ServerRef[], opts: Record<string, any>) => Promise<void>;
-  /** This call's output is one local file (like env --pull): on a group it reads the primary, as --json does. */
+  /** This call cannot run once per server (one local file like env --pull, a live redraw): on a group it reads the primary, as --json does. */
   primaryWhen?: (pos: string[], opts: Record<string, any>) => boolean;
+  /**
+   * group "read": reads one server (opts.server) and returns what prints it. Apart, so a group reads its servers at
+   * once and prints them one after another. Without `run`, run is load, then print.
+   */
+  load?: (pos: string[], opts: Record<string, any>) => Promise<() => void>;
   /** Everything after `--` is handed to run untouched. */
   passthrough?: boolean;
   run(pos: string[], opts: Record<string, any>, rest: string[]): Promise<void | number>;
 }
 
-export const defineCommand = <O extends Record<string, OptSpec>>(cmd: Command<O>) => cmd;
+/** A command as written: `run`, or `load` alone (run is then load, then print). */
+type CommandSpec<O extends Record<string, OptSpec>> = Omit<Command<O>, "run" | "load"> &
+  ({ run: Command<O>["run"]; load?: Command<O>["load"] } | { run?: undefined; load: NonNullable<Command<O>["load"]> });
+
+export const defineCommand = <O extends Record<string, OptSpec>>(cmd: CommandSpec<O>): Command<O> => ({
+  ...cmd,
+  run: cmd.run ?? (async (pos, o) => (await cmd.load!(pos, o))()),
+});
 
 /** Runs a command from another one, with its option defaults for what `o` leaves out. */
 export function runWith(cmd: Command, pos: string[], o: Record<string, unknown>) {

@@ -32,6 +32,10 @@ export function longVolumes(config: any, dir: string): any {
   return { ...config, services };
 }
 
+/** How a group site may keep data: what lf deploy and lf volume add advise when each server would get its own copy. */
+export const GROUP_VOLUME_FIX =
+  "pin the service that owns it to the primary (x-landfall.server: primary), keep the data outside the servers (a database server, object storage), or mark a volume x-landfall: { local: true } if each server may start empty";
+
 /**
  * What keeps data on a server in `config` (`docker compose config`), for a group, where each server would get its
  * own copy: named volumes without x-landfall.local, and writable bind mounts outside the site's folder `dir`.

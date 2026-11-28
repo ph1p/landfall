@@ -1,7 +1,9 @@
 import fs from "node:fs";
+import { parse } from "yaml";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { defineCommand, serverOpt } from "../cmd";
-import { checkInt, expandHome, loadProject, PROJECT_FILE, saveProject, type Server } from "../../core/lib/config";
+import { checkInt, expandHome, loadProject, PROJECT_FILE, projectGroup, saveProject, type Server } from "../../core/lib/config";
+import { GROUP_VOLUME_FIX } from "../../core/site/compose-config";
 import { addVolumeMount, CONTAINER_PATH, removeVolumeMount, volumeName } from "../../core/site/compose-edit";
 import { projectName } from "../../core/site/meta";
 import { bytes } from "../../core/server/facts";
@@ -435,6 +437,11 @@ an app, Dockerfile or image keeps the path in .landfall.json. Redeploy to apply.
     const path = m ? m[2] : spec;
     if (!CONTAINER_PATH.test(path)) fail(`a volume goes on a folder in the container, like /app/data: not ${path}`);
     if (d.kind === "static") fail("a static site has no container to keep folders of: deploy an app, a Dockerfile or a compose.yaml");
+    // Each server of a group would keep its own copy: lf deploy refuses that unless compose.yaml pins the service or
+    // marks the volume local, which an app cannot say.
+    const group = projectGroup(d.project);
+    const copies = group.length > 1 && `${d.name} runs on ${group.join(", ")}, and each server would keep its own copy of ${path}`;
+    if (copies && d.kind !== "compose") fail(`${copies}: keep the data outside the servers, or deploy a compose.yaml that pins the service to the primary`);
     if (d.kind === "compose") {
       const services = d.analysis?.services.map((x) => x.name) ?? [];
       const service = m?.[1] ?? (services.length === 1 ? services[0] : fail(`which service? lf volume add <service>:${path} (${services.join(", ")})`));
@@ -442,6 +449,9 @@ an app, Dockerfile or image keeps the path in .landfall.json. Redeploy to apply.
       const { compose, key } = addVolumeMount(fs.readFileSync(file, "utf8"), service, path, o.as);
       fs.writeFileSync(file, compose);
       ok(`${d.compose}: ${service} keeps ${path} in volume ${key}`);
+      const doc = parse(compose);
+      if (copies && !doc.services?.[service]?.["x-landfall"]?.server && !doc.volumes?.[key]?.["x-landfall"]?.local)
+        warn(`${copies}, so lf deploy refuses it: ${GROUP_VOLUME_FIX}`);
       return redeployHint();
     }
     if (m && m[1] !== "app") fail(`an app has one service, app: lf volume add ${path}`);

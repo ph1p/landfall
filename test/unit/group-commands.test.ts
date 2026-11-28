@@ -84,6 +84,33 @@ describe("runOnGroup", () => {
     expect(undone).toEqual([]);
   });
 
+  test("server-wide reads show a block per server of a group; stats --watch and --json read the primary", () => {
+    const byName = (n: string) => commands.find((c) => c.name === n)!;
+    for (const n of ["stats", "disk", "traffic", "certs", "sites list"]) expect([n, byName(n).group]).toEqual([n, "read"]);
+    expect(byName("stats").primaryWhen?.([], { watch: true })).toBe(true);
+  });
+
+  test("read: reads every server at once, prints them in order, and a server that fails does not stop the others", async () => {
+    const loaded: string[] = [];
+    const printed: string[] = [];
+    const cmd = defineCommand({
+      name: "fake",
+      summary: "",
+      group: "read",
+      options: { server: serverOpt },
+      async load(_pos, o) {
+        loaded.push(o.server);
+        if (o.server === "b") throw new CliError("boom");
+        // c answers first: the blocks still come in group order.
+        await new Promise((r) => setTimeout(r, o.server === "a" ? 20 : 0));
+        return () => void printed.push(o.server);
+      },
+    });
+    expect(await runOnGroup(cmd, [], { server: "a,b,c" }, [])).toBe(1);
+    expect([loaded, printed, undone]).toEqual([["a", "b", "c"], ["a", "c"], []]);
+    await expect(runOnGroup(cmd, [], { server: "b" }, [])).rejects.toThrow("boom");
+  });
+
   test("a read with groupRead reads the group as one; --json still reads the primary", async () => {
     const { cmd, ran } = fake("all", undefined, true);
     const seen: string[][] = [];
