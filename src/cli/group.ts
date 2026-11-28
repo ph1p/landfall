@@ -66,7 +66,8 @@ export async function runOnGroup(cmd: Command, pos: string[], o: Record<string, 
   }
   if (reads) return;
   const undo = mode === "all" ? c.dim(` (lf undo ${journal.run} reverts it on each)`) : "";
-  ok(`${cmd.name} ${site}: done on ${plural(names.length, "server")}, ${names.join(", ")}${undo}`);
+  const sum = cmd.groupDone?.(pos, names.length);
+  ok(`${cmd.name} ${site}: done on ${plural(names.length, "server")}, ${names.join(", ")}${sum ? `: ${sum}` : ""}${undo}`);
 }
 
 /** group "read": every server read at once, then a block per server in order. Exits 1 when one did not answer. */

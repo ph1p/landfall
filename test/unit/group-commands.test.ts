@@ -25,7 +25,7 @@ const { latestGroupRun } = await import("../../src/cli/commands/history");
 const { ciServers } = await import("../../src/core/deploy/ci");
 const { groupMeta, partOfGroup } = await import("../../src/cli/commands/deploy/index");
 const { commands } = await import("../../src/cli/registry");
-const { autoscaleGroupRows } = await import("../../src/cli/commands/scale");
+const { autoscaleGroupRows, scale } = await import("../../src/cli/commands/scale");
 
 const a = { host: "a.example", user: "root" };
 const b = { host: "b.example", user: "root" };
@@ -190,6 +190,11 @@ describe("runOnGroup", () => {
     expect([seen, ran]).toEqual([[["blog", "a", "b"]], []]);
     await runOnGroup(cmd, ["blog"], { server: "a,b", json: true }, []);
     expect(ran).toEqual(["a"]);
+  });
+
+  test("scale on a group says what the count comes to", () => {
+    expect(scale.groupDone!(["blog", "web=3", "worker=1", "api=default"], 2)).toBe("web=3 per server, 6 in all");
+    expect(scale.groupDone!(["web=0"], 2)).toBeUndefined();
   });
 
   test("autoscale on a group: the rules once, each server's count and the sum; ? for a server that did not answer", () => {

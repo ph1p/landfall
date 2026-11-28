@@ -34,6 +34,8 @@ export interface Command<O extends Record<string, OptSpec> = Record<string, OptS
   reads?: (pos: string[], opts: Record<string, any>) => boolean;
   /** A read on a group as one: instead of one output per server (not with --json, which reads the primary). */
   groupRead?: (site: string, group: ServerRef[], opts: Record<string, any>) => Promise<void>;
+  /** A change on a group: what it comes to on `servers` servers, added to the closing line (scale: 3 per server, 6 in all). */
+  groupDone?: (pos: string[], servers: number) => string | undefined;
   /** This call cannot run once per server (one local file like env --pull, a live redraw): on a group it reads the primary, as --json does. */
   primaryWhen?: (pos: string[], opts: Record<string, any>) => boolean;
   /**

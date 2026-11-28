@@ -94,12 +94,20 @@ export const scale = defineCommand({
   tenant: true,
   group: "all",
   reads: (pos) => !pos.some((p) => p.includes("=")),
+  // Each server runs the count: a group runs it times its servers. Not for 1: a pinned service at 1 runs once in all.
+  // run checked every count on each server before this.
+  groupDone: (pos, n) =>
+    sitePairs(pos, "counts")
+      .pairs.filter((p) => p.value !== "default" && +p.value > 1)
+      .map((p) => `${p.service}=${p.value} per server, ${+p.value * n} in all`)
+      .join("; ") || undefined,
   args: "[site] [service=count...]",
   summary: `Show or change how many containers each service of a site runs.
 
 Traefik balances requests over a routed service's containers. The count goes
 into the site's compose.override.yaml, over compose.yaml's deploy.replicas, and
 stays for later deploys. service=default goes back to compose.yaml's count.
+On a group, each server runs the count: web=3 on two servers is six containers.
 Undoable with lf undo.`,
   options: {
     server: serverOpt,
