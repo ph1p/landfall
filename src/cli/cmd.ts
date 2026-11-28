@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
 import { statusKind } from "../core/site/status";
 import { secretEnv } from "../core/lib/job";
-import { c, fail } from "../core/lib/term";
+import { c, confirmRemoval, fail } from "../core/lib/term";
 import type { ServerRef } from "../core/lib/config";
 
 type OptSpec = {
@@ -36,6 +36,8 @@ export interface Command<O extends Record<string, OptSpec> = Record<string, OptS
   groupRead?: (site: string, group: ServerRef[], opts: Record<string, any>) => Promise<void>;
   /** A change on a group: what it comes to on `servers` servers, added to the closing line (scale: 3 per server, 6 in all). */
   groupDone?: (pos: string[], servers: number) => string | undefined;
+  /** It asks before it removes, through `removal`: on a group, the question is asked once for every server. */
+  asksRemoval?: true;
   /** This call cannot run once per server (one local file like env --pull, a live redraw): on a group it reads the primary, as --json does. */
   primaryWhen?: (pos: string[], opts: Record<string, any>) => boolean;
   /**
@@ -69,6 +71,23 @@ export function splitAssignments(pos: string[]): { names: string[]; pairs: strin
   const pairs: string[] = [];
   for (const p of pos) (p.includes("=") ? pairs : names).push(p);
   return { names, pairs };
+}
+
+/** What a server would be asked: the question for the servers it names (one, or several of a group), and the name to type. */
+export type Removal = { server: string; question: (on: string) => string; typed?: string };
+/** The options key runOnGroup sets: a collector (each server runs up to its question), or "asked" (answered for all). */
+export const REMOVAL = Symbol("removal");
+
+/**
+ * Where a removal asks: undefined when nothing is to remove. Alone it asks with confirmRemoval. On a group, runOnGroup
+ * first runs every server up to here to collect the questions, asks once, then runs each again past it. True: stop.
+ */
+export async function removal(o: Record<string | symbol, any>, ask: Removal | undefined): Promise<boolean> {
+  const at = o[REMOVAL] as ((r: Removal | undefined) => void) | "asked" | undefined;
+  if (at === "asked") return false;
+  if (at) return (at(ask), true);
+  if (ask) await confirmRemoval(ask.question(ask.server), ask.typed);
+  return false;
 }
 
 export const serverOpt = { type: "string", short: "s", desc: "server name or ssh alias" } as const;

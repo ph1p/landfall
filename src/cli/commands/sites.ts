@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { defineCommand, logOpts, paintStatus, serverOpt, splitAssignments } from "../cmd";
+import { defineCommand, logOpts, paintStatus, removal, serverOpt, splitAssignments } from "../cmd";
 import { serverTarget, siteTarget, siteTargets } from "../target";
 import { checkInt, loadProject, projectEdge, resolveServer, type Server } from "../../core/lib/config";
 import { COMPOSE_FILES, OVERRIDE_FILES, secretUsers } from "../../core/site/compose-config";
@@ -18,7 +18,7 @@ import { envEntries, envView, maskedEnv, mergeEnv, parseEnvPairs, readEnvFile } 
 import { overview, type Overview } from "../../core/server/overview";
 import { newestFirst, oldReleases, removeReleases } from "../../core/site/releases";
 import { shq, writeFileCmd } from "../../core/ssh/ssh";
-import { ago, c, confirm, confirmRemoval, fail, info, ok, table, printJson, warn } from "../../core/lib/term";
+import { ago, c, confirm, fail, info, ok, table, printJson, warn } from "../../core/lib/term";
 import { volumes } from "../../core/site/volumes";
 import { slug } from "../../core/lib/slug";
 import { ctrAddress, type Ctr, findContainer, openTunnel, openTunnels, portScheme } from "../../core/ssh/tunnel";
@@ -246,6 +246,7 @@ export const releaseRemove = defineCommand({
 Without releases, all but the live one go (--keep <n> keeps the n newest). The live release always
 stays. Removed releases are gone for rollback: this cannot be undone. Volumes are not touched.`,
   options: { server: serverOpt, keep: { type: "string", desc: "keep the n newest releases (the live one stays anyway)" } },
+  asksRemoval: true,
   async run(pos, o) {
     const named = pos.length && !RELEASE_ID.test(pos[0]) ? pos[0] : undefined;
     const ids = named ? pos.slice(1) : pos;
@@ -260,9 +261,9 @@ stays. Removed releases are gone for rollback: this cannot be undone. Volumes ar
     const gone = oldReleases(meta, { ids, keep });
     if (!gone.length) return info(`${site} has no releases to remove (${meta.current} is live)`);
     const list = gone.map((r) => `${r.id} (${ago(r.at)})`).join(", ");
-    await confirmRemoval(
-      `Delete ${gone.length === 1 ? "release" : `${gone.length} releases`} of ${site} on ${name}: ${list}? Rollback can no longer go to them.`,
-    );
+    const what = gone.length === 1 ? "release" : `${gone.length} releases`;
+    const question = (on: string) => `Delete ${what} of ${site} on ${on}: ${list}? Rollback can no longer go to them.`;
+    if (await removal(o, { server: name, question })) return;
     const done = await removeReleases(
       server,
       site,
@@ -331,6 +332,7 @@ brings them back). An adopted site is stopped and forgotten; its folder stays.
 The current release's predestroy hook (package.json's landfall.hooks) runs in the running container
 first; when it fails, nothing is removed.`,
   options: { server: serverOpt, volumes: { type: "boolean", desc: "also delete the site's named volumes (its data)" }, ...SKIP_OPTIONS },
+  asksRemoval: true,
   async run([n], o) {
     if (!n) fail("usage: lf sites rm <name>");
     const skip = skipper(o);
@@ -339,12 +341,11 @@ first; when it fails, nothing is removed.`,
     const domains = siteDomains(m).join(", ") || "no domains";
     const vols = o.volumes ? (await volumes(server, site)).volumes : undefined;
     const data = vols ? ` and its volumes (${vols.map((v) => v.key).join(", ") || "none"}; each backed up first, lf undo brings them back)` : "";
-    await confirmRemoval(
+    const question = (on: string) =>
       m.adopted
-        ? `Stop ${site} (${domains}) on ${name} and forget it${data}? ${m.adopted} stays.`
-        : `Delete ${site} (${domains})${data} from ${name}? Its files and releases cannot be brought back.`,
-      site,
-    );
+        ? `Stop ${site} (${domains}) on ${on} and forget it${data}? ${m.adopted} stays.`
+        : `Delete ${site} (${domains})${data} from ${on}? Its files and releases cannot be brought back.`;
+    if (await removal(o, { server: name, question, typed: site })) return;
     await removeSite(server, m, { vols, hooks: skip });
     ok(`removed ${site}${vols ? " and its volumes" : c.dim(" (its volumes stay; --volumes deletes them)")}`);
     if (vols?.length) info(c.dim(`their contents: ${siteDir(site)}/backups/*-before-rm.tar.gz (lf undo puts them back; lf prune --volumes deletes them)`));

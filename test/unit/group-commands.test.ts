@@ -84,6 +84,44 @@ describe("runOnGroup", () => {
     expect(undone).toEqual([]);
   });
 
+  test("a removal: each server runs up to its question, one question for all, then each runs past it", async () => {
+    const { setAssumeYes } = await import("../../src/core/lib/term");
+    const { removal } = await import("../../src/cli/cmd");
+    const ran: string[] = [];
+    const removed: string[] = [];
+    let broken = "";
+    const cmd = defineCommand({
+      name: "fake rm",
+      summary: "",
+      group: "each",
+      asksRemoval: true,
+      options: { server: serverOpt },
+      async run(_pos, o) {
+        ran.push(o.server);
+        if (o.server === "c") return; // nothing to remove there
+        if (o.server === broken) throw new CliError("no blog on b");
+        if (await removal(o, { server: o.server, question: (on) => `Delete blog from ${on}?`, typed: "blog" })) return;
+        removed.push(o.server);
+      },
+    });
+    // One question naming the servers with something to remove; no terminal and no -y: it fails before any changes.
+    await expect(runOnGroup(cmd, ["blog"], { server: "a,b,c" }, [])).rejects.toThrow("Delete blog from a, b? Pass -y");
+    // A server that cannot fails before any server changes.
+    broken = "b";
+    await expect(runOnGroup(cmd, ["blog"], { server: "a,b" }, [])).rejects.toThrow("no blog on b");
+    broken = "";
+    expect(removed).toEqual([]);
+    ran.length = 0;
+    setAssumeYes(true);
+    try {
+      await runOnGroup(cmd, ["blog"], { server: "a,b,c" }, []);
+    } finally {
+      setAssumeYes(false);
+    }
+    expect(ran).toEqual(["a", "b", "c", "a", "b"]);
+    expect(removed).toEqual(["a", "b"]);
+  });
+
   test("every command that takes -s decides what a group does: a group mode, its own group handling, or one server", () => {
     // These read .landfall.json's servers or -s a,b themselves.
     const own = ["check", "deploy", "edge add", "history", "logs", "sites info", "sync", "undo"];

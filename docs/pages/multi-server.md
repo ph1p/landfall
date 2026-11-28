@@ -196,6 +196,7 @@ lf rollback blog
 - One command is one run on every server. `lf undo <run id>` reverts it on each one.
 - When a server fails, the change goes back on the servers before it and on the failed one. The error names the servers not tried.
 - `restart`, `stop`, `sites rm` and the others in that row cannot be put back. They stop at the failed server and name the servers already done.
+- `sites rm`, `release rm` and `domains` ask once before they remove something. Every server is read first, and nothing changes until you answer. A server with nothing to remove is not asked.
 - `lf autoscale blog` without rules reads every server: the rules, each server's count and the total.
 - `ls`, `stats`, `disk`, `traffic` and `certs`: a server that does not answer gets its error in its block. The others still show, and the command exits 1.
 - `--json`, `--pull` and `lf stats --watch` read the primary. Pass `-s <server>` to read another.

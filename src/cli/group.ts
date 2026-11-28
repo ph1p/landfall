@@ -2,11 +2,11 @@
 // one server, and this runs it on each one in turn. One process is one run id, so `lf undo <run id>` reverts the whole
 // change on every server, and a failure reverts what this run changed on the servers before it.
 import { loadProject, type ServerRef } from "../core/lib/config";
-import { c, CliError, errorMessage, fail, info, step, ok, warn } from "../core/lib/term";
+import { c, CliError, confirmRemoval, errorMessage, fail, info, step, ok, warn } from "../core/lib/term";
 import { plural } from "../core/lib/format";
 import { journal } from "../core/ssh/ssh";
 import { undoRun } from "../core/ssh/journal";
-import { splitAssignments, type Command } from "./cmd";
+import { REMOVAL, splitAssignments, type Command, type Removal } from "./cmd";
 import { groupMember, groupTarget, serverList } from "./target";
 
 /** One server's answer to a read of the whole group: its value, or why it did not answer. */
@@ -50,11 +50,14 @@ export async function runOnGroup(cmd: Command, pos: string[], o: Record<string, 
   }
   if (mode === "read") return readGroup(cmd, pos, o, group);
   if (reads && cmd.groupRead) return cmd.groupRead(named ?? fail("which site? pass a name or run inside a folder with .landfall.json"), group, o);
+  const asked = reads || !cmd.asksRemoval ? undefined : await askRemoval(cmd, pos, o, rest, names);
+  const todo = asked ?? names;
+  if (!todo.length) return;
   const done: string[] = [];
-  for (const name of names) {
+  for (const name of todo) {
     step(name);
     try {
-      const code = await cmd.run(pos, { ...o, server: name }, rest);
+      const code = await cmd.run(pos, { ...o, server: name, ...(asked && { [REMOVAL]: "asked" }) }, rest);
       if (typeof code === "number" && code !== 0) {
         if (reads) return code;
         throw new CliError(`${cmd.name} exited ${code}`);
@@ -67,7 +70,32 @@ export async function runOnGroup(cmd: Command, pos: string[], o: Record<string, 
   if (reads) return;
   const undo = mode === "all" ? c.dim(` (lf undo ${journal.run} reverts it on each)`) : "";
   const sum = cmd.groupDone?.(pos, names.length);
-  ok(`${cmd.name} ${site}: done on ${plural(names.length, "server")}, ${names.join(", ")}${sum ? `: ${sum}` : ""}${undo}`);
+  ok(`${cmd.name} ${site}: done on ${plural(todo.length, "server")}, ${todo.join(", ")}${sum ? `: ${sum}` : ""}${undo}`);
+}
+
+/**
+ * A removal on a group: each server runs up to its question, changing nothing, and a server that cannot fails before
+ * any is changed. One question for all, then the servers that have something to remove.
+ */
+async function askRemoval(cmd: Command, pos: string[], o: Record<string, any>, rest: string[], names: string[]): Promise<string[]> {
+  const seen = new Map<string, Removal | undefined>();
+  for (const name of names) {
+    try {
+      await cmd.run(pos, { ...o, server: name, [REMOVAL]: (r: Removal | undefined) => seen.set(name, r) }, rest);
+    } catch (e) {
+      throw e instanceof CliError ? new CliError(`${name}: ${e.message}\nNothing changed on any server.`) : e;
+    }
+  }
+  const reached = [...seen.keys()];
+  const asks = [...seen.values()].filter((a) => a !== undefined);
+  if (!asks.length) return reached;
+  // The same question on every server reads once, naming them all; else each server's own.
+  const same = asks.every((a) => a.question("\0") === asks[0].question("\0"));
+  const question = same
+    ? asks[0].question(asks.map((a) => a.server).join(", "))
+    : `${asks.map((a) => a.question(a.server)).join("\n")}\nGo ahead on ${asks.map((a) => a.server).join(", ")}?`;
+  await confirmRemoval(question, asks[0].typed);
+  return reached;
 }
 
 /** group "read": every server read at once, then a block per server in order. Exits 1 when one did not answer. */
