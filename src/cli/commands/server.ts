@@ -19,6 +19,7 @@ import {
   type Server,
 } from "../../core/lib/config";
 import { securityNotes } from "../../core/server/security";
+import { checkPrivateIp } from "../../core/traefik/edge";
 import { detectTenant, tenantLogin } from "../../core/server/tenant";
 import { readTenants } from "../../core/server/tenants";
 import { canLogin, runScript, shq, sshExec } from "../../core/ssh/ssh";
@@ -368,10 +369,14 @@ Where the provider's firewall is always in front, \`lf setup\` leaves ufw out.
 --root-login names a Host from ~/.ssh/config that logs in to the same machine as
 root or a sudo user. landfall uses it for root work (fail2ban, firewall, updates,
 undo) when the server's own login has no passwordless sudo. auto forgets it:
-landfall then tries root, the admin user and other Hosts for the same machine.`,
+landfall then tries root, the admin user and other Hosts for the same machine.
+
+--private-ip sets the server's address in a private network, like 10.0.0.2.
+An edge server (\`lf edge\`) sends a site's requests there. none forgets it.`,
   options: {
     cloud: { type: "string", desc: "remember the provider: an id, none or auto" },
     "root-login": { type: "string", desc: "the ssh alias for root work, or auto" },
+    "private-ip": { type: "string", desc: "the address in a private network, or none" },
     json: { type: "boolean", desc: "machine-readable output" },
   },
   async run([n], o) {
@@ -391,7 +396,14 @@ landfall then tries root, the admin user and other Hosts for the same machine.`,
       await updateConfig((fresh) => void patchServer(fresh, name, before, next));
       Object.assign(server, next);
       ok(alias ? `${c.bold(name)}: root work logs in as ${c.bold(alias)}` : `${c.bold(name)}: root login forgotten, landfall looks for one again`);
-      if (!o.json && o.cloud === undefined) return;
+    }
+    if (o["private-ip"] !== undefined) {
+      const ip = checkPrivateIp(o["private-ip"]);
+      const before = loadConfig().servers[name];
+      if (ip) server.privateIp = ip;
+      else delete server.privateIp;
+      await updateConfig((fresh) => void patchServer(fresh, name, before, server));
+      ok(ip ? `${c.bold(name)}: private address ${c.bold(ip)}` : `${c.bold(name)}: private address forgotten`);
     }
     if (o.cloud !== undefined) {
       const cloud = checkCloud(o.cloud);
@@ -407,8 +419,9 @@ landfall then tries root, the admin user and other Hosts for the same machine.`,
             ? `${c.bold(name)}: no provider`
             : `${c.bold(name)}: provider ${c.bold(cloudOf(cloud)!.name)}${front ? c.dim(` (${front} in front: setup leaves ufw out)`) : ""}`,
       );
-      if (!o.json) return;
     }
+    const changed = [via, o.cloud, o["private-ip"]].some((v) => v !== undefined);
+    if (changed && !o.json) return;
     if (o.json) return void printJson(await configView(name, server));
     const s = serverSettings(name);
     const row = (k: string, v: string) => console.log(`  ${c.dim(k.padEnd(10))} ${v}`);

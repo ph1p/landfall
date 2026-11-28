@@ -48,6 +48,8 @@ export interface Server {
   dns?: { provider: string; vars: string[] };
   /** Traefik sits behind a load balancer or proxy (`lf traefik behind`): the addresses it trusts for the client's address. */
   behind?: { ips: string[]; proxyProtocol?: boolean };
+  /** The server's address in a private network (`lf server config --private-ip`): where an edge server sends requests. */
+  privateIp?: string;
   /** Traefik dashboard, remembered so re-running traefik setup keeps it. */
   dashboard?: { host: string; user: string; htpasswd: string };
   /** This login is a tenant (`lf tenant add`): its own root and rootless Docker. Its domains stay on the server. */
@@ -307,6 +309,8 @@ export interface ProjectConfig {
   server?: string;
   /** Several servers that each run the same site (a group): replaces `server`, every name one of `lf server ls`. */
   servers?: string[];
+  /** A server in front of the group (`lf edge add`): its Traefik holds the domains and balances to the servers. Never one of `servers`. */
+  edge?: string;
   domains: string[];
   /** Hosts that redirect permanently to the first of `domains` (www.example.com); never inherited by environments. */
   redirects?: string[];
@@ -461,8 +465,8 @@ export function projectFor(raw: ProjectConfig | undefined, env: string): Project
   // The repository is the project's; the rule is the environment's own.
   const url = own.git?.url ?? base.git?.url;
   const git = own.git || url ? { ...own.git, ...(url && { url }) } : undefined;
-  // An environment's server or servers replace the project's either way: never both.
-  const where = own.server !== undefined || own.servers !== undefined ? { server: own.server, servers: own.servers } : {};
+  // An environment's server or servers replace the project's either way: never both. Its edge goes with them.
+  const where = own.server !== undefined || own.servers !== undefined ? { server: own.server, servers: own.servers, edge: own.edge } : {};
   return { ...base, domains: [], redirects: undefined, ...own, ...where, git, name: own.name ?? envSiteName(base.name, env) };
 }
 
@@ -521,6 +525,15 @@ export function projectGroup(p: Pick<ProjectConfig, "server" | "servers"> | unde
     if (p.servers.indexOf(n) !== i) fail(`${PROJECT_FILE}: servers lists ${n} twice`);
   }
   return p.servers;
+}
+
+/** The edge server in front of a project's group, or none: a server landfall knows, not one of the group. */
+export function projectEdge(p: Pick<ProjectConfig, "server" | "servers" | "edge"> | undefined): string | undefined {
+  if (!p?.edge) return undefined;
+  if (typeof p.edge !== "string") fail(`${PROJECT_FILE}: edge must be a server name`);
+  if (!loadConfig().servers[p.edge]) fail(`${PROJECT_FILE}: edge is ${p.edge}, which is not one of your servers (lf server ls)`);
+  if (projectGroup(p).includes(p.edge)) fail(`${PROJECT_FILE}: ${p.edge} is the edge and one of servers: an edge sits in front of the group, not in it`);
+  return p.edge;
 }
 
 /** The one server a project names, or none; fails for a group of several, naming them: `what` needs -s <server> there. */

@@ -51,6 +51,7 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 | `lf server config [name] [--json]` | All landfall and ssh settings for a server. Does not connect. |
 | `lf server config [name] --cloud <provider\|none\|auto>` | Remembers the cloud provider. `none`: none. `auto`: detect again. |
 | `lf server config [name] --root-login <ssh-alias\|auto>` | An `~/.ssh/config` Host to the same machine for root work, when the login lacks passwordless sudo. `auto` forgets it. |
+| `lf server config [name] --private-ip <ip\|none>` | The server's address in a private network. An [edge](multi-server.md#an-edge-in-front) reaches it there. `none` forgets it. |
 | `lf server domain [name] [domain...] [-a d] [--primary d] [--rm d] [--clear] [--tunnel-only] [--json]` | Main domains (first is primary), DNS-checked. `--tunnel-only`: new sites get no domain. |
 | `lf server use <name>` | Sets the default server. |
 | `lf config [--tunnel-only] [--email e] [--keep n] [--default name] [--unset key] [--json]` | Defaults for all servers (a server's own wins), and every place landfall writes. |
@@ -105,6 +106,9 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 | `lf weight [name] --stats [--since 24h] [--json]` | Each service of a split: requests, matched requests, 4xx, 5xx, p50 and p95 from Traefik's access log. [Scaling](scaling.md) |
 | `lf rollback [name] [--to id] [--skip-hook name...] [--skip-hooks]` | Previous release, or `--to` one. Runs `prerollback`/`postrollback` [hooks](hooks.md). |
 | `lf sync [name] [-s a,b]` | [Several servers](multi-server.md#sync-a-group): brings every server of the group in line with the primary: its release (files and built images), `.env`, scale, weights and autoscale rules. Refuses when another server runs a newer release. Undoable. |
+| `lf edge [name] [server=on\|off\|weight…] [--edge e] [--force] [--json]` | [Several servers](multi-server.md#an-edge-in-front): shows the edge in front of a group, with each server's weight, state and health; or turns servers on, off, or weighs them (1–1000). Turning off the last server needs `--force`. Undoable. |
+| `lf edge add <edge> [name] [-s a,b]` | Puts the edge server's Traefik in front of the group: it holds the domains, gets the certificates and balances to each server's private address. Needs `--private-ip` on every server, `lf traefik behind <edge ip>` on the group and `tls: lb` on the main service. Undoable. |
+| `lf edge rm [name] [--edge e]` | Takes the edge away. Undoable. |
 | `lf release rm [name] [id…] [--keep n]` | Deletes the given releases and their images, else all but `--keep n` newest. The live one stays. Journaled, not undoable. Alias: `releases rm`. |
 | `lf restart` / `stop` / `start [name] [service]` | The site, or one service. |
 | `lf tunnel [name] [service\|private] [--port p] [-l local] [--lan]` | SSH tunnel to localhost: a site, service, private port or any container. |
@@ -233,6 +237,7 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 | `name` | the site name |
 | `server` | the server to deploy to (`-s`) |
 | `servers` | a [group](multi-server.md): the servers the site runs on, the first is the primary. Instead of `server` |
+| `edge` | the [edge](multi-server.md#an-edge-in-front) in front of `servers`. `lf edge add` sets it. A deploy takes each server out of it while it switches |
 | `domains` | the site's domains; empty means the default (`<site>.<main domain>` or sslip.io) |
 | `redirects` | hosts that redirect permanently to the first domain (`www` = `www.<first domain>`); not inherited by environments |
 | `compose` | the compose file to deploy (default: `compose.yaml`, or the one `docker compose` would pick) |

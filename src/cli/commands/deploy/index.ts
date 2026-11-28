@@ -14,6 +14,7 @@ import {
   loadConfig,
   loadProject,
   PROJECT_FILE,
+  projectEdge,
   projectSources,
   resolveServer,
   soleServer,
@@ -37,6 +38,7 @@ import { journal, runScript, setUpState, shq } from "../../../core/ssh/ssh";
 import { undoRun } from "../../../core/ssh/journal";
 import { PRELUDE } from "../../../core/ssh/templates";
 import { certMode } from "../../../core/traefik/dns";
+import { edgeDrain } from "../../../core/traefik/edge";
 import { groupMember, groupTarget, serverList } from "../../target";
 import { ask, askSecret, c, confirm, fail, info, interactive, ok, report, step, warn } from "../../../core/lib/term";
 import { pickIp, serverIps, sslipDomain } from "../../../core/server/facts";
@@ -661,6 +663,16 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
         const serverBuild = !buildLocal && !send;
         const relay = group && serverBuild ? builtImages(name, release) : [];
         let switched = 0;
+        // An edge in front of the group (edge in .landfall.json): each server leaves it while it switches.
+        const edgeName = group && project.name === name ? projectEdge(project) : undefined;
+        const edgeServer = edgeName ? resolveServer(edgeName).server : undefined;
+        const edge = edgeServer && (await edgeDrain(edgeServer, name).catch((e: Error) => e));
+        if (edge instanceof Error || (edgeServer && !edge))
+          warn(
+            `${edge instanceof Error ? `could not read the edge ${edgeName}: ${edge.message}` : `${edgeName} has no edge for ${name}`}: every server switches while it gets requests`,
+          );
+        const drain = edge instanceof Error ? undefined : edge;
+        let edgeChanged = false;
         try {
           if (relay.length) await samePlatforms(per.map((t) => t.server));
           for (const [i, t] of per.entries()) {
@@ -672,6 +684,10 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
                 relay,
               );
             const before = t.site.meta;
+            if (drain) {
+              edgeChanged = true;
+              await drain.out(t.name);
+            }
             await applySite(t.server, metaOf(t), t.site.proxy, {
               env: t.env,
               // Built here: the server runs the images it was sent. In a group only the primary builds.
@@ -689,6 +705,7 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
               what: `deploy ${name} release ${id}${before ? "" : ` (new site, ${siteDomains(meta).join(", ")})`}${group ? ` (group ${names.join(",")})` : ""}${skip.note()}`,
             });
             switched = i + 1;
+            await drain?.back(t.name, metaOf(t));
           }
           offDiscard();
         } catch (e) {
@@ -711,6 +728,11 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
               warn(`could not put ${t.name} back: ${e?.message ?? e}; run \`lf rollback ${name} -s ${t.name}\``),
             );
           }
+          // The edge last: its servers run what they ran, so each goes back in.
+          if (edgeChanged && edgeServer)
+            await undoRun(edgeServer, journal.run).catch((e) =>
+              warn(`could not put the edge ${edgeName} back: ${e?.message ?? e}; run \`lf undo ${journal.run} -s ${edgeName}\``),
+            );
           offDiscard();
           throw e;
         }

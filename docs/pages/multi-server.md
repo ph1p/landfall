@@ -237,6 +237,69 @@ lf traefik behind 10.0.0.0/16 -s vps2
 - `lf sites info` shows the group's `tls`: `dns` or `lb` when every server uses it, else `http`.
 - See [Traefik: Certificates](traefik.md#certificates).
 
+## An edge in front
+
+An edge is one more landfall server in front of the group.
+Its Traefik holds the site's domains, gets their certificates and sends each request to a server of the group.
+DNS points at the edge only.
+
+The edge reaches the servers over a private network.
+Each server's Traefik trusts the edge and gets plain HTTP from it.
+
+```sh
+# each server's address in the private network
+lf server config edge1 --private-ip 10.0.0.1
+lf server config vps1 --private-ip 10.0.0.2
+lf server config vps2 --private-ip 10.0.0.3
+# the servers of the group trust the edge
+lf traefik behind 10.0.0.1 -s vps1
+lf traefik behind 10.0.0.1 -s vps2
+# put edge1 in front of blog's group
+lf edge add edge1 blog
+```
+
+The site's main service must serve plain HTTP behind the edge. Mark it in `compose.yaml` and deploy:
+
+```yaml
+services:
+  web:
+    x-landfall:
+      tls: lb
+      healthcheck: { path: /up }
+```
+
+- `lf edge add` refuses a server without a private address, a server that does not trust the edge, and a service without `tls: lb`.
+- In the project folder, `.landfall.json` keeps the edge as `edge`.
+- The edge checks each server with the main service's `healthcheck`. A server that fails it gets no requests. Without one, landfall warns.
+- A sticky service stays sticky: the edge sets its own cookie, `<name>-edge`.
+- Run `lf edge add` again after a change of domains or health check, or to add a server. Weights and servers you turned off stay.
+- The edge's file is `/opt/landfall/traefik/dynamic/edge-<site>.yml`. Its first line holds the state as JSON.
+
+```sh
+# each server's weight, state and health
+lf edge blog
+# take vps2 out, send twice the requests to vps1
+lf edge blog vps2=off vps1=2
+# put vps2 back
+lf edge blog vps2=on
+# take the edge away; point DNS at a server first
+lf edge rm blog
+```
+
+- Turning off the last server that is on needs `--force`. The site would answer 503.
+- `lf undo` reverts each change.
+
+### Deploys behind an edge
+
+A group deploy takes each server out of the edge before it switches.
+It waits 5 seconds for the server's open requests, then switches it.
+After the switch, the server goes back in, with the domains and health check of the new release.
+
+- A server stays in when it is the only one the edge sends requests to.
+- If the deploy fails, the edge goes back to what it was, like the servers.
+- The edge's changes are part of the deploy's run: `lf undo <run id> -s edge1` reverts them.
+- Without the edge in `.landfall.json`, or without its file on the edge, every server switches while it gets requests.
+
 ## History and undo
 
 Each server keeps its own journal and numbers its runs itself. A group deploy has one run id on every server.
@@ -268,6 +331,7 @@ lf undo 4 -s vps2
 - **Restart** in the group view runs `lf restart -s <servers> <site>`.
 - **Sync** shows when the group drifts. It runs `lf sync -s <servers> <site>`.
 - A server that left the group but still runs the site shows with an **outside group** badge. Sync does not change it.
+- `lf edge` has no page in the web UI yet. Run it in a terminal.
 - On the map, a dotted line links the site's copies on the servers of the group. Selecting one lights the others.
 - The web UI finds groups in the `.landfall.json` of the folder it started in and of the projects you deployed from.
 
@@ -276,6 +340,8 @@ lf undo 4 -s vps2
 - A deploy pulls an image by its tag on each server. If the tag moves during the deploy, servers can run different images. Pin images by digest (`image@sha256:…`).
 - Site commands change one server after the other. For a moment, the servers differ.
 - `lf sync` does not revert the servers it already changed when one fails. It names them.
-- Every server serves the domains. Your DNS or load balancer decides which server a visitor reaches.
+- Without an edge, every server serves the domains. Your DNS or load balancer decides which server a visitor reaches.
+- The edge is one server. If it fails, the site is down: it is the single point of failure in front of the group.
+- The edge reaches the servers on port 80. Keep that port closed to the internet, or the servers answer plain HTTP to anyone.
 - No groups for tenant logins.
 - Volumes are not shared between servers.

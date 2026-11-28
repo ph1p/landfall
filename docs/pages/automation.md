@@ -25,7 +25,7 @@ This page is the contract for running `lf` unattended. For CI, see also [Deploy 
 
 | area | commands |
 |---|---|
-| sites | `ls`, `sites info`, `domains`, `env`, `secret`, `volumes`, `tunnels`, `check`, `scale`, `autoscale`, `weight`, `refs`, `git track`, `git key`, `ci init`, `ci rm`, `autodeploy` |
+| sites | `ls`, `sites info`, `edge`, `domains`, `env`, `secret`, `volumes`, `tunnels`, `check`, `scale`, `autoscale`, `weight`, `refs`, `git track`, `git key`, `ci init`, `ci rm`, `autodeploy` |
 | servers | `server list`, `server info`, `server upgrade`, `server config`, `server domain`, `config`, `tenant ls`, `tenant rights` |
 | monitoring | `stats`, `disk`, `traffic`, `certs` |
 | system | `system`, `services`, `keys`, `users`, `swap`, `log-limit`, `security`, `firewall` |
@@ -33,6 +33,7 @@ This page is the contract for running `lf` unattended. For CI, see also [Deploy 
 | plugins | `plugins`, `analytics report`, `analytics path`, `analytics events`, `analytics vitals`, `analytics funnels`, `analytics storage`, `exposure check`, `fail2ban` (alias `bans`), `trivy`, `trivy images`, `trivy files`, and `lf <plugin>` for a plugin that prints its web UI section |
 
 - `ls --others` adds containers landfall did not deploy: `{sites, others}`.
+- `edge` prints an `EdgeView`: `{site, edge, hosts, servers, healthcheck, sticky}`. Each server has `name`, `ip`, `weight`, `off` or `drain` when set, and `healthy` when the edge's Traefik knows it.
 - `history` on a group (`-s a,b` or `servers` in `.landfall.json`) prints a list: one history per server, each with its `server`.
 - `domains` lists the server's addresses under `ips`, and redirect hosts under `redirects`, each with `to`.
 - `redirects` lists `{server, ips, redirects}`, and `error` when the redirects file is not landfall's; each redirect has `host`, `to`, `permanent`, `path` and its DNS and HTTPS state.

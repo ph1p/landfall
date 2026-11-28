@@ -23,6 +23,7 @@ import {
 import { firewallAllow, firewallDeny, firewallDisable, firewallEnable, firewallRemove, firewallStatus, firewallUpdate } from "./commands/firewall";
 import { historyLog, historyUndo } from "./commands/history";
 import { sync } from "./commands/sync";
+import { edge, edgeAdd, edgeRemove } from "./commands/edge";
 import { keygen, setup } from "./commands/setup";
 import {
   sitesEnv,
@@ -118,6 +119,9 @@ export const commands: Command[] = [
   weight,
   sitesRollback,
   sync,
+  edge,
+  edgeAdd,
+  edgeRemove,
   releaseRemove,
   sitesRestart,
   sitesStop,

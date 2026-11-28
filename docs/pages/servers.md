@@ -121,6 +121,7 @@ lf server add vps -u root                               # log in to vps as root 
 lf server config vps                                    # show entry, Traefik settings, ssh login, keys, Host block
 lf server list --all --check                            # which servers accept a login now
 lf server use vps
+lf server config vps --private-ip 10.0.0.2              # its address in a private network, for an edge
 lf config --tunnel-only --keep 3                        # defaults for all servers; also lists landfall's paths
 lf server rm vps                                        # forget locally
 lf server uninstall vps                                 # remove landfall from the server (type the name)
