@@ -74,13 +74,17 @@ describe("ui server http", () => {
   });
 
   test("a client that leaves before the answer does not crash the server", async () => {
+    // Ordered by events, not by timers: the client leaves once the handler runs, the handler answers once it saw that.
+    let arrived!: () => void;
     let answered!: () => void;
+    const there = new Promise<void>((ok) => (arrived = ok));
     const late = new Promise<void>((ok) => (answered = ok));
     const s = createServer(
       listener(async (r) => {
         if (new URL(r.url).pathname !== "/slow") return new Response("ok");
+        arrived();
         await new Promise((ok) => r.signal.addEventListener("abort", ok));
-        setTimeout(answered, 50);
+        setImmediate(answered);
         return new Response("late");
       }),
     );
@@ -89,7 +93,8 @@ describe("ui server http", () => {
     const c = request({ host: "127.0.0.1", port, path: "/slow" });
     c.on("error", () => {});
     c.end();
-    setTimeout(() => c.destroy(), 50);
+    await there;
+    c.destroy();
     await late;
     expect(await (await fetch(`http://127.0.0.1:${port}/`)).text()).toBe("ok");
     s.close();
