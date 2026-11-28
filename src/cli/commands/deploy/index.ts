@@ -55,6 +55,7 @@ import {
   failedHook,
   hookLines,
   hookVars,
+  type GroupHook,
   readHooks,
   refuseStaticServerHooks,
   releaseHooks,
@@ -648,8 +649,13 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
           updatedAt: now,
         });
         const meta = metaOf(per[0]);
-        const call = (h: "release" | "verify" | "postdeploy", before?: SiteMeta) =>
-          serverCall(release.hooks, h, skip, hookVars(name, { release, prev: before && currentRelease(before) }));
+        // In a group, server hooks also get the group and the server they run on.
+        const call = (h: "release" | "verify" | "postdeploy", t: (typeof per)[number], before?: SiteMeta) =>
+          serverCall(release.hooks, h, skip, {
+            ...hookVars(name, { release, prev: before && currentRelease(before) }),
+            ...(group && { LANDFALL_SERVER: t.name, LANDFALL_SERVERS: names.join(",") }),
+          });
+        const onAll = (h: GroupHook) => !!hooks?.onAll?.includes(h);
         // Built on the server: the primary builds, the others get its images (one platform for all).
         const serverBuild = !buildLocal && !send;
         const relay = group && serverBuild ? builtImages(name, release) : [];
@@ -673,8 +679,12 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
               keep,
               prev: before,
               existed: !before && t.site.exists,
-              // The release hook runs once, on the primary; postdeploy there too, once every server runs the release.
-              hooks: { release: i ? undefined : call("release", before), verify: call("verify", before), post: group ? undefined : call("postdeploy", before) },
+              // The release hook runs once, on the primary, unless it says "on": "all"; postdeploy waits for every server.
+              hooks: {
+                release: i && !onAll("release") ? undefined : call("release", t, before),
+                verify: call("verify", t, before),
+                post: group ? undefined : call("postdeploy", t, before),
+              },
               what: `deploy ${name} release ${id}${before ? "" : ` (new site, ${siteDomains(meta).join(", ")})`}${group ? ` (group ${names.join(",")})` : ""}${skip.note()}`,
             });
             switched = i + 1;
@@ -703,13 +713,15 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
           offDiscard();
           throw e;
         }
-        if (group) {
-          const post = call("postdeploy", prev);
-          if (post)
-            await runScript(server, [PRELUDE, `cd ${shq(siteDir(name))}`, ...hookLines(post, "exec", "current")].join("\n")).catch((e) =>
-              warn(`postdeploy on ${serverName}: ${e?.message ?? e}`),
-            );
-        }
+        // In a group, postdeploy runs once every server runs the release: on the primary, or on each with "on": "all".
+        if (group)
+          for (const t of onAll("postdeploy") ? per : per.slice(0, 1)) {
+            const post = call("postdeploy", t, t.site.meta);
+            if (post)
+              await runScript(t.server, [PRELUDE, `cd ${shq(siteDir(name))}`, ...hookLines(post, "exec", "current")].join("\n")).catch((e) =>
+                warn(`postdeploy on ${t.name}: ${e?.message ?? e}`),
+              );
+          }
         // Domains leave their old site only once this one runs: a failed deploy takes nobody's away.
         for (const t of per)
           await t.move().catch((e) => warn(`${name} is live${group ? ` on ${t.name}` : ""}, but moving its domains failed: ${e?.message ?? e}`));

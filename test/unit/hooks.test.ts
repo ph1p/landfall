@@ -38,6 +38,30 @@ describe("readHooks", () => {
   });
 });
 
+describe("hooks with on: all | primary", () => {
+  const own = (hooks: object) => readHooks("/src", { hooks: hooks as never });
+  test("{ run, on } reads like the short form; on: all is kept for release and postdeploy", () => {
+    expect(own({ release: { run: "migrate", on: "all" }, postdeploy: { run: ["a", "b"], on: "primary" }, verify: { run: "smoke" } })).toEqual({
+      dir: "/src",
+      run: { release: ["migrate"], postdeploy: ["a", "b"], verify: ["smoke"] },
+      onAll: ["release"],
+    });
+    expect(own({ postdeploy: "warm" })).toEqual({ dir: "/src", run: { postdeploy: ["warm"] } });
+  });
+
+  test("refuses on for hooks that do not run once in a group, other values and other keys", () => {
+    expect(() => own({ verify: { run: "smoke", on: "all" } })).toThrow(/only release and postdeploy run once in a group/);
+    expect(() => own({ release: { run: "migrate", on: "each" } })).toThrow(/on must be "all" or "primary"/);
+    expect(() => own({ release: { run: "migrate", where: "all" } })).toThrow(/takes "run" and "on", not where/);
+    expect(() => own({ release: { on: "all" } })).toThrow(/hooks\.release\.run must be a command/);
+  });
+
+  test("package.json's hooks take the same form", () => {
+    const d = project({ scripts, landfall: { hooks: { postdeploy: { run: "smoke", on: "all" } } } });
+    expect(readHooks(d)).toEqual({ dir: d, pm: "pnpm", run: { postdeploy: ["smoke"] }, onAll: ["postdeploy"] });
+  });
+});
+
 describe("readHooks from .landfall.json", () => {
   test("reads shell commands, without a package manager, run in the project folder", () => {
     const h = readHooks("/nowhere", { hookService: "app", hooks: { release: "php artisan migrate --force", verify: ["curl -fs $LANDFALL_URL/up"] } });

@@ -149,6 +149,28 @@ Traefik never routes to it. Its dependencies, like a database, start first.
 
 Each release keeps its server hooks in the site's `site.json`, so `lf rollback` and `lf sites rm` run them from any folder.
 
+## On a group of servers
+
+A [group deploy](multi-server.md#deploy-to-a-group) runs `release` and `postdeploy` once, on the primary.
+`verify` runs on each server.
+To run `release` or `postdeploy` on every server, write the hook as an object with `"on": "all"`:
+
+```json
+{
+  "servers": ["vps1", "vps2"],
+  "hooks": {
+    "release": "./manage.py migrate",
+    "postdeploy": { "run": "./warm-cache.sh", "on": "all" }
+  }
+}
+```
+
+- `run` takes a command or a list, like the short form. In `package.json`, it names scripts.
+- `"on": "primary"` is the default.
+- `postdeploy` with `"on": "all"` runs on each server once every server runs the release.
+- `on` is refused on the other hooks. Local hooks run once on this machine; `verify` always runs on each server.
+- A deploy to one server ignores `on`.
+
 ## Environment variables
 
 Every hook gets these:
@@ -158,7 +180,7 @@ Every hook gets these:
 | `LANDFALL_HOOK` | the hook's name |
 | `LANDFALL_DEPLOYMENT_ID` | the run's id, as `lf history` shows it |
 | `LANDFALL_PROJECT` | the site's name |
-| `LANDFALL_SERVER` | the server's name (hooks on this machine) |
+| `LANDFALL_SERVER` | the server's name (hooks on this machine, and server hooks in a group deploy) |
 | `LANDFALL_RELEASE` | the release id (server hooks) |
 | `LANDFALL_VERSION` | the git commit; without one, server hooks get the release id |
 | `LANDFALL_TAG` | the git tag the release was deployed as, if any (see [Git deploys](git.md)) |

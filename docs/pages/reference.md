@@ -247,7 +247,7 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 | `gitignore` | leave out of the upload what the folder's `.gitignore` files ignore |
 | `exclude` / `include` | more to leave out / to send anyway, in `.gitignore` syntax |
 | `buildLocal` | build images on this machine and send them; the server only runs them |
-| `hooks` | [lifecycle hooks](hooks.md): hook name to a shell command or a list of them |
+| `hooks` | [lifecycle hooks](hooks.md): hook name to a shell command, a list of them, or `{ "run": …, "on": "all" }` ([on a group](hooks.md#on-a-group-of-servers)) |
 | `hookService` | the compose service the server hooks of `.landfall.json` run in (default: the one serving the site's domains); `package.json`'s hooks use `landfall.service` |
 | `git` | [git rules](git.md): `branch`, `tag` (globs or lists), `prerelease`, `requireClean`; `url` at the top level. Per environment under `environments` |
 | `environments` | named targets like `staging`: any keys above that differ. The name defaults to `<name>-<env>`. Domains are never inherited. Pick one with `-E` or `$LANDFALL_ENV` |

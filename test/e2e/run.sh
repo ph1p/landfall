@@ -1266,7 +1266,9 @@ health() { lf sites info grp --json | jq -r .health; }
 mkdir -p "$WORK/grp" && cd "$WORK/grp"
 grp_app() { printf 'FROM busybox:1.37\nEXPOSE 8000\nCMD sh -c "mkdir -p /www && echo grp %s \\$GREETING > /www/index.html && httpd -f -p 8000 -h /www"\n' "$1" > Dockerfile; }
 grp_app v1
-echo '{"servers":["m1","m2"]}' > .landfall.json
+# postdeploy with "on": "all" runs in the running container of every server, once both run the release.
+echo '{"servers":["m1","m2"],"hooks":{"postdeploy":{"run":"echo $LANDFALL_SERVER $LANDFALL_SERVERS > /tmp/pd","on":"all"}}}' > .landfall.json
+postdeployed() { docker exec "$NAME-$1" sh -c 'docker exec "$(docker ps -q --filter label=com.docker.compose.project=grp | head -1)" cat /tmp/pd'; }
 
 { ! lf deploy -d grp.test -y >"$WORK/grp.log" 2>&1 && has "by HTTP challenge" "$WORK/grp.log"; } || { cat "$WORK/grp.log"; die "group deploy refuses HTTP challenge"; }
 pass "a group deploy refuses domains whose certificates come by HTTP challenge"
@@ -1279,6 +1281,8 @@ has "switching m1 (primary)" "$WORK/grp.log" || { cat "$WORK/grp.log"; die "the 
 { [ "$(health)" = ok ] && jq -e '.servers == ["m1","m2"]' .landfall.json >/dev/null; } || die "both servers on one release"
 v1=$(release_of m1)
 pass "a group deploy builds on the primary, relays the image and switches both"
+for n in m1 m2; do [ "$(postdeployed $n)" = "$n m1,m2" ] || { cat "$WORK/grp.log"; die "postdeploy on: all runs on $n"; }; done
+pass "a postdeploy hook with on: all runs on every server"
 
 # m2 refuses to start the next release once: m1 goes back to the release it ran, m2 keeps it.
 grp_app v2

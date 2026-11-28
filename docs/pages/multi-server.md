@@ -57,6 +57,7 @@ What happens, in order:
 
 - The `release` hook (migrations) runs once, on the primary, before its switch.
 - `verify` runs on each server.
+- `"on": "all"` runs `release` or `postdeploy` on every server. See [Hooks: On a group of servers](hooks.md#on-a-group-of-servers).
 - If a server fails, the servers that already switched go back to the release they ran. The group never stays half deployed.
   `onfailure` gets `LANDFALL_FAILED_SERVER`, the server that failed.
 - Hooks get `LANDFALL_SERVERS`, the group's servers as `vps1,vps2`.

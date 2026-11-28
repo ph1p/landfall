@@ -336,8 +336,11 @@ export interface ProjectConfig {
   include?: string[];
   /** Images are built on this machine and sent to the server, which then only runs them. */
   buildLocal?: boolean;
-  /** Lifecycle hooks as shell commands: hook name → a command or a list of them (package.json's landfall.hooks name npm scripts instead). */
-  hooks?: Record<string, string | string[]>;
+  /**
+   * Lifecycle hooks as shell commands: hook name → a command, a list of them, or `{ run, on }` (package.json's
+   * landfall.hooks name npm scripts instead). `on: "all"` runs release or postdeploy on every server of a group.
+   */
+  hooks?: Record<string, string | string[] | { run: string | string[]; on?: "all" | "primary" }>;
   /** The compose service `hooks` run in on the server (default: the one serving the site's domains); package.json's landfall.service is its hooks'. */
   hookService?: string;
   /** Which git refs may deploy (branch/tag globs), and the repository's URL. An environment's rule is its own: never inherited. */
