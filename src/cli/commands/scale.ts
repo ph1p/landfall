@@ -20,6 +20,7 @@ import {
   withAutoscale,
   type AutoscaleView,
 } from "../../core/site/autoscale";
+import { GROUP_TIMEOUT, within } from "../../core/views/group";
 import type { AutoscaleRule } from "../../core/site/meta";
 import { ensureTools } from "../../core/ssh/privilege";
 import { runScript } from "../../core/ssh/ssh";
@@ -213,6 +214,19 @@ function printAutoscale(v: AutoscaleView) {
   }
 }
 
+/**
+ * A group's autoscale table: the rules of the first server that answered (the primary, unless it is down), each
+ * server's count and their sum. An unreachable server shows "?" and adds nothing to the sum.
+ */
+export function autoscaleGroupRows(reads: { name: string; view?: AutoscaleView }[]): string[][] {
+  const rules = reads.find((r) => r.view)?.view?.services ?? [];
+  return rules.map((r) => {
+    const counts = reads.map((s) => (s.view ? (s.view.services.find((x) => x.service === r.service)?.replicas ?? 0) : undefined));
+    const sum = counts.reduce<number>((a, n) => a + (n ?? 0), 0);
+    return [r.service, String(r.min), String(r.max), `${r.cpu}%`, ...counts.map((n) => (n === undefined ? "?" : String(n))), String(sum)];
+  });
+}
+
 export const autoscale = defineCommand({
   name: "autoscale",
   tenant: true,
@@ -237,6 +251,22 @@ Undoable with lf undo.`,
     cpu: { type: "string", desc: `CPU per container to aim at, in % of one core (default ${DEFAULT_CPU})` },
     now: { type: "boolean", desc: "measure and scale once now, and print what it did" },
     json: { type: "boolean", desc: "print {site, services, cron, log} as JSON" },
+  },
+  // A group: the rules once, the count on each server and their sum.
+  async groupRead(site, group) {
+    const reads = await Promise.all(
+      group.map(({ name, server }) =>
+        within(readAutoscale(server, site), GROUP_TIMEOUT, name).then(
+          (view) => ({ name, view }),
+          (e) => (warn(`${name}: ${e?.message ?? e}`), { name, view: undefined }),
+        ),
+      ),
+    );
+    const rows = autoscaleGroupRows(reads);
+    if (!rows.length) return info(`${site} does not scale on its own (lf autoscale ${site} <service>=<min>-<max> turns it on)`);
+    table([["SERVICE", "MIN", "MAX", "CPU", ...group.map((g) => g.name), "TOTAL"].map((h) => c.dim(h)), ...rows]);
+    for (const { name, view } of reads) if (view?.services.length && !view.cron) warn(`${name}: the crontab has no line for ${site}: nothing runs there`);
+    info(c.dim(`rules of ${reads.find((r) => r.view)?.name}; lf autoscale ${site} -s <server> shows one server's log`));
   },
   async run(pos, o) {
     const { n, pairs } = sitePairs(pos, "ranges");

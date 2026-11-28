@@ -25,6 +25,7 @@ const { latestGroupRun } = await import("../../src/cli/commands/history");
 const { ciServers } = await import("../../src/core/deploy/ci");
 const { partOfGroup } = await import("../../src/cli/commands/deploy/index");
 const { commands } = await import("../../src/cli/registry");
+const { autoscaleGroupRows } = await import("../../src/cli/commands/scale");
 
 const a = { host: "a.example", user: "root" };
 const b = { host: "b.example", user: "root" };
@@ -81,6 +82,25 @@ describe("runOnGroup", () => {
     const { cmd } = fake("each", "b");
     await expect(runOnGroup(cmd, ["blog"], { server: "a,b,c" }, [])).rejects.toThrow(/b: boom\nDone on a\. Not tried: c\./);
     expect(undone).toEqual([]);
+  });
+
+  test("a read with groupRead reads the group as one; --json still reads the primary", async () => {
+    const { cmd, ran } = fake("all", undefined, true);
+    const seen: string[][] = [];
+    cmd.groupRead = async (site, group) => void seen.push([site, ...group.map((g) => g.name)]);
+    await runOnGroup(cmd, ["blog"], { server: "a,b" }, []);
+    expect([seen, ran]).toEqual([[["blog", "a", "b"]], []]);
+    await runOnGroup(cmd, ["blog"], { server: "a,b", json: true }, []);
+    expect(ran).toEqual(["a"]);
+  });
+
+  test("autoscale on a group: the rules once, each server's count and the sum; ? for a server that did not answer", () => {
+    const view = (replicas: number) => ({ site: "blog", services: [{ service: "web", min: 2, max: 8, cpu: 70, replicas }], log: [] });
+    expect(autoscaleGroupRows([{ name: "a", view: view(3) }, { name: "b", view: view(5) }, { name: "c" }])).toEqual([
+      ["web", "2", "8", "70%", "3", "5", "?", "8"],
+    ]);
+    expect(autoscaleGroupRows([{ name: "a" }, { name: "b", view: view(4) }])).toEqual([["web", "2", "8", "70%", "?", "4", "4"]]);
+    expect(autoscaleGroupRows([{ name: "a" }])).toEqual([]);
   });
 
   test("a call that only reads reverts nothing", async () => {

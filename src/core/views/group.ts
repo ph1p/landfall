@@ -94,7 +94,7 @@ export function groupViewOf(site: string, reads: { server: string; overview?: Ov
 }
 
 /** `p`, or its error after `ms`. */
-function within<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+export function within<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`${what} did not answer within ${ms / 1000}s`)), ms);

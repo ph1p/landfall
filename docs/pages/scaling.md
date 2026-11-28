@@ -222,6 +222,7 @@ lf autoscale blog web=off
 - `lf scale` refuses a service that autoscales. Change its range with `lf autoscale` instead.
 - The script reads `site.json` with jq. `lf autoscale` installs jq when the server has none.
 - `lf autoscale --json` prints `{site, services, cron, log}`: each service with `min`, `max`, `cpu` and `replicas`.
+- On a group of servers, `lf autoscale <site>` shows the rules once, each server's count and the total. `--json` reads the primary. `-s <server>` shows one server's log. See [Several servers](multi-server.md).
 
 ## Limits
 

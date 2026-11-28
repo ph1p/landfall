@@ -161,6 +161,7 @@ lf rollback blog
 - One command is one run on every server. `lf undo <run id>` reverts it on each one.
 - When a server fails, the change goes back on the servers before it and on the failed one. The error names the servers not tried.
 - `restart`, `stop`, `sites rm` and the others in that row cannot be put back. They stop at the failed server and name the servers already done.
+- `lf autoscale blog` without rules reads every server: the rules, each server's count and the total.
 - `--json` and `--pull` read the primary. Pass `-s <server>` to read another.
 - Values read from stdin (`--dotenv -`, `--password-stdin`) are read once and go to every server.
 - `-s <one server>` changes that server only. landfall warns that the group drifts.

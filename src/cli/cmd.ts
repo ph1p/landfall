@@ -2,6 +2,7 @@ import { parseArgs } from "node:util";
 import { statusKind } from "../core/site/status";
 import { secretEnv } from "../core/lib/job";
 import { c, fail } from "../core/lib/term";
+import type { Server } from "../core/lib/config";
 
 type OptSpec = {
   type: "string" | "boolean";
@@ -29,6 +30,8 @@ export interface Command<O extends Record<string, OptSpec> = Record<string, OptS
   group?: "all" | "each" | "primary" | { refuse: string };
   /** This call only reads (no change asked for): on a group it changes nothing, so nothing to revert and no drift. */
   reads?: (pos: string[], opts: Record<string, any>) => boolean;
+  /** A read on a group as one: instead of one output per server (not with --json, which reads the primary). */
+  groupRead?: (site: string, group: { name: string; server: Server }[], opts: Record<string, any>) => Promise<void>;
   /** This call's output is one local file (like env --pull): on a group it reads the primary, as --json does. */
   primaryWhen?: (pos: string[], opts: Record<string, any>) => boolean;
   /** Everything after `--` is handed to run untouched. */

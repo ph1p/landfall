@@ -20,7 +20,8 @@ export async function runOnGroup(cmd: Command, pos: string[], o: Record<string, 
   }
   if (typeof mode === "object") return fail(mode.refuse);
   const names = group.map((g) => g.name);
-  const site = splitAssignments(pos).names[0] ?? loadProject(process.cwd())?.name ?? "the site";
+  const named = splitAssignments(pos).names[0] ?? loadProject(process.cwd())?.name;
+  const site = named ?? "the site";
   const reads = cmd.reads?.(pos, o) ?? false;
   // --json prints one document, primaryWhen names a call that writes one local file: either reads the primary.
   if (mode === "primary" || o.json || cmd.primaryWhen?.(pos, o)) {
@@ -28,6 +29,7 @@ export async function runOnGroup(cmd: Command, pos: string[], o: Record<string, 
     info(c.dim(`${site} runs on ${names.join(", ")}: this ${verb} the primary, ${names[0]} (-s <server> for another)`));
     return cmd.run(pos, { ...o, server: names[0] }, rest);
   }
+  if (reads && cmd.groupRead) return cmd.groupRead(named ?? fail("which site? pass a name or run inside a folder with .landfall.json"), group, o);
   const done: string[] = [];
   for (const name of names) {
     step(name);
