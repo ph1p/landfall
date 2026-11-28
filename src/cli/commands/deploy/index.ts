@@ -40,7 +40,7 @@ import { PRELUDE } from "../../../core/ssh/templates";
 import { httpCert } from "../../../core/traefik/cert-mode";
 import { edgeDrain } from "../../../core/traefik/edge";
 import { groupMember, groupTarget, serverList } from "../../target";
-import { ask, askSecret, c, confirm, fail, info, interactive, ok, report, step, warn } from "../../../core/lib/term";
+import { ask, askSecret, c, confirm, confirmRisky, fail, info, interactive, ok, report, step, warn } from "../../../core/lib/term";
 import { pickIp, serverIps, sslipDomain } from "../../../core/server/facts";
 import { bytes, plural } from "../../../core/lib/format";
 import { detectStaticDir } from "../../../core/deploy/projects";
@@ -545,6 +545,18 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
               fail(`${s.name} is pinned to ${s.pin!.server}, but ${primary} is the primary: pin it to primary, or put ${s.pin!.server} first in servers`);
             s.pin!.server = primary;
           }
+          // Their volumes stay where they ran: on a new primary they start without them.
+          const moved = movedPins(
+            pinned,
+            sites.map((x) => x.meta),
+            primary,
+          );
+          if (moved.length) {
+            const what = moved.map((m) => `${m.name} ran on ${m.was}`).join(", ");
+            const [its, it] = moved.length > 1 ? ["their", "they start"] : ["its", "it starts"];
+            if (!(await confirmRisky(`${what}, and ${its} volumes stay there: on ${primary} ${it} without them. Go ahead?`)))
+              fail(`${what}: put that server first in servers, or answer yes in a terminal to start on ${primary} without ${its} data`);
+          }
           const spread = pinned.length > 0 && (!!group || primary !== serverName);
           pinIp = spread ? resolveServer(primary).server.privateIp : undefined;
           if (spread && !pinIp)
@@ -879,6 +891,14 @@ export { planDeploy } from "./plan";
 export { nextReleaseId, releaseId } from "./release";
 
 /** The group as site.json keeps it: with this server's name and where the pinned services run, when the release has any. */
+/** Pinned services whose live release, on any server of the group, ran them on another server than the primary. */
+export function movedPins(pinned: { name: string }[], metas: (SiteMeta | undefined)[], primary: string): { name: string; was: string }[] {
+  return pinned.flatMap((s) => {
+    const was = metas.map((m) => m && currentRelease(m)?.services.find((x) => x.name === s.name)?.pin?.server).find((w) => w && w !== primary);
+    return was ? [{ name: s.name, was }] : [];
+  });
+}
+
 export function pinGroup(g: SiteMeta["group"], self: string, ips: Record<string, string> | undefined): SiteMeta["group"] {
   if (!g) return g;
   const { self: _, ips: __, ...rest } = g;

@@ -13,7 +13,7 @@ const { analyze } = await import("../../src/core/site/analyze");
 const { overrideYaml } = await import("../../src/core/site/override");
 const { groupVolumes } = await import("../../src/core/site/compose-config");
 const { autoscaleBlocker } = await import("../../src/core/site/autoscale");
-const { pinGroup } = await import("../../src/cli/commands/deploy/index");
+const { movedPins, pinGroup } = await import("../../src/cli/commands/deploy/index");
 
 const DIR = "/opt/landfall/sites/shop/releases/1";
 const config = (x: object, more: object = {}) => ({
@@ -97,6 +97,14 @@ describe("each server's override", () => {
     expect(groupVolumes(c, DIR)).toEqual(["db keeps data in the volume pg"]);
     expect(groupVolumes(c, DIR, ["db"])).toEqual([]);
     expect(autoscaleBlocker(meta("a"), "db", { min: 1, max: 3, cpu: 70 })).toMatch(/pinned to a, so it runs only once/);
+  });
+
+  test("a pin that ran on another server than the new primary is found on any server's site.json", () => {
+    const ran = (on: string) =>
+      ({ current: "1", releases: [{ id: "1", at: "", services: [{ name: "db", networks: [], pin: { server: on, expose: [1] } }] }] }) as never;
+    expect(movedPins([{ name: "db" }], [undefined, ran("a")], "b")).toEqual([{ name: "db", was: "a" }]);
+    expect(movedPins([{ name: "db" }], [ran("b"), ran("b")], "b")).toEqual([]);
+    expect(movedPins([{ name: "db" }], [undefined], "b")).toEqual([]);
   });
 
   test("site.json keeps self and the pins' addresses only while the release has pins", () => {

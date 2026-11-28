@@ -10,13 +10,14 @@ import { certMode } from "../traefik/dns";
 import { edgeView, readEdge, type EdgeView } from "../traefik/edge";
 
 /** What a server's site.json says about the site: its release, scale and autoscale rules. */
-function onServer(meta: SiteMeta, state: string): Omit<GroupServer, "server"> {
+function onServer(self: string, meta: SiteMeta, state: string): Omit<GroupServer, "server"> {
+  const live = currentRelease(meta);
   return {
     reachable: true,
-    release: currentRelease(meta)?.id ?? meta.current,
+    release: live?.id ?? meta.current,
     state,
     replicas: Object.fromEntries(scaleView(meta).map((r) => [r.service, r.replicas])),
-    pinned: [],
+    pinned: (live?.services ?? []).filter((s) => s.pin?.server === self).map((s) => s.name),
     ...(meta.autoscale && Object.keys(meta.autoscale).length > 0 && { autoscale: meta.autoscale }),
   };
 }
@@ -34,7 +35,7 @@ export interface GroupServer {
   state: string;
   /** Containers wanted per service. */
   replicas: Record<string, number>;
-  /** Services that run on this server only (phase 2); always empty for now. */
+  /** Services pinned to this server (x-landfall.server): they run here only. */
   pinned: string[];
   /** lf autoscale's rules on this server (site.json): each server scales its own containers. */
   autoscale?: Record<string, AutoscaleRule>;
@@ -87,7 +88,7 @@ export function groupViewOf(
     if (!o) return { server, reachable: false, error: error ?? "no answer", state: "unreachable", replicas: {}, pinned: [] };
     const st = o.sites.find((s) => s.meta.name === site);
     if (!st) return { server, reachable: true, state: "missing", replicas: {}, pinned: [] };
-    return { server, ...onServer(st.meta, st.status), env: o.env };
+    return { server, ...onServer(server, st.meta, st.status), env: o.env };
   });
   const primary = servers[0];
   const drift: GroupSiteView["drift"] = [];
@@ -110,7 +111,7 @@ export function groupViewOf(
   for (const { server, overview: o } of outside) {
     const st = o?.sites.find((s) => s.meta.name === site);
     if (!st) continue;
-    servers.push({ server, ...onServer(st.meta, st.status), outside: true });
+    servers.push({ server, ...onServer(server, st.meta, st.status), outside: true });
     drift.push({
       kind: "outside",
       server,

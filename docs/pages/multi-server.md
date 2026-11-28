@@ -116,6 +116,8 @@ services:
 - On the other servers the service runs no container. Services on its network reach it by its name, as on the primary.
 - It runs once: no `deploy.replicas`, `lf scale` or autoscale above 1. It cannot be routed.
 - `lf tunnel` and `lf volume` reach it on the primary.
+- Its volumes stay on the server it ran on. A deploy with another primary asks first: the service starts there without its data. Without a terminal it refuses, and `-y` does not answer it.
+- `lf sites info` lists it under its server.
 - Only the private network should reach these ports. Keep them closed in your cloud firewall.
 
 A group deploy also refuses domains that get certificates by HTTP challenge. See [Certificates](#certificates).

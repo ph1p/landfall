@@ -151,6 +151,16 @@ describe("groupViewOf", () => {
     expect(v.servers.map((s) => s.autoscale)).toEqual([rule, undefined]);
   });
 
+  test("a pinned service is listed under its server only", () => {
+    const db = { name: "db", networks: [], pin: { server: "a", expose: [5432] } };
+    const pinned = (id: string) => ({ ...site(id), meta: { ...site(id).meta, releases: [{ ...release(id), services: [...release(id).services, db] }] } });
+    const v = groupViewOf("blog", [
+      { server: "a", overview: ov(pinned("1")) },
+      { server: "b", overview: ov(pinned("1")) },
+    ]);
+    expect(v.servers.map((s) => s.pinned)).toEqual([["db"], []]);
+  });
+
   test("drift: another release, another scale, no site", () => {
     const v = groupViewOf("blog", [
       { server: "a", overview: ov(site("2")) },

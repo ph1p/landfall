@@ -349,6 +349,9 @@ export function GroupView({ site }: { site: string }) {
                 </a>{" "}
                 {s.server === v.primary && <Badge title="Compared with the others; hooks that run once run here">primary</Badge>}
                 {s.outside && <Badge title={`Not a server of the group, but ${site} still runs there and serves its domains`}>outside group</Badge>}
+                {s.pinned.length > 0 && (
+                  <Badge title="Pinned services (x-landfall.server) run on this server only, with their volumes">pinned: {s.pinned.join(", ")}</Badge>
+                )}
               </td>
               <td className={MONO}>{s.release ?? <span className="faint">none</span>}</td>
               <td className={cx(!s.reachable || s.state === "missing" ? "text-bad" : "dim")} title={s.error}>
