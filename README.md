@@ -9,7 +9,7 @@ landfall (`lf`) is a CLI. It sets up a server over ssh and runs your sites on it
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/public/landfall-dark.png">
-  <img alt="landfall: a laptop terminal runs lf setup, lf deploy, lf domains and lf env over ssh; the server runs a firewall, Traefik with four sites and a journal of every change; browsers reach the sites over HTTPS" src="docs/public/landfall.png">
+  <img alt="landfall: a laptop terminal runs lf setup, lf deploy, lf domains and lf env over ssh; the server runs a firewall, Traefik with four sites, one of them also on a second server, and a journal of every change; browsers reach the sites over HTTPS" src="docs/public/landfall.png">
 </picture>
 
 ## Quickstart
@@ -29,6 +29,7 @@ No DNS is needed for the first deploy. Add your own domain later with `-d exampl
 - **No agent on the server.** Everything lives as plain files under `/opt/landfall`. You can fix it by hand.
 - **Every change is journaled.** `lf history` shows what landfall changed. `lf undo` reverts most of it.
 - **Failed deploys roll back.** A release whose containers do not start is replaced by the previous one.
+- **One site, several servers, if you want.** List them as `servers` in `.landfall.json`. `lf deploy` switches one server at a time, and `lf sites info` shows where they differ. See [Several servers](https://ph1p.github.io/landfall/multi-server).
 - **The CLI is the product.** Scripts, CI jobs, AI agents and the web UI (`lf ui`) all run the same `lf` commands.
 
 ## Made for AI agents

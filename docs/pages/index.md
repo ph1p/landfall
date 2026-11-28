@@ -2,8 +2,8 @@
 
 Set up Linux servers and deploy sites to them behind [Traefik](https://traefik.io) with automatic HTTPS, from one CLI.
 
-![landfall: a laptop terminal runs lf setup, lf deploy, lf domains and lf env over ssh; the server runs a firewall, Traefik with four sites and a journal of every change; browsers reach the sites over HTTPS](https://raw.githubusercontent.com/ph1p/landfall/main/docs/public/landfall.png#gh-light-mode-only)
-![landfall: a laptop terminal runs lf setup, lf deploy, lf domains and lf env over ssh; the server runs a firewall, Traefik with four sites and a journal of every change; browsers reach the sites over HTTPS](https://raw.githubusercontent.com/ph1p/landfall/main/docs/public/landfall-dark.png#gh-dark-mode-only)
+![landfall: a laptop terminal runs lf setup, lf deploy, lf domains and lf env over ssh; the server runs a firewall, Traefik with four sites, one of them also on a second server, and a journal of every change; browsers reach the sites over HTTPS](https://raw.githubusercontent.com/ph1p/landfall/main/docs/public/landfall.png#gh-light-mode-only)
+![landfall: a laptop terminal runs lf setup, lf deploy, lf domains and lf env over ssh; the server runs a firewall, Traefik with four sites, one of them also on a second server, and a journal of every change; browsers reach the sites over HTTPS](https://raw.githubusercontent.com/ph1p/landfall/main/docs/public/landfall-dark.png#gh-dark-mode-only)
 
 ```sh
 npm i -g landfall                   # installs both lf and landfall (lf is short for landfall)
@@ -36,6 +36,7 @@ cd my-site && lf deploy -s vps      # live at https://my-site.203-0-113-7.sslip.
 | **project file** | `./.landfall.json`, written by the first `lf deploy`: `{ "name", "server", "domains" }`. |
 | **main domain** | Optional, per server: `lf server domain vps example.com`. Sites then default to `<site>.example.com`, and a bare name like `shop` means `shop.example.com`. Without one, sites get `<site>.<ip-with-dashes>.sslip.io` (e.g. `blog.203-0-113-7.sslip.io`), which needs no DNS setup. |
 | **release** | Every deploy creates one, with an id like `20260122143005`. The last 5 are kept (`--keep n` for more). `lf rollback` switches between them, back and forth. |
+| **group** | Optional: the servers one site runs on, as `servers` in `.landfall.json`. `lf deploy` deploys to each of them, the first one first. See [Several servers](multi-server.md). |
 | **run** | One landfall invocation that changed a server. `lf history` lists runs. `lf undo` reverts them. |
 
 Every command resolves defaults the same way:
@@ -54,6 +55,7 @@ Every command resolves defaults the same way:
 | [Compose sites](compose.md) | `x-landfall`, routes, private ports, IP allowlists, volumes, published ports |
 | [Day-to-day](sites.md) | logs, releases, env, secrets, domains, logins, tunnels, restart and removal |
 | [Scaling and load balancing](scaling.md) | replicas, rolling deploys, load balancer options, traffic split |
+| [Several servers](multi-server.md) | one site on a group of servers: deploy, read, sync and undo them as one |
 | [Lifecycle hooks](hooks.md) | commands or npm scripts before and after build, deploy, rollback and removal |
 | [Volumes and backups](volumes.md) | volumes, backups, scheduled and offsite backups, push and pull data |
 | [Updates](updates.md) | OS packages, images, Docker Compose, vulnerability scans |
