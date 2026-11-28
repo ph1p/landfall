@@ -65,10 +65,21 @@ describe("runOnGroup", () => {
     expect(ran).toEqual(["a", "b", "c"]);
   });
 
-  test("one server: runs as it is", async () => {
-    const { cmd, ran } = fake("all");
-    await runOnGroup(cmd, ["blog"], { server: "b" }, []);
-    expect(ran).toEqual(["b"]);
+  test("one server: runs as it is; a change asks site.json for a group the project does not name", async () => {
+    const { groupHint } = await import("../../src/core/site/site");
+    const hint: boolean[] = [];
+    const run = async (reads: boolean) => {
+      const { cmd, ran } = fake("all", undefined, reads);
+      const inner = cmd.run;
+      cmd.run = (p, o, r) => (hint.push(groupHint.on), inner(p, o, r));
+      await runOnGroup(cmd, ["blog"], { server: "b" }, []);
+      expect(ran).toEqual(["b"]);
+    };
+    await run(false);
+    await run(true);
+    // On during a change, off during a read, and off again once the command is done.
+    expect(hint).toEqual([true, false]);
+    expect(groupHint.on).toBe(false);
   });
 
   test("all: a failure reverts the run on the servers before it and the failed one, newest first", async () => {

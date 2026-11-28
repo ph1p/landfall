@@ -138,6 +138,7 @@ lf deploy -s vps2 --partial
 - `--partial` warns which servers it deploys to, and which one is the primary.
 - `.landfall.json` keeps the whole group as its servers.
 - The group drifts. `lf sync` brings it back.
+- Without `.landfall.json`, `lf deploy -s vps2` deploys to vps2 and takes it out of the group. landfall warns first. `--partial` keeps it in.
 
 When the primary does not answer, `--partial` makes the next server the primary for this deploy.
 `lf sync` copies from the first server it is given.
@@ -202,6 +203,7 @@ lf rollback blog
 - `--json`, `--pull` and `lf stats --watch` read the primary. Pass `-s <server>` to read another.
 - Values read from stdin (`--dotenv -`, `--password-stdin`) are read once and go to every server.
 - `-s <one server>` changes that server only. landfall warns that the group drifts.
+- Without the project's `.landfall.json`, a change on one server reads the server's `site.json`. If the site runs on several servers, landfall warns and names them.
 - Server commands (`firewall`, `users`, `keys`, `traefik`, `harden`, `update` and the like) work on one server. In a group's folder, they ask for it: pass `-s <server>`.
 
 ## Sync a group

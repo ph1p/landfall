@@ -368,6 +368,11 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
         for (const [i, x] of sites.entries())
           if (x.meta?.adopted)
             fail(`${name} is adopted${group ? ` on ${names[i]}` : ""} (${x.meta.adopted}): deploy it there with docker compose, or pick another --name`);
+        const was = prev?.group?.servers ?? [];
+        if (!group && !o.partial && was.length > 1)
+          warn(
+            `${name} runs on ${was.join(", ")}: this deploys to ${serverName} only and takes it out of the group. -s ${was.join(",")} deploys to all, --partial keeps it in.`,
+          );
         if (prev && prev.kind !== kind) info(c.dim(`site was ${prev.kind}, now ${kind}`));
         const nows = locks.map((l) => l.now).sort();
         if (group && clockSkew(nows[0], nows[nows.length - 1]) > 60)

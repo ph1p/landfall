@@ -3,7 +3,7 @@ import { isSiteMeta, type SiteMeta } from "./meta";
 import { onStop } from "../lib/job";
 import { runScript, shq } from "../ssh/ssh";
 import { OWN_PROXY, parseProxy, PROXY_FILE, SITES, TRAEFIK_DIR, type Proxy } from "../ssh/templates";
-import { fail } from "../lib/term";
+import { fail, warn } from "../lib/term";
 import { mineLine, mineOf } from "../server/tenant";
 
 export const siteDir = (name: string) => `${SITES}/${name}`;
@@ -100,11 +100,22 @@ export function parseSiteMeta(s: Server, name: string, json: string): SiteMeta |
   return meta;
 }
 
+/**
+ * A change to one server that the local .landfall.json does not place in a group (no project here, or another site):
+ * requireSite says once when the server's site.json does, since the others keep what they have.
+ */
+export const groupHint = { on: false };
+
 export async function requireSite(s: Server, name: string, o: { deployed?: string } = {}): Promise<{ meta: SiteMeta; env: string; proxy: Proxy }> {
   const site = await readSite(s, name);
   if (!site.meta) await noSite(s, name);
   const meta = site.meta!;
   if (o.deployed && meta.adopted) fail(`${name} is adopted (${meta.adopted}): landfall does not ${o.deployed} it; change its compose files there`);
+  const group = meta.group?.servers ?? [];
+  if (groupHint.on && group.length > 1) {
+    groupHint.on = false;
+    warn(`${name} runs on ${group.join(", ")}: this changes only one of them. -s ${group.join(",")} changes all.`);
+  }
   return site as { meta: SiteMeta; env: string; proxy: Proxy };
 }
 

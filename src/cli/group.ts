@@ -6,6 +6,7 @@ import { c, CliError, confirmRemoval, errorMessage, fail, info, step, ok, warn }
 import { plural } from "../core/lib/format";
 import { journal } from "../core/ssh/ssh";
 import { undoRun } from "../core/ssh/journal";
+import { groupHint } from "../core/site/site";
 import { REMOVAL, splitAssignments, type Command, type Removal } from "./cmd";
 import { groupMember, groupTarget, serverList } from "./target";
 
@@ -34,8 +35,13 @@ export async function runOnGroup(cmd: Command, pos: string[], o: Record<string, 
   if (!mode) return cmd.run(pos, o, rest);
   const group = groupTarget(o.server);
   if (!group) {
-    driftNote(cmd, pos, o);
-    return cmd.run(pos, o, rest);
+    // The project names no group here: the server's site.json may.
+    if (!driftNote(cmd, pos, o)) groupHint.on = (mode === "all" || mode === "each") && !isRead(cmd, pos, o);
+    try {
+      return await cmd.run(pos, o, rest);
+    } finally {
+      groupHint.on = false;
+    }
   }
   if (typeof mode === "object") return fail(mode.refuse);
   const names = group.map((g) => g.name);
@@ -141,11 +147,12 @@ async function stopped(e: unknown, revert: boolean, group: ServerRef[], done: st
   return new CliError(lines.join("\n") + notTried);
 }
 
-/** -s <one server> on a site of a group: the change reaches that server only. */
-function driftNote(cmd: Command, pos: string[], o: Record<string, any>) {
-  if ((cmd.group !== "all" && cmd.group !== "each") || isRead(cmd, pos, o)) return;
+/** -s <one server> on a site of the project's group: the change reaches that server only. True when it said so. */
+function driftNote(cmd: Command, pos: string[], o: Record<string, any>): boolean {
+  if ((cmd.group !== "all" && cmd.group !== "each") || isRead(cmd, pos, o)) return false;
   const p = groupMember(o.server);
   const named = splitAssignments(pos).names[0];
-  if (!p || (named && named !== p.site)) return;
+  if (!p || (named && named !== p.site)) return false;
   warn(`${p.site} runs on ${p.servers.join(", ")}: this changes only ${serverList(o.server)[0]} (drift; lf sites info shows it)`);
+  return true;
 }
