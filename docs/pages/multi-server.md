@@ -357,7 +357,8 @@ services:
 - The edge sends plain HTTP. A public address in `--private-ip` needs `--public` and a yes in a terminal.
 - `lf edge add` warns for each domain that does not point at the edge yet. The edge gets the certificates.
 - In the project folder, `.landfall.json` keeps the edge as `edge`.
-- The edge checks each server with the main service's `healthcheck`. A server that fails it gets no requests. Without one, landfall warns.
+- The edge checks each server with the main service's `healthcheck`, every 5s unless it sets an `interval`. A server that fails it gets no requests. Without one, landfall warns.
+- Traefik keeps no time of the last check. `lf edge` shows whether each server is up now and how often it is checked.
 - A sticky service stays sticky: the edge sets its own cookie, `<name>-edge`.
 - Run `lf edge add` again after a change of domains or health check, or to add a server. Weights and servers you turned off stay.
 - The edge's file is `/opt/landfall/traefik/dynamic/edge-<site>.yml`. Its first line holds the state as JSON.
@@ -365,6 +366,8 @@ services:
 ```sh
 # each server's weight, state and health
 lf edge blog
+# the same, with what each server answered in the last hour: requests, 4xx, 5xx
+lf edge blog --stats --since 1h
 # take vps2 out, send twice the requests to vps1
 lf edge blog vps2=off vps1=2
 # put vps2 back

@@ -6,7 +6,9 @@ import { lookupDns } from "../../core/site/claim";
 import { mainService } from "../../core/site/routing";
 import { currentRelease } from "../../core/site/meta";
 import { readSite } from "../../core/site/site";
-import { edgePath, edgeState, edgeView, readEdge, serving, trusts, writeEdge, type EdgeState } from "../../core/traefik/edge";
+import { edgePath, edgeState, edgeView, readEdge, serving, trusts, writeEdge, type EdgeServerView, type EdgeState } from "../../core/traefik/edge";
+import { parseSince, spanLabel, traffic } from "../../core/traefik/traffic";
+import { upstreamsByIp } from "../../core/traefik/traffic-merge";
 import { serverList } from "../target";
 
 const edgeOpt = { type: "string", desc: "the edge server (default: edge in .landfall.json)" } as const;
@@ -43,25 +45,45 @@ export const edge = defineCommand({
 The edge's Traefik holds the site's domains and sends each request to one of the servers.
 on and off add a server to the edge or take it out; a number is its weight (default 1: a server with 2 gets twice
 the requests). Turning off the last server that is on needs --force: the site would answer 503 to everyone.
-lf undo puts the edge back.`,
+lf undo puts the edge back.
+--stats adds each server's requests, 4xx and 5xx from the edge's access log.`,
   options: {
     edge: edgeOpt,
     force: { type: "boolean", desc: "turn off the last server that is on" },
+    stats: { type: "boolean", desc: "each server's requests, 4xx and 5xx from the edge's access log" },
+    since: { type: "string", desc: "how far back --stats looks: 30m, 24h, 7d", default: "24h" },
     json: { type: "boolean", desc: "machine-readable output" },
   },
   async run(pos, o) {
     const { names, pairs } = splitAssignments(pos);
     if (names.length > 1) fail(`one site at a time: ${names.join(", ")}`);
+    if (o.stats && pairs.length) fail("--stats only shows the edge: change its servers in a separate lf edge");
     const { site, edge: e } = edgeTarget(names[0], o.edge);
+    // --stats reads the edge's access log while current reads its file: two ssh round trips at once.
+    // The whole log, filtered to the edge's hosts here: an edge server mostly carries edges, so the rest is small.
+    const secs = o.stats ? parseSince(o.since) : 0;
+    const log = o.stats ? traffic(e.server, secs) : undefined;
+    log?.catch(() => {});
     const { text, state, status } = await current(e, site);
     if (!pairs.length) {
       const v = edgeView(e.name, state, status);
+      if (log) {
+        const answered = upstreamsByIp((await log).hosts.filter((h) => v.hosts.includes(h.host)));
+        v.since = secs;
+        for (const m of v.servers) m.requests = answered.get(m.ip) ?? { count: 0, "4xx": 0, "5xx": 0 };
+      }
       if (o.json) return void printJson(v);
+      const health = (m: EdgeServerView) => (m.healthy === undefined ? "?" : m.healthy ? c.green("up") : c.red("down"));
+      const asked = (m: EdgeServerView) => (m.requests ? [String(m.requests.count), String(m.requests["4xx"]), String(m.requests["5xx"])] : []);
       table([
-        ["SERVER", "ADDRESS", "WEIGHT", "STATE", "HEALTH"],
-        ...v.servers.map((m) => [m.name, m.ip, String(m.weight), stateOf(m), m.healthy === undefined ? "?" : m.healthy ? c.green("up") : c.red("down")]),
+        ["SERVER", "ADDRESS", "WEIGHT", "STATE", "HEALTH", ...(log ? [`REQUESTS (${spanLabel(secs)})`, "4XX", "5XX"] : [])],
+        ...v.servers.map((m) => [m.name, m.ip, String(m.weight), stateOf(m), health(m), ...asked(m)]),
       ]);
-      info(c.dim(`${e.name} routes ${v.hosts.join(", ")}${v.healthcheck ? `, checks ${v.healthcheck}` : ", without a health check"}`));
+      info(
+        c.dim(
+          `${e.name} routes ${v.hosts.join(", ")}${v.healthcheck ? `, checks ${v.healthcheck.path} every ${v.healthcheck.interval}` : ", without a health check"}`,
+        ),
+      );
       return;
     }
     const next: EdgeState = structuredClone(state);

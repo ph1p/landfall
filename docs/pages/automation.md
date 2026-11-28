@@ -33,7 +33,7 @@ This page is the contract for running `lf` unattended. For CI, see also [Deploy 
 | plugins | `plugins`, `analytics report`, `analytics path`, `analytics events`, `analytics vitals`, `analytics funnels`, `analytics storage`, `exposure check`, `fail2ban` (alias `bans`), `trivy`, `trivy images`, `trivy files`, and `lf <plugin>` for a plugin that prints its web UI section |
 
 - `ls --others` adds containers landfall did not deploy: `{sites, others}`.
-- `edge` prints an `EdgeView`: `{site, edge, hosts, servers, healthcheck, sticky}`. Each server has `name`, `ip`, `weight`, `off` or `drain` when set, and `healthy` when the edge's Traefik knows it.
+- `edge` prints an `EdgeView`: `{site, edge, hosts, servers, healthcheck, sticky}`. `healthcheck` is `{path, interval}`, or null without one. With `--stats`, each server also has `requests` (`count`, `4xx`, `5xx`) and the view has `since` (seconds). Each server has `name`, `ip`, `weight`, `off` or `drain` when set, and `healthy` when the edge's Traefik knows it.
 - `history` on a group (`-s a,b` or `servers` in `.landfall.json`) prints a list: one history per server, each with its `server`.
 - `network` lists `{name, subnet, port, servers}`, `servers` mapping each server to its address. `network <name>` prints a `NetworkView`: each server's `ip`, `up` (null and `error` when it did not answer) and `peers`, each with `handshake` (ISO time or null), `rx` and `tx`.
 - `domains` lists the server's addresses under `ips`, and redirect hosts under `redirects`, each with `to`.

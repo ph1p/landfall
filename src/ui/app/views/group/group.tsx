@@ -187,7 +187,8 @@ function EdgeCard({ site, edge }: { site: string; edge: NonNullable<GroupSiteVie
       <CardHead>
         Edge{" "}
         <Sub>
-          {edge.server} holds the domains and sends each request to a server{v?.healthcheck ? `, checked at ${v.healthcheck}` : ""}
+          {edge.server} holds the domains and sends each request to a server
+          {v?.healthcheck ? `, checked at ${v.healthcheck.path} every ${v.healthcheck.interval}` : ""}
         </Sub>
       </CardHead>
       {!v ? (

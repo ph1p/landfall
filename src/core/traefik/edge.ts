@@ -8,6 +8,7 @@ import { mainService, siteHosts } from "../site/routing";
 import { isCidr } from "../site/x-landfall";
 import { runScript, shq, writeFileCmd } from "../ssh/ssh";
 import { DYNAMIC_DIR, OWN_TRAEFIK, PRELUDE, PROXY_FILE, TUNNEL_PORT, yamlStr } from "../ssh/templates";
+import type { Upstream } from "./traffic-merge";
 
 /**
  * An edge server: its Traefik holds a group's domains, gets their certificates, and balances to the servers of the
@@ -38,6 +39,8 @@ export interface EdgeState {
 /** Each server's state as the edge's Traefik sees it: up, down, or unknown when its API did not answer. */
 export interface EdgeServerView extends EdgeMember {
   healthy?: boolean;
+  /** lf edge --stats: what the server answered for the edge, from the edge's access log. */
+  requests?: Omit<Upstream, "addr">;
 }
 
 export interface EdgeView {
@@ -45,11 +48,17 @@ export interface EdgeView {
   edge: string;
   hosts: string[];
   servers: EdgeServerView[];
-  healthcheck: string | null;
+  /** The path the edge checks each server at, and how often. */
+  healthcheck: { path: string; interval: string } | null;
   sticky: string | null;
+  /** lf edge --stats: the seconds the requests cover. */
+  since?: number;
 }
 
 const HEAD = "# landfall-edge ";
+/** How often the edge checks each server when the health check names no interval. */
+const CHECK_EVERY = "5s";
+
 /** How long a group deploy waits for a drained server's requests when the main service sets no x-landfall.drain. */
 export const EDGE_DRAIN_SECONDS = 5;
 
@@ -105,7 +114,7 @@ export function edgeFile(st: EdgeState): string {
     lines.push(
       "        healthCheck:",
       `          path: ${yamlStr(st.health.path)}`,
-      `          interval: ${yamlStr(st.health.interval ?? "5s")}`,
+      `          interval: ${yamlStr(st.health.interval ?? CHECK_EVERY)}`,
       ...(st.health.timeout ? [`          timeout: ${yamlStr(st.health.timeout)}`] : []),
       // The servers route by host: the check asks for the site, not for the address.
       `          hostname: ${yamlStr(st.hosts[0])}`,
@@ -191,7 +200,7 @@ export function edgeView(edge: string, st: EdgeState, status?: Record<string, st
       const s = status?.[`http://${ipHost(m.ip)}:80`];
       return { ...m, ...(s && { healthy: s === "UP" }) };
     }),
-    healthcheck: st.health?.path ?? null,
+    healthcheck: st.health ? { path: st.health.path, interval: st.health.interval ?? CHECK_EVERY } : null,
     sticky: st.sticky ?? null,
   };
 }
