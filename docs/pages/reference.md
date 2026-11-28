@@ -27,7 +27,7 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 | `lf disk [--json]` | Disk use: filesystems, Docker images, containers, volumes, build cache (reclaimable), sites and releases, largest volumes and logs, systemd journal. Alias: `server disk`. |
 | `lf traffic [site] [--since 24h] [--json]` | Requests, 4xx/5xx, median and 95% response time, bytes per site, from Traefik's access log. A site or host adds requests per minute/hour, top paths, failures, clients. Alias: `server traffic`. |
 | `lf certs [--since 7d] [--json]` | Certificates per domain (days left, expiry, issuer, staging), Traefik's others, recent certificate errors. Alias: `server certs`. |
-| `lf check [site\|domain…] [--resolve ip[:port]] [--json]` | HTTPS request from here: status, response time, certificate trust, days left. Exits 1 on failure. Domains need no server. Alias: `sites check`. |
+| `lf check [site\|domain…] [--resolve ip[:port]] [--json]` | HTTPS request from here: status, response time, certificate trust, days left. Exits 1 on failure. Domains need no server. With a [group](multi-server.md) (`-s a,b`), each server by its address. Alias: `sites check`. |
 | `lf prune [--all] [--logs] [--volumes] [--dry-run] [--json]` | Removes unused images, build cache and networks. Keeps images in use (stopped containers too), for rollback, and for undo. `--all`: also unused tagged images (pulled again when needed) and all build cache. `--logs`: empties container logs, shrinks the journal to 100M (root; a tenant empties only its own container logs). `--volumes`: volumes no container or site uses, and backups of removed sites. Journaled, not undoable. Alias: `server prune`. |
 | `lf reboot [--timeout 300]` | Reboots (root or passwordless sudo), waits `--timeout` seconds for ssh, checks containers came back. Alias: `server reboot`. |
 | `lf system [--json]` | Host name, time zone, clock sync, swap, Docker log limit, services, SSH keys, fail2ban bans, with hints (no swap, unlimited logs). Alias: `server system`. |
@@ -90,11 +90,11 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 | `lf refs [-E env] [--json]` | Per environment: its git rule, what runs, the newest matching ref and how many commits it is ahead (read only). |
 | `lf promote <from-env> <to-env> [--force]` | Deploys the commit running in one environment to another, after checking the target's git rule. |
 | `lf ls [--json] [--others]` | Sites and status, plus other containers Traefik routes (read only). `--json --others` gives `{sites, others}`. Alias: `sites list`. |
-| `lf sites info [name] [--json]` | Services, domains, release history. |
+| `lf sites info [name] [-s a,b] [--json]` | Services, domains, release history. With a [group](multi-server.md), each server's release, state and replicas, and the drift. |
 | `lf domains [name] [-a d] [--rm d] [--set d] [--redirect d] [--json]` | Domains and redirects with DNS and HTTPS state, or changes them. No domains: unrouted. `--redirect www`: `www.<first domain>` redirects to the first domain. |
 | `lf auth [name] [-r route] -u user [-p pw \| --password-stdin]` / `--rm-user u` / `--off` / `-r route --public` | Basic-auth login for a site; `-r` for one route, or none. |
 | `lf open [name]` | In the browser. |
-| `lf logs [name] [service] [-f] [-n 100]` | All services, or one. |
+| `lf logs [name] [service] [-f] [-n 100] [-s a,b]` | All services, or one. With a [group](multi-server.md), every server's, each line after its server's name. |
 | `lf env [name] [K=V...] [--dotenv f\|-] [-u K] [--reveal] [--keys] [--json] [--pull f]` | Shows `.env` (values hidden unless `--reveal`), `--pull`s it to a file, or changes it. Changes recreate services. |
 | `lf secret [name] [K=V...] [--file K=path] [--dotenv f\|-] [-u K] [--json] [--force]` | Lists or changes secret files, read at `/run/secrets/<K>`. Changes restart services using them. |
 | `lf scale [name] [service=n…] [--json]` | Shows or changes how many containers each service runs (0–100). `service=default` goes back to compose.yaml's count. Undoable. [Scaling](scaling.md) |
@@ -227,6 +227,7 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 |---|---|
 | `name` | the site name |
 | `server` | the server to deploy to (`-s`) |
+| `servers` | a [group](multi-server.md): the servers the site runs on, the first is the primary. Instead of `server` |
 | `domains` | the site's domains; empty means the default (`<site>.<main domain>` or sslip.io) |
 | `redirects` | hosts that redirect permanently to the first domain (`www` = `www.<first domain>`); not inherited by environments |
 | `compose` | the compose file to deploy (default: `compose.yaml`, or the one `docker compose` would pick) |

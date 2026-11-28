@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { defineCommand, logOpts, paintStatus, serverOpt } from "../cmd";
-import { serverTarget, siteTarget } from "../target";
+import { serverTarget, siteTarget, siteTargets } from "../target";
 import { checkInt, type Server } from "../../core/lib/config";
 import { COMPOSE_FILES, OVERRIDE_FILES, secretUsers } from "../../core/site/compose-config";
 import { currentRelease, gitLabel, projectName, SECRET_NAME, SECRETS_DIR, type SiteMeta } from "../../core/site/meta";
@@ -11,7 +11,8 @@ import { bytes } from "../../core/server/facts";
 import { hookVars, serverCall, SKIP_OPTIONS, skipper } from "../../core/site/hooks";
 import { adoptSite, removeSite } from "../../core/site/lifecycle";
 import { changeSite } from "../../core/site/apply";
-import { composeCmd, liveConfig, readSecrets, siteLogs } from "../../core/site/live";
+import { composeCmd, groupLogs, liveConfig, readSecrets, siteLogs } from "../../core/site/live";
+import { groupView, type GroupSiteView } from "../../core/views/group";
 import { noSite, readSite, requireSite, siteDir, validName } from "../../core/site/site";
 import { envEntries, envView, maskedEnv, mergeEnv, parseEnvPairs, readEnvFile } from "../../core/site/dotenv";
 import { overview } from "../../core/server/overview";
@@ -68,9 +69,19 @@ export const sitesInfo = defineCommand({
   tenant: true,
   args: "[name]",
   summary: "Show a site's services, domains and release history.",
-  options: { server: serverOpt, json: { type: "boolean", desc: "machine-readable output: the site as lf ls --json lists it, with its folder" } },
+  options: {
+    server: { ...serverOpt, desc: "server name or ssh alias; several (a,b) show a group" },
+    json: { type: "boolean", desc: "machine-readable output: the site as lf ls --json lists it, with its folder; for a group, every server" },
+  },
   async run([n], o) {
-    const { site, server } = siteTarget(n, o.server);
+    const targets = siteTargets(n, o.server);
+    if (targets.group) {
+      const v = await groupView(targets.site, targets.servers);
+      if (o.json) return void printJson(v);
+      return void printGroup(v);
+    }
+    const { site } = targets;
+    const { server } = targets.servers[0];
     // One round trip: the overview has the site's meta and its containers.
     const st = (await overview(server)).sites.find((x) => x.meta.name === site);
     if (!st) await noSite(server, site);
@@ -111,15 +122,39 @@ export const sitesInfo = defineCommand({
   },
 });
 
+const GROUP_PAINT: Record<GroupSiteView["health"], (s: string) => string> = { ok: c.green, drift: c.yellow, down: c.red };
+
+/** lf sites info for a group: a row per server, then what differs. */
+function printGroup(v: GroupSiteView) {
+  console.log(`${c.bold(v.site)} on ${v.servers.map((s) => s.server).join(", ")} ${c.dim(`(primary ${v.primary})`)}  ${GROUP_PAINT[v.health](v.health)}`);
+  for (const d of v.domains) console.log(`  ${c.cyan("https://" + d)}`);
+  console.log();
+  table([
+    ["server", "release", "state", "replicas"].map(c.dim),
+    ...v.servers.map((s) => [
+      s.server,
+      s.release ?? c.dim("-"),
+      !s.reachable ? c.red(`unreachable: ${s.error}`) : s.state === "missing" ? c.yellow("missing") : paintStatus(s.state),
+      c.dim(
+        Object.entries(s.replicas)
+          .map(([k, n]) => `${k}×${n}`)
+          .join(" "),
+      ),
+    ]),
+  ]);
+  for (const d of v.drift) warn(`drift on ${d.server} (${d.kind}): ${d.detail}`);
+}
+
 export const sitesLogs = defineCommand({
   name: "logs",
   tenant: true,
   args: "[name] [service]",
   summary: "Show a site's logs: all its services, or one.",
-  options: { server: serverOpt, ...logOpts },
+  options: { server: { ...serverOpt, desc: "server name or ssh alias; several (a,b) show a group's logs, each line after its server" }, ...logOpts },
   async run([n, service], o) {
-    const { site, server } = siteTarget(n, o.server);
-    return siteLogs(server, site, { ...o, service });
+    const { site, servers, group } = siteTargets(n, o.server);
+    if (group) return groupLogs(servers, site, { ...o, service });
+    return siteLogs(servers[0].server, site, { ...o, service });
   },
 });
 

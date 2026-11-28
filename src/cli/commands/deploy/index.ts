@@ -16,6 +16,7 @@ import {
   PROJECT_FILE,
   projectSources,
   resolveServer,
+  soleServer,
   saveProject,
   type ProjectConfig,
 } from "../../../core/lib/config";
@@ -214,7 +215,7 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
     let conn: Awaited<ReturnType<Connect>> | undefined;
     const connect: Connect = async () => {
       if (conn) return conn;
-      let { name: serverName, server } = resolveServer(o.server ?? project.server);
+      let { name: serverName, server } = resolveServer(o.server ?? soleServer(project, "lf deploy"));
       // A cloned repo's .landfall.json could name any host: never send it the source unasked.
       if (
         !o.server &&
@@ -562,7 +563,8 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
         // --git: the settings belong in the repository, not in the folder it was deployed from.
         if (o.save && o.git) info(c.dim(`not saved to ${PROJECT_FILE}: a --git deploy takes its settings from the commit`));
         else if (o.save) {
-          const saved = withRedirects({ name, server: serverName, domains }, redirects);
+          // A group keeps its servers: the deploy went to one of them (-s).
+          const saved = withRedirects({ name, ...(!project.servers && { server: serverName }), domains }, redirects);
           if (kind === "image") Object.assign(saved, { image, ...(!fromImage && { port }), ...(send && { sendImage: true }) });
           else {
             const rel = relative(src, dir) || ".";

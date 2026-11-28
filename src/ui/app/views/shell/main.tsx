@@ -7,6 +7,7 @@ import { Badge, Bone, Btn, Card, Dot, Empty, Note, Placeholder, Spin, cx, MONO }
 import { MenuBtn } from "../../ui/menu";
 import { addServer, setupFlow } from "../flows/setup";
 import { PipelineView } from "../pipeline/pipeline";
+import { GroupView } from "../group/group";
 import { StatusDot, FactsLine, FactsNote, errorHint, can, connected, sections, Star } from "../shared";
 import { runCommand, forget, makeDefault, uninstall } from "../domains";
 import { copy } from "../../ui/toast";
@@ -41,6 +42,7 @@ export function Main() {
     if (wrong && shown[0]) location.replace(`#/${encodeURIComponent(n!)}/${shown[0][0]}`);
   });
   if (S.pipeline) return <PipelineView path={S.pipeline} />;
+  if (S.group) return <GroupView site={S.group} />;
   if (S.map) return <MapView />;
   if (!n) return <HomeView />;
   if (!s) {

@@ -1,6 +1,6 @@
 import { STORE, URLS, type CoreTab, type Tab } from "./sections";
 import { S, http, render, server, errorMessage, type Slot, type StoreName } from "./store";
-import type { GitInfo, Reach, RefsView, State } from "./types";
+import type { GitInfo, GroupSiteView, Reach, RefsView, State } from "./types";
 import { pluginTab, type UiBlock } from "../../../core/plugins/plugin-api";
 import { toast } from "../ui/toast";
 import { closeDialog, dialogOpen } from "../ui/dialog";
@@ -24,6 +24,12 @@ export function goPipeline(path: string) {
   if (location.hash !== hash) ((ours = true), (location.hash = hash));
   else route();
 }
+/** A site that runs on several servers, read as one (#group/<site>). */
+export function goGroup(site: string) {
+  const hash = `#group/${encodeURIComponent(site)}`;
+  if (location.hash !== hash) ((ours = true), (location.hash = hash));
+  else route();
+}
 export function route() {
   // Back or forward leaves the page a dialog was opened on: a dialog left open would act on what is no longer shown.
   if (!ours && dialogOpen()) closeDialog();
@@ -33,6 +39,12 @@ export function route() {
   if (S.pipeline) {
     S.sel = null;
     loadRefs(S.pipeline);
+    return render();
+  }
+  S.group = location.hash.startsWith("#group/") ? decodeURIComponent(location.hash.slice(7)) : null;
+  if (S.group) {
+    S.sel = null;
+    loadGroup(S.group);
     return render();
   }
   const [, name, tab] = location.hash.split("/");
@@ -127,6 +139,21 @@ export function loadGit(path: string, force = false): Promise<GitInfo | undefine
   );
 }
 /** What runs in each of a folder's environments (lf refs --json) into S.refs, and its checkout into S.git: one request, reads every environment's server. */
+/** Reads a group (/api/group/<site>): every server of it at once. */
+export function loadGroup(site: string, force = false) {
+  const g = S.groups[site];
+  if (!force && (g?.data || g?.loading)) return;
+  S.groups[site] = { ...g, loading: true, error: undefined };
+  render();
+  const key = `group\0${site}`;
+  const me = {};
+  latest.set(key, me);
+  http<GroupSiteView>(`/api/group/${encodeURIComponent(site)}`).then(
+    (data) => void (latest.get(key) === me && ((S.groups[site] = { data }), render())),
+    (e) => void (latest.get(key) === me && ((S.groups[site] = { error: errorMessage(e) }), render())),
+  );
+}
+
 export function loadRefs(path: string, force = false) {
   if (!force && S.refs[path]?.data) return;
   S.refs[path] = { ...S.refs[path], loading: true, error: undefined };

@@ -1,0 +1,135 @@
+// A group: one site that runs on several servers (.landfall.json's `servers`). Read here as one object: a row per
+// server and what differs between them (drift). lf sites info --json prints it; the web UI's group view reads it.
+import { loadProject, projectGroup, type Server } from "../lib/config";
+import { overview, type Overview } from "../server/overview";
+import { currentRelease } from "../site/meta";
+import { scaleView } from "../site/scale";
+import { statusKind } from "../site/status";
+
+/** One server of a group. */
+export interface GroupServer {
+  server: string;
+  /** False when the server did not answer in time: the other fields are then unknown. */
+  reachable: boolean;
+  /** Why it was not reached. */
+  error?: string;
+  /** The live release's id; none when the site is not on that server. */
+  release?: string;
+  /** Like a site row's status ("Up 3 hours", "not running"); "missing" without the site, "unreachable" without the server. */
+  state: string;
+  /** Containers wanted per service. */
+  replicas: Record<string, number>;
+  /** Services that run on this server only (phase 2); always empty for now. */
+  pinned: string[];
+}
+
+export type DriftKind = "release" | "env" | "scale" | "missing" | "outside";
+
+/** What lf sites info --json prints for a site with several servers. */
+export interface GroupSiteView {
+  site: string;
+  /** The first server: hooks that run once run there; the others are compared with it. */
+  primary: string;
+  /** The domains of the site, as the primary serves them. */
+  domains: string[];
+  /** How certificates are made: "http" (each server asks Let's Encrypt itself) until the edge and DNS come. */
+  tls: "http" | "dns" | "lb" | "edge";
+  servers: GroupServer[];
+  /** Where a server differs from the primary: another release or scale, or no site at all. */
+  drift: { kind: DriftKind; server: string; detail: string }[];
+  /** ok: every server reached, on the same release, running. drift: they differ. down: one is unreachable or not running. */
+  health: "ok" | "drift" | "down";
+}
+
+/** How long one server may take: a dead one does not slow the others down. */
+export const GROUP_TIMEOUT = 15_000;
+
+const scaleText = (r: Record<string, number>) =>
+  Object.entries(r)
+    .map(([s, n]) => `${s}=${n}`)
+    .join(" ") || "none";
+
+/** The group view from each server's overview (or the error reaching it). No I/O: the tests call it directly. */
+export function groupViewOf(site: string, reads: { server: string; overview?: Overview; error?: string }[]): GroupSiteView {
+  const servers: GroupServer[] = reads.map(({ server, overview: o, error }) => {
+    if (!o) return { server, reachable: false, error: error ?? "no answer", state: "unreachable", replicas: {}, pinned: [] };
+    const st = o.sites.find((s) => s.meta.name === site);
+    if (!st) return { server, reachable: true, state: "missing", replicas: {}, pinned: [] };
+    return {
+      server,
+      reachable: true,
+      release: currentRelease(st.meta)?.id ?? st.meta.current,
+      state: st.status,
+      replicas: Object.fromEntries(scaleView(st.meta).map((r) => [r.service, r.replicas])),
+      pinned: [],
+    };
+  });
+  const primary = servers[0];
+  const drift: GroupSiteView["drift"] = [];
+  for (const s of servers) {
+    if (!s.reachable) continue;
+    if (s.state === "missing") {
+      drift.push({ kind: "missing", server: s.server, detail: `${site} is not on ${s.server}` });
+      continue;
+    }
+    if (s === primary || !primary.reachable || primary.state === "missing") continue;
+    if (s.release !== primary.release)
+      drift.push({ kind: "release", server: s.server, detail: `release ${s.release ?? "none"}, ${primary.server} runs ${primary.release ?? "none"}` });
+    if (scaleText(s.replicas) !== scaleText(primary.replicas))
+      drift.push({ kind: "scale", server: s.server, detail: `${scaleText(s.replicas)}, ${primary.server} runs ${scaleText(primary.replicas)}` });
+  }
+  const down = servers.some((s) => !s.reachable || (s.state !== "missing" && statusKind(s.state) === "down"));
+  const main = reads[0]?.overview?.sites.find((s) => s.meta.name === site);
+  return {
+    site,
+    primary: primary?.server ?? "",
+    domains: main?.domains ?? reads.flatMap((r) => r.overview?.sites.find((s) => s.meta.name === site)?.domains ?? []).filter((d, i, a) => a.indexOf(d) === i),
+    tls: "http",
+    servers,
+    drift,
+    health: down ? "down" : drift.length ? "drift" : "ok",
+  };
+}
+
+/** `p`, or its error after `ms`. */
+function within<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what} did not answer within ${ms / 1000}s`)), ms);
+  });
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
+}
+
+/** Reads every server of the group at once, each within `ms`. */
+export async function groupView(site: string, servers: { name: string; server: Server }[], ms = GROUP_TIMEOUT): Promise<GroupSiteView> {
+  const reads = await Promise.all(
+    servers.map(async ({ name, server }) => {
+      try {
+        return { server: name, overview: await within(overview(server), ms, name) };
+      } catch (e: any) {
+        return { server: name, error: e?.message ?? String(e) };
+      }
+    }),
+  );
+  return groupViewOf(site, reads);
+}
+
+/** A group the web UI lists: a site, its servers and the project folder whose .landfall.json names them. */
+export interface GroupEntry {
+  site: string;
+  servers: string[];
+  path: string;
+}
+
+/** The groups of these project folders: each one whose .landfall.json lists two or more servers. A broken file is skipped. */
+export function knownGroups(paths: string[]): GroupEntry[] {
+  const out: GroupEntry[] = [];
+  for (const path of new Set(paths)) {
+    try {
+      const p = loadProject(path);
+      const servers = projectGroup(p);
+      if (p && servers.length > 1 && !out.some((g) => g.site === p.name)) out.push({ site: p.name, servers, path });
+    } catch {}
+  }
+  return out;
+}

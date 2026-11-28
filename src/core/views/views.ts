@@ -17,6 +17,7 @@ import {
   readProjectFiles,
   PROJECT_FILE,
   resolveServer,
+  soleServer,
   tildify,
   type ProjectConfig,
   type Server,
@@ -278,7 +279,7 @@ export async function refsView(cwd: string, only?: string, g?: GitView): Promise
       if (!project.name) return out;
       let server: ReturnType<typeof resolveServer>;
       try {
-        server = resolveServer(project.server);
+        server = resolveServer(soleServer(project, "lf refs"));
       } catch (e: any) {
         return { ...out, error: e?.message ?? String(e) };
       }

@@ -15,6 +15,14 @@ vi.mock("../../src/core/views/views", async (orig) => ({
   firewallView: async () => ({ rules: [] }),
 }));
 
+vi.mock("../../src/core/views/group", async (orig) => ({
+  ...(await orig<typeof import("../../src/core/views/group")>()),
+  knownGroups: () => [
+    { site: "blog", servers: ["admin", "admin2"], path: "/p/blog" },
+    { site: "mixed", servers: ["admin", "shared"], path: "/p/mixed" },
+  ],
+}));
+
 const { READS, api } = await import("../../src/ui/server/api");
 const { SECTIONS, TENANT_SECTIONS, URLS, showSection } = await import("../../src/ui/app/lib/sections");
 const { CAPS, tenantCaps } = await import("../../src/core/server/facts");
@@ -40,6 +48,15 @@ describe("ui server reads", () => {
     const a = await get(["servers", "admin", "firewall"]);
     expect(a.status).toBe(200);
     expect(await a.json()).toEqual({ rules: [] });
+  });
+
+  test("a group read: only a known group, never with a tenant login in it", async () => {
+    const none = await get(["group", "nope"]);
+    expect(none.status).toBe(404);
+    expect((await none.json()).error).toMatch(/^no group named nope/);
+    const t = await get(["group", "mixed"]);
+    expect(t.status).toBe(403);
+    expect((await t.json()).error).toBe("a group view reads every server as its admin; shared is a tenant login");
   });
 
   test("an unknown route is still not found", async () => {

@@ -202,6 +202,7 @@ export function resolveServer(name?: string): { name: string; server: Server } {
     else if (names.length === 0) fail("no server given. Use --server <ssh-alias> or `lf server add`");
     else fail(`several servers configured (${names.join(", ")}); pick one with --server or \`lf server use\``);
   }
+  if (name!.includes(",")) fail(`one server here, not a list: ${name}`);
   if (!/^[A-Za-z0-9._@:[\]-]+$/.test(name!) || name!.startsWith("-")) fail(`not a server name: ${name}`);
   const server = cfg.servers[name!] ?? { host: name! };
   const refused = tenantRefusal(name!, server);
@@ -297,6 +298,8 @@ export const PROJECT_FILE = ".landfall.json";
 export interface ProjectConfig {
   name: string;
   server?: string;
+  /** Several servers that each run the same site (a group): replaces `server`, every name one of `lf server ls`. */
+  servers?: string[];
   domains: string[];
   /** Hosts that redirect permanently to the first of `domains` (www.example.com); never inherited by environments. */
   redirects?: string[];
@@ -448,7 +451,9 @@ export function projectFor(raw: ProjectConfig | undefined, env: string): Project
   // The repository is the project's; the rule is the environment's own.
   const url = own.git?.url ?? base.git?.url;
   const git = own.git || url ? { ...own.git, ...(url && { url }) } : undefined;
-  return { ...base, domains: [], redirects: undefined, ...own, git, name: own.name ?? envSiteName(base.name, env) };
+  // An environment's server or servers replace the project's either way: never both.
+  const where = own.server !== undefined || own.servers !== undefined ? { server: own.server, servers: own.servers } : {};
+  return { ...base, domains: [], redirects: undefined, ...own, ...where, git, name: own.name ?? envSiteName(base.name, env) };
 }
 
 /** Every environment's git rule, the project's own under "". */
@@ -490,8 +495,33 @@ export function environmentOf(cwd: string, site: string): string | undefined {
   return Object.keys(raw.environments ?? {}).find((e) => loadProject(cwd, e)?.name === site);
 }
 
-/** The server from --server, else the one in ./.landfall.json, else the default. */
-export const projectServer = (server?: string) => resolveServer(server ?? loadProject(process.cwd())?.server);
+/**
+ * The servers a project runs on: `servers` checked (known, no repeats, not next to `server`), else `server` alone;
+ * none when neither is set.
+ */
+export function projectGroup(p: Pick<ProjectConfig, "server" | "servers"> | undefined): string[] {
+  if (!p) return [];
+  if (p.servers === undefined || p.servers === null) return p.server ? [p.server] : [];
+  if (p.server) fail(`${PROJECT_FILE} sets both server and servers: keep one (server for one server, servers for several)`);
+  if (!Array.isArray(p.servers) || !p.servers.length || p.servers.some((n) => typeof n !== "string" || !n))
+    fail(`${PROJECT_FILE}: servers must be a list of server names`);
+  const known = loadConfig().servers;
+  for (const [i, n] of p.servers.entries()) {
+    if (!known[n]) fail(`${PROJECT_FILE}: servers lists ${n}, which is not one of your servers (lf server ls): lf server add ${n} first`);
+    if (p.servers.indexOf(n) !== i) fail(`${PROJECT_FILE}: servers lists ${n} twice`);
+  }
+  return p.servers;
+}
+
+/** The one server a project names, or none; fails for a group of several, naming them: `what` needs -s <server> there. */
+export function soleServer(p: Pick<ProjectConfig, "server" | "servers"> | undefined, what = "this"): string | undefined {
+  const group = projectGroup(p);
+  if (group.length > 1) fail(`${PROJECT_FILE} runs this site on ${group.join(", ")}: ${what} works on one of them, pick it with -s <server>`);
+  return group[0];
+}
+
+/** The server from --server, else the one in ./.landfall.json, else the default. A group needs --server. */
+export const projectServer = (server?: string) => resolveServer(server ?? soleServer(loadProject(process.cwd())));
 
 /** Writes a project's settings; in an environment only what differs from the project goes in its block. */
 export function saveProject(cwd: string, p: ProjectConfig, env = activeEnvironment()) {

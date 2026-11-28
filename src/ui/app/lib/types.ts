@@ -26,6 +26,7 @@ export type { ImageStatus, PkgUpdate } from "../../../core/server/updates";
 export type { ContainerStats, DiskUsage } from "../../../core/server/stats";
 export type { ImageScan, Severity, TrivyState, Vuln } from "../../../core/server/scan";
 export type { PrunePlan } from "../../../core/server/reclaim";
+export type { GroupEntry, GroupServer, GroupSiteView } from "../../../core/views/group";
 export type { Cert, CertError, Certs } from "../../../core/traefik/certs";
 export type { Detail, HostTraffic, StatusClass, Summary, Traffic } from "../../../core/traefik/traffic-merge";
 export type { Account, Users } from "../../../core/server/users";

@@ -1,4 +1,4 @@
-import { loadProject, projectServer } from "../core/lib/config";
+import { loadProject, projectGroup, projectServer, resolveServer, type Server } from "../core/lib/config";
 import { fail } from "../core/lib/term";
 
 /** The server of -s, else the one in ./.landfall.json, else the default server. */
@@ -9,4 +9,32 @@ export function siteTarget(name: string | undefined, server: string | undefined)
   const site = name ?? loadProject(process.cwd())?.name;
   if (!site) fail("which site? pass a name or run inside a folder with .landfall.json");
   return { site: site!, ...projectServer(server) };
+}
+
+/** The names in `-s a,b`: trimmed, without repeats; one name is a list of one. */
+export function serverList(server: string): string[] {
+  const names = server.split(",").map((n) => n.trim());
+  if (names.some((n) => !n)) fail(`not a list of servers: ${server} (-s a,b)`);
+  return [...new Set(names)];
+}
+
+/** The servers of `-s a,b`, else of ./.landfall.json's `servers`, when there are several; else undefined. */
+export function groupTarget(server: string | undefined): { name: string; server: Server }[] | undefined {
+  const names = server ? serverList(server) : projectGroup(loadProject(process.cwd()));
+  if (names.length < 2) return undefined;
+  const servers = names.map((n) => resolveServer(n));
+  // A tenant login sees its own server's part: reading several at once is the admin's.
+  if (servers.some((s) => s.server.tenant)) fail("a tenant login reads one server at a time: -s <server>");
+  return servers;
+}
+
+/**
+ * Site + servers for the commands that read a group: `-s a,b`, else the servers in ./.landfall.json, else the one
+ * server siteTarget would pick. `group` is true when there are several.
+ */
+export function siteTargets(name: string | undefined, server: string | undefined) {
+  const site = name ?? loadProject(process.cwd())?.name;
+  if (!site) fail("which site? pass a name or run inside a folder with .landfall.json");
+  const group = groupTarget(server);
+  return { site: site!, servers: group ?? [projectServer(server && serverList(server)[0])], group: !!group };
 }

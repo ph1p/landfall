@@ -27,6 +27,7 @@ export default defineConfig({
         { text: "Day-to-day", link: "/sites" },
         { text: "Compose sites", link: "/compose" },
         { text: "Scaling and load balancing", link: "/scaling" },
+        { text: "Several servers", link: "/multi-server" },
         { text: "Lifecycle hooks", link: "/hooks" },
         { text: "Volumes and backups", link: "/volumes" },
         { text: "Git deploys", link: "/git" },

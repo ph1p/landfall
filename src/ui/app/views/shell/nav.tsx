@@ -8,6 +8,7 @@ import { pipelineProjects } from "../pipeline/pipeline";
 import { awaitingReach, ReachDot, reachRank, reachCount, Star, REACH_WORD, REACH_KIND } from "../shared";
 import { GitBranch, LayoutGrid, Network, RotateCw } from "lucide-react";
 import { SectionButtons } from "./sections";
+import { GroupsNav } from "../group/group";
 
 // ---- server list --------------------------------------------------------------
 
@@ -133,11 +134,11 @@ export function Nav() {
       <div className="px-2 pb-4">
         <button
           type="button"
-          className={cx(SRV, "grid-cols-[14px_minmax(0,1fr)] gap-x-1 mt-1.5", !S.sel && !S.map && !S.pipeline && SRV_ON)}
-          aria-current={S.sel || S.map || S.pipeline ? undefined : "page"}
+          className={cx(SRV, "grid-cols-[14px_minmax(0,1fr)] gap-x-1 mt-1.5", !S.sel && !S.map && !S.pipeline && !S.group && SRV_ON)}
+          aria-current={S.sel || S.map || S.pipeline || S.group ? undefined : "page"}
           onClick={() => go(null)}
         >
-          <LayoutGrid className={cx("size-3.5", S.sel || S.map || S.pipeline ? "text-faint" : "text-accent")} aria-hidden="true" />
+          <LayoutGrid className={cx("size-3.5", S.sel || S.map || S.pipeline || S.group ? "text-faint" : "text-accent")} aria-hidden="true" />
           <div className="col-start-2 font-[550]">Overview</div>
         </button>
         <button
@@ -162,6 +163,7 @@ export function Nav() {
             <div className="col-start-2 font-[550] truncate">{p.name}</div>
           </a>
         ))}
+        <GroupsNav row={cx(SRV, "grid-cols-[14px_minmax(0,1fr)] gap-x-1 mb-0.5")} on={SRV_ON} />
         {group("own", "Servers", own)}
         {group("ssh", "From ~/.ssh/config", aliases)}
         {group("down", "Unreachable", down)}

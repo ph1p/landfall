@@ -188,6 +188,28 @@ export async function sshExec(s: Server, cmd: string[] = []): Promise<number> {
   return code;
 }
 
+/** Runs a command over ssh without a terminal and hands each line of its output (stdout or stderr) to `line`. */
+export function sshLines(s: Server, cmd: string, line: (l: string, err: boolean) => void): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const child = spawn("ssh", [...sshArgs(s), `${remoteEnv(s)};`, remotePath(s, cmd)], { stdio: ["ignore", "pipe", "pipe"] });
+    for (const [stream, err] of [
+      [child.stdout, false],
+      [child.stderr, true],
+    ] as const) {
+      let part = "";
+      stream.setEncoding("utf8");
+      stream.on("data", (d: string) => {
+        const lines = (part + d).split("\n");
+        part = lines.pop()!;
+        for (const l of lines) line(l, err);
+      });
+      stream.on("end", () => part && line(part, err));
+    }
+    child.on("error", reject);
+    child.on("close", (code) => resolve(code ?? 1));
+  });
+}
+
 /** Logs of one container (the proxy). */
 export const dockerLogs = (s: Server, ctr: string, o: { tail?: string; follow?: boolean }) =>
   sshExec(s, [`docker logs --tail ${shq(o.tail ?? "100")} ${o.follow ? "-f " : ""}${shq(ctr)}`]);

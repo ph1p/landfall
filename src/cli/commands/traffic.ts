@@ -1,5 +1,7 @@
 import { defineCommand, serverOpt } from "../cmd";
-import { serverTarget } from "../target";
+import { groupTarget, serverTarget } from "../target";
+import { effectiveSsh } from "../../core/ssh/sshconfig";
+import type { Server } from "../../core/lib/config";
 import { DOMAIN } from "../../core/lib/config";
 import { bytes } from "../../core/server/facts";
 import { ms } from "../../core/lib/format";
@@ -191,32 +193,55 @@ export const checkCmd = defineCommand({
   summary:
     "Request each site over HTTPS from this machine: status, response time and days left on the certificate.\nExits 1 when one fails: use it from cron or CI.",
   options: {
-    server: serverOpt,
+    server: { ...serverOpt, desc: "server name or ssh alias; several (a,b) check each server of a group by its address" },
     resolve: { type: "string", desc: "connect to this ip[:port] instead of what DNS says (test before DNS points here)" },
     json: { type: "boolean", desc: "machine-readable output" },
   },
   async run(args, o) {
     // Domains need no server: lf check example.com works anywhere.
-    let targets = args.filter(isDomain).map((domain) => ({ domain, site: undefined as string | undefined }));
+    const domains = args.filter(isDomain);
     const sites = args.filter((a) => !isDomain(a));
-    if (!args.length || sites.length) {
-      const { name, server } = serverTarget(o);
+    // A group: every domain once per server, sent to that server's address, whatever DNS says.
+    const group = !args.length || sites.length || o.server?.includes(",") ? groupTarget(o.server) : undefined;
+    if (group && o.resolve) fail("--resolve sends every request to one address: with several servers, each gets its own");
+    type Target = { domain: string; site?: string; server?: string; resolve?: string };
+    let targets: Target[] = domains.map((domain) => ({ domain, resolve: o.resolve }));
+    const forServer = async (name: string, server: Server, resolve?: string): Promise<Target[]> => {
       const ov = await overview(server);
       for (const s of sites) if (!ov.sites.some((x) => x.meta.name === s)) fail(`no site "${s}" on ${name}. See \`lf ls\``);
       const pick = ov.sites.filter((x) => !sites.length || sites.includes(x.meta.name));
-      targets = [...targets, ...pick.flatMap((x) => x.domains.filter((d) => !d.startsWith("*.")).map((domain) => ({ domain, site: x.meta.name })))];
+      return pick.flatMap((x) => x.domains.filter((d) => !d.startsWith("*.")).map((domain) => ({ domain, site: x.meta.name, resolve })));
+    };
+    if (group) {
+      const each = await Promise.all(
+        group.map(async ({ name, server }) => {
+          const addr = effectiveSsh(server).hostname || server.host;
+          const own = await forServer(name, server, addr);
+          return [...domains.map((domain) => ({ domain, resolve: addr })), ...own].map((t) => ({ ...t, server: name }));
+        }),
+      );
+      targets = each.flat();
+      if (!targets.length) return info(`no site on ${group.map((g) => g.name).join(", ")} has a domain`);
+    } else if (!args.length || sites.length) {
+      const { name, server } = serverTarget(o);
+      targets = [...targets, ...(await forServer(name, server, o.resolve))];
       if (!targets.length) return info(`no site on ${name} has a domain`);
     }
     const res: Check[] = await Promise.all(
-      targets.map(async (t) => ({ ...(await checkUrl(t.domain, { resolve: o.resolve })), ...(t.site && { site: t.site }) })),
+      targets.map(async (t) => ({
+        ...(await checkUrl(t.domain, { resolve: t.resolve })),
+        ...(t.site && { site: t.site }),
+        ...(t.server && { server: t.server }),
+      })),
     );
     if (o.json) printJson(res);
     else {
       table([
-        ["", "domain", "site", "status", "time", "certificate"].map(c.dim),
+        ["", "domain", ...(group ? ["server"] : []), "site", "status", "time", "certificate"].map(c.dim),
         ...res.map((r) => [
           r.ok ? c.green("✓") : c.red("✗"),
           r.domain,
+          ...(group ? [r.server ?? ""] : []),
           c.dim(r.site ?? ""),
           r.error ? c.red(r.error) : (r.status ?? 0) >= 500 ? c.red(String(r.status)) : String(r.status),
           r.ms === undefined ? "" : r.ms > 1000 ? c.yellow(ms(r.ms)) : ms(r.ms),

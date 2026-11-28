@@ -2,7 +2,7 @@
 // The job's file is built here from .landfall.json; the key and the secrets are the CLI's part.
 import fs from "node:fs";
 import { join, relative } from "node:path";
-import { activeEnvironment, gitRules, loadConfig, loadProject, PROJECT_FILE, resolveServer, type Server } from "../lib/config";
+import { activeEnvironment, gitRules, loadConfig, loadProject, PROJECT_FILE, resolveServer, soleServer, type Server } from "../lib/config";
 import { FORGES, loggedIn } from "./forge";
 import { git, repoInfo } from "./git";
 import { detectForge, globRe, hasRule, list, type Forge, type RefRule } from "./refs";
@@ -108,7 +108,7 @@ export async function ciPlan(cwd: string, forgeArg?: string): Promise<CiPlan> {
   }
   // A missing server falls back to the default, as a deploy here does; the job's config gets the same default.
   let defaultServer: string | undefined;
-  const serverOf = (env: string) => loadProject(cwd, env)?.server ?? (defaultServer = resolveServer().name);
+  const serverOf = (env: string) => soleServer(loadProject(cwd, env), "lf ci init") ?? (defaultServer = resolveServer().name);
   const targets: CiTarget[] = fallbackBranch
     ? [{ env: "", server: serverOf(""), branches: [fallbackBranch], tags: [], prerelease: false }]
     : ruled.map(([env, r]) => ({ env, server: serverOf(env), branches: list(r.branch), tags: list(r.tag), prerelease: !!r.prerelease }));

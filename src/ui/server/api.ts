@@ -46,6 +46,8 @@ import {
 import { DEFAULT_TRAEFIK_IMAGE, JOURNAL, OWN_PROXY, PROXY_FILE, ROOT, SITES, TRAEFIK_DIR } from "../../core/ssh/templates";
 import { availableUpdate, updateCheckOff } from "../../core/lib/self-update";
 import { failure, json } from "./http";
+import { groupView, knownGroups } from "../../core/views/group";
+import { loadProjects } from "../../core/deploy/remembered";
 import { jobList, jobsApi, type JobArgsPolicy } from "./jobs";
 
 /** The project lf ui started in; a broken .landfall.json there must not keep the page from loading. */
@@ -75,6 +77,8 @@ export function state() {
     cwd: process.cwd(),
     project: projectHere(),
     projects: projectsView(),
+    // Sites that run on several servers (.landfall.json's servers), from this folder and the remembered projects.
+    groups: groupsHere(),
     defaultImage: DEFAULT_TRAEFIK_IMAGE,
     ownProxy: OWN_PROXY,
     // The CLI's own input rules, so forms reject what the command would.
@@ -212,6 +216,19 @@ async function serverRead(name: string, sub: string | undefined, rest: string | 
   return read.view({ name, server, rest, q });
 }
 
+/** The groups of this folder and of the projects deployed from here. */
+const groupsHere = () => knownGroups([process.cwd(), ...loadProjects().map((p) => p.path)]);
+
+/** GET group/<site>: lf sites info <site> --json for a group. Only a known group's servers are read; a tenant login reads one server at a time. */
+async function groupRead(site: string): Promise<Response> {
+  const g = groupsHere().find((x) => x.site === validName(site));
+  if (!g) return failure(`no group named ${site}: no .landfall.json here or among the remembered projects lists servers for it`, 404);
+  const servers = g.servers.map((n) => resolveServer(n));
+  const t = servers.find((s) => s.server.tenant);
+  if (t) return failure(`a group view reads every server as its admin; ${t.name} is a tenant login`, 403);
+  return json(await groupView(site, servers));
+}
+
 export async function api(req: Request, path: string[], policy: JobArgsPolicy): Promise<Response> {
   const [what, name, sub, rest] = path;
   const method = req.method;
@@ -223,6 +240,7 @@ export async function api(req: Request, path: string[], policy: JobArgsPolicy): 
     const r = await serverRead(name, sub, rest, q);
     if (r) return r;
   }
+  if (what === "group" && name && method === "GET") return groupRead(name);
   if (what === "jobs") return jobsApi(req, name, sub, policy);
 
   if (what === "fs" && method === "GET") return json(browse(q.get("path") ?? undefined));

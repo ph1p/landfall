@@ -1,0 +1,166 @@
+// A group: one site on several servers (.landfall.json's servers), read as one. Read only for now: each server's own
+// page changes it, and lf deploy changes them all.
+import { useEffect } from "react";
+import { S, useStore } from "../../lib/store";
+import type { GroupSiteView } from "../../lib/types";
+import { go, loadGroup } from "../../lib/api";
+import { run } from "../../lib/jobs";
+import { Actions, Badge, Btn, Card, CardHead, Dot, Empty, MONO, Note, Sub, Table, cx, pending } from "../../ui/kit";
+import { Layers } from "lucide-react";
+
+const DOCS = "https://ph1p.github.io/landfall/multi-server";
+
+/** A group's health as a dot: ok green, drift yellow, down red; grey while unknown. */
+export const HEALTH_DOT: Record<GroupSiteView["health"], string> = { ok: "up", drift: "warn", down: "down" };
+const HEALTH_WORD: Record<GroupSiteView["health"], string> = {
+  ok: "every server runs the same release",
+  drift: "the servers differ",
+  down: "a server is unreachable or the site is not running there",
+};
+
+/** The groups landfall knows: from this folder's and the remembered projects' .landfall.json. */
+export const knownGroups = () => S.state.groups ?? [];
+
+/** The sidebar's Groups: a row per group with its health, each read once when the sidebar shows. */
+export function GroupsNav({ row, on }: { row: string; on: string }) {
+  const groups = knownGroups();
+  const sites = groups.map((g) => g.site).join(" ");
+  useEffect(() => {
+    for (const site of sites.split(" ").filter(Boolean)) loadGroup(site);
+  }, [sites]);
+  if (!groups.length) return null;
+  return (
+    <div>
+      <h3 className="mt-3.5 mx-2.5 mb-1 text-xs text-faint font-medium flex justify-between">
+        <span>Groups</span>
+        <span>{groups.length}</span>
+      </h3>
+      {groups.map((g) => {
+        const v = S.groups[g.site]?.data;
+        const sel = S.group === g.site;
+        return (
+          <a
+            key={g.site}
+            href={`#group/${encodeURIComponent(g.site)}`}
+            className={cx(row, "no-underline text-fg", sel && on)}
+            aria-current={sel ? "page" : undefined}
+            title={`${g.site} on ${g.servers.join(", ")}${v ? `: ${HEALTH_WORD[v.health]}` : ""}`}
+          >
+            <Dot kind={v ? HEALTH_DOT[v.health] : ""} className="m-0" />
+            <div className="col-start-2 font-[550] truncate">
+              {g.site} <span className="text-faint font-normal">· {g.servers.length} servers</span>
+            </div>
+          </a>
+        );
+      })}
+    </div>
+  );
+}
+
+export function GroupView({ site }: { site: string }) {
+  useStore();
+  const g = knownGroups().find((x) => x.site === site);
+  const st = S.groups[site];
+  const v = st?.data;
+  const head = (
+    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-4">
+      <h1 className="m-0 text-[20px] font-semibold tracking-[-.01em] inline-flex items-center gap-2">
+        <Layers className="size-4.5 text-faint" aria-hidden="true" />
+        {site}
+      </h1>
+      {g && <span className="dim text-sm">on {g.servers.join(", ")}</span>}
+      {v && (
+        <span className="text-sm inline-flex items-center gap-1.5">
+          <Dot kind={HEALTH_DOT[v.health]} className="m-0" />
+          {HEALTH_WORD[v.health]}
+        </span>
+      )}
+      <Actions>
+        <Btn cls="sm" on={() => loadGroup(site, true)} disabled={st?.loading} title={`Read every server again (lf sites info ${site} --json)`}>
+          Refresh
+        </Btn>
+        <Btn
+          cls="sm"
+          on={() => run(["check", "-s", (g?.servers ?? []).join(","), site])}
+          title="Ask each server for the site's domains directly (lf check -s a,b)"
+        >
+          Check each server
+        </Btn>
+      </Actions>
+    </div>
+  );
+  if (!g)
+    return (
+      <Card>
+        <Empty title={`No group named ${site}`}>
+          <p>No .landfall.json in this folder or among the deployed projects lists servers for it.</p>
+          <p>
+            <Btn on={() => go(null)}>All servers</Btn>
+          </p>
+        </Empty>
+      </Card>
+    );
+  const wait = pending(st, `Reading ${site} on ${g.servers.join(", ")}…`, () => loadGroup(site, true));
+  if (wait || !v)
+    return (
+      <>
+        {head}
+        {wait}
+      </>
+    );
+  return (
+    <>
+      {head}
+      {v.drift.length > 0 && (
+        <Note kind="warn">
+          <b>The servers differ.</b> A deploy to the group brings them back in line.
+          <ul className="mt-1.5 mb-0 pl-4.5">
+            {v.drift.map((d, i) => (
+              <li key={i}>
+                <b>{d.server}</b>: {d.detail}
+              </li>
+            ))}
+          </ul>
+        </Note>
+      )}
+      <Card>
+        <CardHead>
+          Servers <Sub>the first one is the primary: hooks that run once run there</Sub>
+        </CardHead>
+        <Table cols={[["server"], ["release"], ["state"], ["replicas"]]}>
+          {v.servers.map((s) => (
+            <tr key={s.server}>
+              <td>
+                <a href={`#/${encodeURIComponent(s.server)}/sites`} className="font-[550]">
+                  {s.server}
+                </a>{" "}
+                {s.server === v.primary && <Badge title="Compared with the others; hooks that run once run here">primary</Badge>}
+              </td>
+              <td className={MONO}>{s.release ?? <span className="faint">none</span>}</td>
+              <td className={cx(!s.reachable || s.state === "missing" ? "text-bad" : "dim")} title={s.error}>
+                {s.reachable ? s.state.toLowerCase() : `unreachable: ${s.error}`}
+              </td>
+              <td className={MONO}>
+                {Object.entries(s.replicas)
+                  .map(([svc, n]) => `${svc}=${n}`)
+                  .join(" ") || <span className="faint">-</span>}
+              </td>
+            </tr>
+          ))}
+        </Table>
+      </Card>
+      <Card>
+        <CardHead>Domains</CardHead>
+        <div className="px-4.5 py-3.5 text-md">
+          {v.domains.length ? v.domains.join(" · ") : <span className="faint">none</span>}
+          <p className="dim text-sm mt-2 mb-0">
+            Every server serves them and asks Let's Encrypt for its own certificate. Your DNS decides which server a visitor reaches.{" "}
+            <a href={DOCS} target="_blank" rel="noreferrer">
+              How groups work
+            </a>
+          </p>
+        </div>
+      </Card>
+    </>
+  );
+}

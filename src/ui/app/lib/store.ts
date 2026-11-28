@@ -21,6 +21,8 @@ export const S = {
   git: {} as Store<T.GitInfo>, // project folder -> {data: /api/git}: its checkout and git rules
   refs: {} as Store<T.RefsView>, // project folder -> {data: /api/git/envs}: what runs in each environment (lf refs --json)
   pipeline: null as string | null, // the project folder whose pipeline (#git/<folder>) is shown
+  group: null as string | null, // the site whose group view (#group/<site>) is shown
+  groups: {} as Store<T.GroupSiteView>, // site -> {data: /api/group/<site>, lf sites info <site> --json for a group}
   det: {} as Record<string, T.Detected | null | false>, // project folder -> what /api/fs detected there (null while reading, false if it failed)
   system: {} as Store<T.SystemInfo>, // name -> {data: lf system --json}
   users: {} as Store<T.Users>, // name -> {data: lf users --json}
