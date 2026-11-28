@@ -10,6 +10,7 @@ import { MenuBtn } from "../ui/menu";
 import { Actions, Badge, Body, BoneRows, Btn, Card, CardHead, Empty, Note, Spin, Sub, pending, waiting, cx, NUM, HIDE, MONO, Table } from "../ui/kit";
 import { Zero, can, size } from "./shared";
 import { Meter, Meters } from "./stats";
+import { GroupLink } from "./group/group";
 
 // ---- traffic ---------------------------------------------------------------
 
@@ -278,6 +279,7 @@ export function TrafficView({ n }: { n: string }) {
           {back}
           <b>{focus}</b>
           <span className="faint">{t.sites.find((x) => x.site === focus)?.hosts.join(" ") ?? ""}</span>
+          <GroupLink n={n} site={focus} />
         </div>
       ) : null}
       {logNote}

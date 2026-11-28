@@ -2,11 +2,23 @@
 // server and what differs between them (drift). lf sites info --json prints it; the web UI's group view reads it.
 import { loadConfig, loadProject, projectEdge, projectGroup, type Server } from "../lib/config";
 import { overview, type Overview } from "../server/overview";
-import { currentRelease } from "../site/meta";
+import { currentRelease, type AutoscaleRule, type SiteMeta } from "../site/meta";
 import { scaleView } from "../site/scale";
 import { statusKind } from "../site/status";
 import { certMode } from "../traefik/dns";
 import { edgeView, readEdge, type EdgeView } from "../traefik/edge";
+
+/** What a server's site.json says about the site: its release, scale and autoscale rules. */
+function onServer(meta: SiteMeta, state: string): Omit<GroupServer, "server"> {
+  return {
+    reachable: true,
+    release: currentRelease(meta)?.id ?? meta.current,
+    state,
+    replicas: Object.fromEntries(scaleView(meta).map((r) => [r.service, r.replicas])),
+    pinned: [],
+    ...(meta.autoscale && Object.keys(meta.autoscale).length > 0 && { autoscale: meta.autoscale }),
+  };
+}
 
 /** One server of a group. */
 export interface GroupServer {
@@ -23,6 +35,8 @@ export interface GroupServer {
   replicas: Record<string, number>;
   /** Services that run on this server only (phase 2); always empty for now. */
   pinned: string[];
+  /** lf autoscale's rules on this server (site.json): each server scales its own containers. */
+  autoscale?: Record<string, AutoscaleRule>;
   /** Not a server of the group, but site.json there names the group: the site was left behind when the group changed. */
   outside?: boolean;
 }
@@ -70,14 +84,7 @@ export function groupViewOf(
     if (!o) return { server, reachable: false, error: error ?? "no answer", state: "unreachable", replicas: {}, pinned: [] };
     const st = o.sites.find((s) => s.meta.name === site);
     if (!st) return { server, reachable: true, state: "missing", replicas: {}, pinned: [] };
-    return {
-      server,
-      reachable: true,
-      release: currentRelease(st.meta)?.id ?? st.meta.current,
-      state: st.status,
-      replicas: Object.fromEntries(scaleView(st.meta).map((r) => [r.service, r.replicas])),
-      pinned: [],
-    };
+    return { server, ...onServer(st.meta, st.status) };
   });
   const primary = servers[0];
   const drift: GroupSiteView["drift"] = [];
@@ -98,9 +105,7 @@ export function groupViewOf(
   for (const { server, overview: o } of outside) {
     const st = o?.sites.find((s) => s.meta.name === site);
     if (!st) continue;
-    const release = currentRelease(st.meta)?.id ?? st.meta.current;
-    const replicas = Object.fromEntries(scaleView(st.meta).map((r) => [r.service, r.replicas]));
-    servers.push({ server, reachable: true, release, state: st.status, replicas, pinned: [], outside: true });
+    servers.push({ server, ...onServer(st.meta, st.status), outside: true });
     drift.push({
       kind: "outside",
       server,

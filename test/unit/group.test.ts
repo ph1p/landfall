@@ -135,6 +135,16 @@ describe("groupViewOf", () => {
     ]);
   });
 
+  test("each server's autoscale rules come along", () => {
+    const rule = { web: { min: 2, max: 6, cpu: 70 } };
+    const auto = { ...site("1"), meta: { ...site("1").meta, autoscale: rule } };
+    const v = groupViewOf("blog", [
+      { server: "a", overview: ov(auto) },
+      { server: "b", overview: ov(site("1")) },
+    ]);
+    expect(v.servers.map((s) => s.autoscale)).toEqual([rule, undefined]);
+  });
+
   test("drift: another release, another scale, no site", () => {
     const v = groupViewOf("blog", [
       { server: "a", overview: ov(site("2")) },

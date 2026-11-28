@@ -9,6 +9,7 @@ import { toast } from "../ui/toast";
 import { Badge, Body, Btn, Card, CardHead, Actions, Note, Spin, Sub, Loading, pending, cx, NUM, HIDE, Table } from "../ui/kit";
 import { Zero, pct, StatusDot, isUp, size } from "./shared";
 import { RotateCw } from "lucide-react";
+import { GroupLink } from "./group/group";
 
 // ---- stats ---------------------------------------------------------------------
 
@@ -142,7 +143,18 @@ export function StatsView({ n }: { n: string }) {
                     <span className="mono">{x.name}</span>
                     <div className="faint">{x.image}</div>
                   </td>
-                  <td className={HIDE}>{x.site ? <b>{x.site}</b> : <span className="faint">{x.project || "-"}</span>}</td>
+                  <td className={HIDE}>
+                    {x.site ? (
+                      <>
+                        <b>{x.site}</b>{" "}
+                        <GroupLink n={n} site={x.site}>
+                          group
+                        </GroupLink>
+                      </>
+                    ) : (
+                      <span className="faint">{x.project || "-"}</span>
+                    )}
+                  </td>
                   <td className={NUM}>{up(x) ? `${Math.round(x.cpu * 10) / 10}%` : ""}</td>
                   <td className={NUM}>
                     {up(x) ? (

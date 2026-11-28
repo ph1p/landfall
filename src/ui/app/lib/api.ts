@@ -124,7 +124,7 @@ export function loadPlugin(n: string, plugin: string) {
     (e) => void (mine() && ((S.plugin[key] = { error: errorMessage(e) }), render())),
   );
 }
-const fetchTab = (name: string, t: CoreTab) =>
+export const fetchTab = (name: string, t: CoreTab) =>
   fetchInto(STORE[t], name, `${URLS[t]}${t === "traffic" ? `?since=${S.since}` : ""}`, t === "stats" ? (data) => logStats(name, data as never) : undefined);
 // ---- a project's git: GET /api/git?path= and /api/git/envs?path= ------------------
 

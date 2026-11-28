@@ -1,7 +1,7 @@
 // A group: one site on several servers (.landfall.json's servers), read as one. Deploy runs lf deploy in the project's
 // folder, which goes to every server; Sync and Restart run lf sync and lf restart with -s <servers>. Each server's own
 // page changes one server only.
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { S, tilde, useStore } from "../../lib/store";
 import type { GroupSiteView } from "../../lib/types";
 import { go, loadGroup } from "../../lib/api";
@@ -10,6 +10,7 @@ import { confirmDlg, dialog } from "../../ui/dialog";
 import { DEPLOY_HOOKS } from "../../../../core/site/hook-names";
 import { hookChoice } from "../hooks";
 import { GroupRunsCard } from "./runs";
+import { GroupAutoscaleCard, GroupLoadCard, GroupTrafficCard } from "./load";
 import { Actions, Badge, Btn, Card, CardHead, Dot, Empty, MONO, NUM, Note, Sub, Table, cx, pending } from "../../ui/kit";
 import { Layers } from "lucide-react";
 
@@ -208,6 +209,16 @@ function EdgeCard({ site, edge }: { site: string; edge: NonNullable<GroupSiteVie
 /** The groups landfall knows: from this folder's and the remembered projects' .landfall.json. */
 export const knownGroups = () => S.state.groups ?? [];
 
+/** Server n's site as part of a group: a link to the group view, or nothing when it is not one. */
+export function GroupLink({ n, site, children = "whole group" }: { n: string; site: string; children?: ReactNode }) {
+  const g = knownGroups().find((x) => x.site === site && x.servers.includes(n));
+  return g ? (
+    <a href={`#group/${encodeURIComponent(site)}`} title={`${site} on ${g.servers.join(", ")}: every server side by side`}>
+      {children}
+    </a>
+  ) : null;
+}
+
 /** The sidebar's Groups: a row per group with its health, each read once when the sidebar shows. */
 export function GroupsNav({ row, on }: { row: string; on: string }) {
   const groups = knownGroups();
@@ -361,6 +372,9 @@ export function GroupView({ site }: { site: string }) {
         </Table>
       </Card>
       {v.edge && <EdgeCard site={site} edge={v.edge} />}
+      <GroupAutoscaleCard v={v} />
+      <GroupLoadCard site={site} servers={g.servers} />
+      <GroupTrafficCard v={v} servers={g.servers} />
       <GroupRunsCard servers={g.servers} />
       <Card>
         <CardHead>Domains</CardHead>
