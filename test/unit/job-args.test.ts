@@ -79,6 +79,10 @@ describe("job display masking", () => {
       ["deploy", "--auth-password", "synthetic-hidden\r\n"],
       ["deploy", "--auth-password", "***"],
     ],
+    [
+      ["traefik", "dns", "cloudflare", "--token", "synthetic-hidden", "-y"],
+      ["traefik", "dns", "cloudflare", "--token", "***", "-y"],
+    ],
   ])("masks supported syntax %j", (argv, expected) => {
     const before = [...argv];
     expect(maskJobArgs(argv)).toEqual(expected);

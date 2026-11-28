@@ -82,7 +82,9 @@ import { registryList, registryLoginCmd, registryLogoutCmd } from "./commands/re
 import { redirectAdd, redirectRemove, redirectsList } from "./commands/redirects";
 import {
   traefikAccessLog,
+  traefikBehind,
   traefikDashboard,
+  traefikDns,
   traefikLogs,
   traefikRemove,
   traefikRestart,
@@ -196,6 +198,8 @@ export const commands: Command[] = [
   traefikDashboard,
   traefikRestart,
   traefikAccessLog,
+  traefikDns,
+  traefikBehind,
   traefikStrictTls,
   traefikLogs,
   traefikRemove,

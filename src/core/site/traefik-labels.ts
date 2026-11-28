@@ -28,7 +28,7 @@ export function redirectLabels(site: string, s: Service, port: number, hosts: st
   const r = routerName(site, s, port);
   const name = `${r}-redirect`;
   return {
-    ...routerLabels(name, hosts, r, proxy),
+    ...routerLabels(name, hosts, r, proxy, s.tls === "lb"),
     [`traefik.http.routers.${name}.middlewares`]: name,
     [`traefik.http.middlewares.${name}.redirectregex.regex`]: "^https?://[^/]+(.*)",
     [`traefik.http.middlewares.${name}.redirectregex.replacement`]: `https://${to}\${1}`,
@@ -50,15 +50,17 @@ export function routerLogin(meta: Pick<SiteMeta, "name" | "auth" | "routeAuth">,
   return meta.auth?.length ? { middleware: `${meta.name}-auth`, users: meta.auth } : undefined;
 }
 
-/** Traefik labels for one router of `s`. */
-/** A router `name` for `hosts` over HTTPS, handing requests to `service`. */
 const hostRule = (hosts: string[]) => hosts.map((d) => `Host(\`${d}\`)`).join(" || ");
 
-function routerLabels(name: string, hosts: string[], service: string, proxy: Proxy): Record<string, string> {
+/**
+ * A router `name` for `hosts` over HTTPS, handing requests to `service`. With `lb` (x-landfall.tls: lb) a load
+ * balancer in front ends TLS: the router listens on web (plain HTTP from the balancer) and asks for no certificate.
+ */
+function routerLabels(name: string, hosts: string[], service: string, proxy: Proxy, lb = false): Record<string, string> {
   return {
     [`traefik.http.routers.${name}.rule`]: hostRule(hosts),
-    [`traefik.http.routers.${name}.entrypoints`]: proxy.entrypoint,
-    [`traefik.http.routers.${name}.tls.certresolver`]: proxy.resolver,
+    [`traefik.http.routers.${name}.entrypoints`]: lb ? "web" : proxy.entrypoint,
+    ...(!lb && { [`traefik.http.routers.${name}.tls.certresolver`]: proxy.resolver }),
     [`traefik.http.routers.${name}.service`]: service,
   };
 }
@@ -98,7 +100,7 @@ export function routeLabels(
   const out: Record<string, string> = {
     "traefik.enable": "true",
     "traefik.docker.network": proxy.network,
-    ...routerLabels(r, domains, split ? `${split}@file` : svc, proxy),
+    ...routerLabels(r, domains, split ? `${split}@file` : svc, proxy, s.tls === "lb"),
     [`traefik.http.services.${svc}.loadbalancer.server.port`]: String(port),
     ...balancerLabels(svc, opts),
   };
@@ -119,7 +121,7 @@ export function routeLabels(
   if (opts?.compress) mw(`${r}-compress`, { compress: "true" });
   if (opts?.retry) mw(`${r}-retry`, { "retry.attempts": String(opts.retry) });
   if (chain.length) out[`traefik.http.routers.${r}.middlewares`] = chain.join(",");
-  if (split && s.match) Object.assign(out, matchLabels(svc, s.match, domains, proxy, chain));
+  if (split && s.match) Object.assign(out, matchLabels(svc, s.match, domains, proxy, chain, s.tls === "lb"));
   return out;
 }
 
@@ -131,10 +133,10 @@ export const MATCH_SUFFIX = "-match";
  * Its rule is longer than the split's, so Traefik tries it first. It runs the split router's middlewares:
  * a cookie must never get around the address check or the login.
  */
-function matchLabels(svc: string, m: Match, hosts: string[], proxy: Proxy, middlewares: string[]): Record<string, string> {
+function matchLabels(svc: string, m: Match, hosts: string[], proxy: Proxy, middlewares: string[], lb: boolean): Record<string, string> {
   const r = `${svc}${MATCH_SUFFIX}`;
   return {
-    ...routerLabels(r, hosts, svc, proxy),
+    ...routerLabels(r, hosts, svc, proxy, lb),
     [`traefik.http.routers.${r}.rule`]: `(${hostRule(hosts)}) && (${matchRule(m)})`,
     ...(middlewares.length && { [`traefik.http.routers.${r}.middlewares`]: middlewares.join(",") }),
   };

@@ -185,6 +185,12 @@ export function analyze(config: any, dir: string, expand: (d: string) => string 
         if (x.update === "rolling") s.update = "rolling";
         else errors.push(`${name}: x-landfall.update is rolling or recreate, not ${JSON.stringify(x.update)}`);
       }
+      if (x.tls !== undefined) {
+        if (x.tls !== "lb") errors.push(`${name}: x-landfall.tls is lb (a load balancer in front ends TLS), not ${JSON.stringify(x.tls)}`);
+        else if (o.tenant) errors.push(`${name}: x-landfall.tls: lb needs the server's own Traefik behind a load balancer; a tenant cannot set it`);
+        else if (s.port === undefined) errors.push(`${name}: x-landfall.tls applies to x-landfall.port, which it has none of`);
+        else s.tls = "lb";
+      }
       if (x.publish) s.published = true;
       if (priv && Object.keys(priv.ports).length) s.private = priv.ports;
       if (priv && Object.keys(priv.paths).length) s.paths = priv.paths;

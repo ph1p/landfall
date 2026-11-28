@@ -17,7 +17,7 @@ function jobArgs(argv: string[]) {
 /** The envelope owns stdin. A local dotenv filename still works; direct terminal stdin is unchanged. */
 export function validateJobArgs(argv: string[]) {
   const { parsed } = jobArgs(argv);
-  if (parsed.values.dotenv === "-" || parsed.values["password-stdin"] === true) {
+  if (parsed.values.dotenv === "-" || parsed.values["password-stdin"] === true || parsed.values["token-stdin"] === true) {
     throw new CliError("dashboard jobs cannot read command stdin; use a dotenv filename or the dashboard's password/value fields");
   }
 }
@@ -34,7 +34,7 @@ export function maskJobArgs(argv: string[]): string[] {
       if (token.kind === "positional") {
         if ((cmd.name === "env" || cmd.name === "secret") && token.value.includes("=")) out[index] = pair(token.value);
       } else if (token.kind === "option" && token.value !== undefined) {
-        const password = /(^|-)password$/.test(token.name);
+        const password = /(^|-)(password|token)$/.test(token.name);
         const env = cmd.name === "deploy" && token.name === "env";
         const masked = password ? "***" : env ? pair(token.value) : userinfo(token.value);
         if (masked === token.value) continue;

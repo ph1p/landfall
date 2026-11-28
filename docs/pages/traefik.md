@@ -77,4 +77,53 @@ lf traefik strict-tls off -s vps               # answer them with the default ce
 - Every change is journaled. `lf undo` puts the files back.
 - landfall's own Traefik always refuses unknown hosts. `on` changes nothing there.
 
+## Certificates
+
+Traefik gets a Let's Encrypt certificate for each domain. Let's Encrypt has to see that you control the domain. There are three ways:
+
+| way | how Let's Encrypt checks | use it when |
+|---|---|---|
+| HTTP challenge (default) | asks the server on port 80 | one server per domain |
+| DNS challenge | reads a TXT record Traefik sets through your DNS provider's API | several servers for one domain, or port 80 is closed |
+| behind a load balancer | the balancer has the certificate and ends TLS | a cloud load balancer in front of the servers |
+
+### DNS challenge
+
+```sh
+# Cloudflare: one API token that may edit DNS
+printf %s "$CF_TOKEN" | lf traefik dns cloudflare --token-stdin -s vps
+# Route 53, or any lego provider: KEY=value lines
+printf '%s\n' "AWS_ACCESS_KEY_ID=…" "AWS_SECRET_ACCESS_KEY=…" "AWS_REGION=eu-central-1" | lf traefik dns route53 --token-stdin -s vps
+# show the current way
+lf traefik dns -s vps
+# back to the HTTP challenge; deletes the credentials on the server
+lf traefik dns off -s vps
+```
+
+- landfall knows the variables of `cloudflare`, `hetzner`, `digitalocean` and `route53`. Any other [lego provider](https://go-acme.github.io/lego/dns/) works by its name, with its variables as `KEY=value` lines.
+- `hetzner` is the new Hetzner Console DNS API (`HETZNER_API_TOKEN`). It needs a recent Traefik; the default image `traefik:v3` has it. A pinned older image may know only the retired API.
+- The token comes from `--token-stdin` or `$LANDFALL_SECRET_TOKEN`. `--token` works too, but shows in `ps`.
+- landfall writes it to `/opt/landfall/traefik/dns.env` (mode 600) and nowhere else. The local config and the journal keep the variable names only.
+- Run it on every server of a [group](multi-server.md). Each server then gets its own certificate, whichever one DNS points at.
+- `lf undo` restores the previous credentials and Traefik's config. A token you replaced stays valid at the provider: revoke it there.
+- The setting is remembered in the local config, like the other `lf traefik setup` settings. `lf traefik setup` from another machine falls back to the HTTP challenge. `dns.env` stays on the server.
+
+### Behind a load balancer
+
+```sh
+# trust the balancer's addresses for X-Forwarded-For and X-Forwarded-Proto
+lf traefik behind 10.0.0.0/16 -s vps
+# the balancer sends the PROXY protocol (a TCP balancer)
+lf traefik behind 10.0.0.2 --proxy-protocol -s vps
+# show it, or trust no one again
+lf traefik behind -s vps
+lf traefik behind off -s vps
+```
+
+- Name the balancer's addresses: IPs or CIDR ranges. `0.0.0.0/0` is refused: every client could fake its address.
+- With `--proxy-protocol`, a connection from these addresses must start with a PROXY header. Direct requests from them fail.
+- A TCP balancer that passes 443 through needs nothing else: each server still gets its certificate, so use the DNS challenge there.
+- A balancer that ends TLS itself sends plain HTTP. Mark the services with `tls: lb` in `x-landfall` ([Compose sites](compose.md#tls-at-a-load-balancer)). Their routers then answer on port 80 without a redirect.
+- `lf undo` reverts it.
+
 **Removing Traefik.** `lf traefik rm` stops landfall's Traefik and removes its config. Sites stay, unreachable until `lf undo` or `lf traefik setup`. Certificates stay unless `--certs`. After `traefik use`, it only detaches sites from your Traefik, which keeps running.

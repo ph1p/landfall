@@ -117,6 +117,23 @@ x-landfall:
 
 See [Scaling and load balancing](scaling.md).
 
+### TLS at a load balancer
+
+`tls: lb` serves a service over plain HTTP on port 80, with no certificate and no redirect to HTTPS.
+Use it when a load balancer in front ends TLS and forwards HTTP.
+
+```yaml
+x-landfall:
+  port: 3000
+  tls: lb
+```
+
+- Set `lf traefik behind <address>` on the server first. Without it, `lf deploy` warns and visitors still get redirected.
+- The service needs a `port`. Tenant logins cannot use it.
+- Only the balancer should reach port 80. Close it to everyone else in your cloud firewall.
+
+See [Traefik: Certificates](traefik.md#certificates).
+
 ## A compose.yaml without `x-landfall`
 
 It deploys as it is. landfall routes the HTTP ports its services publish (`ports:`) or `expose:`.

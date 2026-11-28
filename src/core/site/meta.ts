@@ -48,6 +48,8 @@ export interface Service {
   update?: "rolling";
   /** x-landfall.match: requests with this cookie or header go to this member of a traffic split, whatever the weights. */
   match?: Match;
+  /** x-landfall.tls: lb. A load balancer in front ends TLS: the router listens on web (port 80) and asks for no certificate. */
+  tls?: "lb";
 }
 
 /** Each a name=value pair; a request that has either one matches. */

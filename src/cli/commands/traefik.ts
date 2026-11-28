@@ -28,8 +28,9 @@ import {
 } from "../../core/traefik/traefik";
 import { ctrAddress, findContainer, openTunnel, routerPort } from "../../core/ssh/tunnel";
 import { runScript, shq, sshExec } from "../../core/ssh/ssh";
-import { DEFAULT_TRAEFIK_IMAGE, NETWORK, PRELUDE, PROXY_CTR, PROXY_FILE, ROOT, TRAEFIK_DIR, TUNNEL_PORT, type Proxy } from "../../core/ssh/templates";
-import { c, confirm, confirmRemoval, fail, info, ok, printJson, showDiff, step, table, warn } from "../../core/lib/term";
+import { DEFAULT_TRAEFIK_IMAGE, DNS_ENV, NETWORK, PRELUDE, PROXY_CTR, PROXY_FILE, ROOT, TRAEFIK_DIR, TUNNEL_PORT, type Proxy } from "../../core/ssh/templates";
+import { c, confirm, confirmRemoval, fail, info, ok, printJson, readStdin, showDiff, step, table, warn } from "../../core/lib/term";
+import { checkBehind, checkDnsProvider, DNS_PROVIDERS, parseDnsToken } from "../../core/traefik/dns";
 import { freshTenant } from "../../core/server/tenant";
 
 /** lf traefik setup: install or reconfigure landfall's Traefik, after the checks that keep it from breaking the server. */
@@ -261,6 +262,94 @@ clear empties the container's log file: the requests lf traffic counts start aga
         : `${p.container} writes no access log: lf traffic${via} has nothing new to count`,
     );
     info(c.dim("lf undo puts the compose file back"));
+  },
+});
+
+/** Tenants share the server's Traefik: its certificates and trusted proxies are the admin's. */
+const notTenant = (name: string, server: Server, what: string) => {
+  if (server.tenant) fail(`${name} is a tenant login: ${what} changes the server's Traefik, ask its admin`);
+};
+
+export const traefikDns = defineCommand({
+  name: "traefik dns",
+  args: "[<provider>|off]",
+  summary: `Show or set how Traefik proves domains to Let's Encrypt: by DNS challenge, or by HTTP (the default).
+
+With a DNS challenge Traefik sets a TXT record through your DNS provider's API. It needs no open port, so
+every server of a group gets its certificate, whichever one DNS points at.
+Known providers: ${Object.keys(DNS_PROVIDERS).join(", ")}; any other lego provider works by its name.
+The token comes from --token-stdin or $LANDFALL_SECRET_TOKEN: one value, or KEY=value lines (Route 53, other providers).
+It is written to ${TRAEFIK_DIR}/${DNS_ENV} (mode 600) and nowhere else. off goes back to the HTTP challenge.
+lf undo reverts both; revoke an old token at your provider yourself.`,
+  options: {
+    server: serverOpt,
+    "token-stdin": { type: "boolean", desc: "read the token (or KEY=value lines) from stdin" },
+    token: { type: "string", desc: "the token; prefer --token-stdin or $LANDFALL_SECRET_TOKEN (argv shows in ps)" },
+    json: { type: "boolean", desc: "machine-readable output (status)" },
+  },
+  async run([provider], o) {
+    const { name, server } = serverTarget(o);
+    if (!provider) {
+      const v = { server: name, challenge: server.dns ? "dns" : "http", provider: server.dns?.provider ?? null, vars: server.dns?.vars ?? [] };
+      if (o.json) return void printJson(v);
+      if (!server.dns) return void table([["challenge", "HTTP (each server answers Let's Encrypt on port 80)"]]);
+      return void table([
+        ["challenge", `DNS via ${server.dns.provider}`],
+        ["credentials", `${server.dns.vars.join(", ")} in ${TRAEFIK_DIR}/${DNS_ENV}`],
+      ]);
+    }
+    if (provider === "off") {
+      notTenant(name, server, "lf traefik dns");
+      if (!(await confirm(`Switch traefik on ${name} back to the HTTP challenge and delete its DNS credentials? Requests fail for a moment.`))) return;
+      await setupTraefik(name, server, { dashboardUser: DEFAULT_USER, dns: null });
+      return info(c.dim("certificates renew over port 80 from now on; revoke the token at your DNS provider if you no longer need it"));
+    }
+    checkDnsProvider(provider);
+    const text: string | undefined = o["token-stdin"] ? await readStdin() : o.token;
+    if (text === undefined) return fail(`give the token: printf %s "$TOKEN" | lf traefik dns ${provider} --token-stdin (or $LANDFALL_SECRET_TOKEN)`);
+    const vars = parseDnsToken(provider, text);
+    notTenant(name, server, "lf traefik dns");
+    if (!(await confirm(`Rewrite and restart traefik on ${name} to get certificates by DNS challenge (${provider})? Requests fail for a moment.`))) return;
+    await setupTraefik(name, server, { dashboardUser: DEFAULT_USER, dns: { provider, vars: Object.keys(vars) }, dnsEnv: vars });
+    info(c.dim(`new certificates and renewals use ${provider}'s API; lf certs${o.server ? ` -s ${name}` : ""} shows them`));
+  },
+});
+
+export const traefikBehind = defineCommand({
+  name: "traefik behind",
+  args: "[<address>...|off]",
+  summary: `Show or set the load balancer or proxy in front of Traefik.
+
+Traefik then believes these addresses (IPs or CIDR ranges) about the client: X-Forwarded-For and X-Forwarded-Proto,
+and with --proxy-protocol the PROXY protocol header. Sites with x-landfall.tls: lb are served over plain HTTP on
+port 80: the balancer ends TLS. off trusts no one again. lf undo reverts both.`,
+  options: {
+    server: serverOpt,
+    "proxy-protocol": { type: "boolean", desc: "the balancer speaks the PROXY protocol (TCP balancers, e.g. Hetzner's with proxyprotocol on)" },
+    json: { type: "boolean", desc: "machine-readable output (status)" },
+  },
+  async run(args, o) {
+    const { name, server } = serverTarget(o);
+    if (!args.length) {
+      const b = server.behind;
+      if (o.json) return void printJson({ server: name, behind: b?.ips ?? [], proxyProtocol: !!b?.proxyProtocol });
+      if (!b) return void table([["behind", "nothing: clients reach Traefik directly"]]);
+      return void table([
+        ["behind", b.ips.join(", ")],
+        ["PROXY protocol", b.proxyProtocol ? "yes" : "no"],
+      ]);
+    }
+    if (args.length === 1 && args[0] === "off") {
+      notTenant(name, server, "lf traefik behind");
+      if (!(await confirm(`Rewrite and restart traefik on ${name} without the load balancer? Sites with x-landfall.tls: lb then redirect to HTTPS.`))) return;
+      return setupTraefik(name, server, { dashboardUser: DEFAULT_USER, behind: null });
+    }
+    const ips = checkBehind(args);
+    notTenant(name, server, "lf traefik behind");
+    const pp = o["proxy-protocol"] ? " with the PROXY protocol" : "";
+    if (!(await confirm(`Rewrite and restart traefik on ${name} to trust ${ips.join(", ")}${pp}? Requests fail for a moment.`))) return;
+    await setupTraefik(name, server, { dashboardUser: DEFAULT_USER, behind: { ips, ...(o["proxy-protocol"] && { proxyProtocol: true }) } });
+    if (o["proxy-protocol"]) warn("from now on only the balancer may connect with a PROXY header; direct requests from these addresses without one fail");
   },
 });
 

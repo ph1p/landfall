@@ -18,6 +18,13 @@ const HEALTH_WORD: Record<GroupSiteView["health"], string> = {
   down: "a server is unreachable or the site is not running there",
 };
 
+const TLS_WORD: Record<GroupSiteView["tls"], string> = {
+  http: "Every server asks Let's Encrypt for its own certificate over port 80: only the one DNS points at gets it. Use lf traefik dns on each server.",
+  dns: "Every server gets its certificates by DNS challenge (lf traefik dns).",
+  lb: "A load balancer in front ends TLS (lf traefik behind).",
+  edge: "An edge server ends TLS.",
+};
+
 /** The groups landfall knows: from this folder's and the remembered projects' .landfall.json. */
 export const knownGroups = () => S.state.groups ?? [];
 
@@ -154,7 +161,7 @@ export function GroupView({ site }: { site: string }) {
         <div className="px-4.5 py-3.5 text-md">
           {v.domains.length ? v.domains.join(" · ") : <span className="faint">none</span>}
           <p className="dim text-sm mt-2 mb-0">
-            Every server serves them and asks Let's Encrypt for its own certificate. Your DNS decides which server a visitor reaches.{" "}
+            {TLS_WORD[v.tls]} Your DNS or load balancer decides which server a visitor reaches.{" "}
             <a href={DOCS} target="_blank" rel="noreferrer">
               How groups work
             </a>

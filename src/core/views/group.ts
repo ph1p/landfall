@@ -5,6 +5,7 @@ import { overview, type Overview } from "../server/overview";
 import { currentRelease } from "../site/meta";
 import { scaleView } from "../site/scale";
 import { statusKind } from "../site/status";
+import { certMode } from "../traefik/dns";
 
 /** One server of a group. */
 export interface GroupServer {
@@ -32,7 +33,8 @@ export interface GroupSiteView {
   primary: string;
   /** The domains of the site, as the primary serves them. */
   domains: string[];
-  /** How certificates are made: "http" (each server asks Let's Encrypt itself) until the edge and DNS come. */
+  /** How certificates are made: "http" (each server answers Let's Encrypt on port 80), "dns" (lf traefik dns on every
+   * server), "lb" (lf traefik behind on every server: the balancer ends TLS). Mixed settings count as "http". */
   tls: "http" | "dns" | "lb" | "edge";
   servers: GroupServer[];
   /** Where a server differs from the primary: another release or scale, or no site at all. */
@@ -50,7 +52,7 @@ const scaleText = (r: Record<string, number>) =>
     .join(" ") || "none";
 
 /** The group view from each server's overview (or the error reaching it). No I/O: the tests call it directly. */
-export function groupViewOf(site: string, reads: { server: string; overview?: Overview; error?: string }[]): GroupSiteView {
+export function groupViewOf(site: string, reads: { server: string; overview?: Overview; error?: string }[], tls: GroupSiteView["tls"] = "http"): GroupSiteView {
   const servers: GroupServer[] = reads.map(({ server, overview: o, error }) => {
     if (!o) return { server, reachable: false, error: error ?? "no answer", state: "unreachable", replicas: {}, pinned: [] };
     const st = o.sites.find((s) => s.meta.name === site);
@@ -84,7 +86,7 @@ export function groupViewOf(site: string, reads: { server: string; overview?: Ov
     site,
     primary: primary?.server ?? "",
     domains: main?.domains ?? reads.flatMap((r) => r.overview?.sites.find((s) => s.meta.name === site)?.domains ?? []).filter((d, i, a) => a.indexOf(d) === i),
-    tls: "http",
+    tls,
     servers,
     drift,
     health: down ? "down" : drift.length ? "drift" : "ok",
@@ -111,7 +113,8 @@ export async function groupView(site: string, servers: { name: string; server: S
       }
     }),
   );
-  return groupViewOf(site, reads);
+  const modes = new Set(servers.map(({ server }) => certMode(server)));
+  return groupViewOf(site, reads, modes.size === 1 ? [...modes][0] : "http");
 }
 
 /** A group the web UI lists: a site, its servers and the project folder whose .landfall.json names them. */

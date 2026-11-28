@@ -750,7 +750,14 @@ export interface TraefikOpts {
   dashboard?: { host: string; htpasswd: string };
   /** A tenant's Traefik: TLS passed through from the central one, on 127.0.0.1:port only. */
   tenant?: { uid: number; port: number; trustedIP: string };
+  /** Certificates by DNS challenge with this lego provider; its credentials are in dns.env beside the compose file. */
+  dnsProvider?: string;
+  /** A load balancer or proxy in front: Traefik believes these addresses about the client (and their PROXY protocol). */
+  behind?: { ips: string[]; proxyProtocol?: boolean };
 }
+
+/** The file beside Traefik's compose file with the DNS provider's credentials (lf traefik dns), mode 600. */
+export const DNS_ENV = "dns.env";
 
 /** dynamic/landfall.yml: hosts no router serves get no certificate, so they look like nothing is there. */
 export const TLS_FILE = `# managed by landfall — rewritten by \`lf traefik setup\`; other files in this folder are yours
@@ -763,7 +770,8 @@ tls:
 
 export function traefikCompose(o: TraefikOpts): string {
   const t = o.tenant;
-  if (t) o = { ...o, hostNetwork: false, http3: false, dashboard: undefined };
+  if (t) o = { ...o, hostNetwork: false, http3: false, dashboard: undefined, dnsProvider: undefined, behind: undefined };
+  const b = o.behind?.ips.length ? o.behind : undefined;
   const cmd = [
     "--providers.docker=true",
     "--providers.docker.exposedbydefault=false",
@@ -779,10 +787,23 @@ export function traefikCompose(o: TraefikOpts): string {
     "--entrypoints.websecure.address=:443",
     // Only the central Traefik's address may say who the client is: any other, and a container could fake it.
     ...(t ? [`--entrypoints.websecure.proxyProtocol.trustedIPs=${t.trustedIP}`] : []),
+    ...(b
+      ? [
+          ...["web", "websecure"].map((e) => `--entrypoints.${e}.forwardedHeaders.trustedIPs=${b.ips.join(",")}`),
+          ...(b.proxyProtocol ? ["web", "websecure"].map((e) => `--entrypoints.${e}.proxyProtocol.trustedIPs=${b.ips.join(",")}`) : []),
+          // Routers on web (x-landfall.tls: lb) come before the redirect to HTTPS: the balancer already ended TLS.
+          "--entrypoints.web.http.redirections.entrypoint.priority=1",
+        ]
+      : []),
     "--entrypoints.websecure.http.tls.certresolver=le",
     "--certificatesresolvers.le.acme.storage=/letsencrypt/acme.json",
     // Port 80 belongs to the central Traefik: a tenant proves its domains over TLS.
-    t ? "--certificatesresolvers.le.acme.tlschallenge=true" : "--certificatesresolvers.le.acme.httpchallenge.entrypoint=web",
+    // A DNS challenge needs no port at all: every server of a group gets its certificate, whichever one DNS points at.
+    t
+      ? "--certificatesresolvers.le.acme.tlschallenge=true"
+      : o.dnsProvider
+        ? `--certificatesresolvers.le.acme.dnschallenge.provider=${o.dnsProvider}`
+        : "--certificatesresolvers.le.acme.httpchallenge.entrypoint=web",
     "--log.level=INFO",
     // JSON lines: lf traffic aggregates them on the server; plain log lines without color codes for lf certs.
     ...(o.accessLog === false ? [] : ACCESS_LOG_FLAGS),
@@ -820,7 +841,7 @@ services:
     image: ${o.image}
     container_name: traefik
     restart: unless-stopped
-    command:
+${o.dnsProvider ? `    env_file:\n      - ./${DNS_ENV}\n` : ""}    command:
 ${cmd.map((c) => `      - ${yamlStr(c)}`).join("\n")}
 ${
   o.hostNetwork

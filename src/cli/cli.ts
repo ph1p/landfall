@@ -83,6 +83,8 @@ function help(print: (text: string) => void = console.log) {
         "traefik dashboard",
         "traefik logs",
         "traefik access-log",
+        "traefik dns",
+        "traefik behind",
         "traefik strict-tls",
         "traefik restart",
         "traefik rm",

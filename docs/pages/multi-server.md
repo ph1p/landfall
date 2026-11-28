@@ -77,17 +77,36 @@ To fix drift today, deploy the same commit to the server that differs:
 lf deploy -s vps2
 ```
 
+## Certificates
+
+With the default HTTP challenge, Let's Encrypt asks the server DNS points at. The other servers never get a certificate.
+Pick one of these on every server of the group:
+
+```sh
+# each server gets its certificates through your DNS provider's API
+printf %s "$CF_TOKEN" | lf traefik dns cloudflare --token-stdin -s vps1
+printf %s "$CF_TOKEN" | lf traefik dns cloudflare --token-stdin -s vps2
+# or: a load balancer ends TLS and sends HTTP to the servers
+lf traefik behind 10.0.0.0/16 -s vps1
+lf traefik behind 10.0.0.0/16 -s vps2
+```
+
+- With a load balancer that ends TLS, mark the services `tls: lb` in `x-landfall` ([Compose sites](compose.md#tls-at-a-load-balancer)).
+- `lf sites info` shows the group's `tls`: `dns` or `lb` when every server uses it, else `http`.
+- See [Traefik: Certificates](traefik.md#certificates).
+
 ## In the web UI
 
 - The sidebar lists each group under **Groups**, with a dot for its health: green ok, yellow drift, red down.
 - A site row that belongs to a group shows a **group** badge. It opens the group.
-- The group view shows each server's release, state and replicas, the drift and the domains.
+- The group view shows each server's release, state and replicas, the drift, the domains and how they get certificates.
+- A server's Traefik settings have a **Certificates** card: DNS challenge or load balancer.
   **Check each server** runs `lf check -s <servers> <site>`.
 - The web UI finds groups in the `.landfall.json` of the folder it started in and of the projects you deployed from.
 
 ## Limits
 
 - No deploy to the whole group yet. Deploy to each server with `-s`.
-- Every server serves the domains and asks Let's Encrypt for its own certificate. Your DNS decides which server a visitor reaches.
+- Every server serves the domains. Your DNS or load balancer decides which server a visitor reaches.
 - No groups for tenant logins.
 - Volumes are not shared between servers.

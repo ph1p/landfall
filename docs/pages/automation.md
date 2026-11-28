@@ -29,7 +29,7 @@ This page is the contract for running `lf` unattended. For CI, see also [Deploy 
 | servers | `server list`, `server info`, `server upgrade`, `server config`, `server domain`, `config`, `tenant ls`, `tenant rights` |
 | monitoring | `stats`, `disk`, `traffic`, `certs` |
 | system | `system`, `services`, `keys`, `users`, `swap`, `log-limit`, `security`, `firewall` |
-| maintenance | `updates`, `scan`, `prune`, `traefik status`, `traefik access-log`, `traefik strict-tls`, `redirects`, `history` |
+| maintenance | `updates`, `scan`, `prune`, `traefik status`, `traefik access-log`, `traefik strict-tls`, `traefik dns`, `traefik behind`, `redirects`, `history` |
 | plugins | `plugins`, `analytics report`, `analytics path`, `analytics events`, `analytics vitals`, `analytics funnels`, `analytics storage`, `exposure check`, `fail2ban` (alias `bans`), `trivy`, `trivy images`, `trivy files`, and `lf <plugin>` for a plugin that prints its web UI section |
 
 - `ls --others` adds containers landfall did not deploy: `{sites, others}`.
@@ -47,8 +47,10 @@ This page is the contract for running `lf` unattended. For CI, see also [Deploy 
 - `traefik strict-tls` prints `{container, own, unknownHosts}`, with `unknownHosts` as in `traefik status`.
 - `traffic <site>` lists `ips`, each with `count` and `errors` (answers 400-405 outside `/_lf/`, what fail2ban's `landfall-http` jail counts). `f2bWeb` is `true` when `lf fail2ban web on` is in place, never for a tenant login.
 - `fail2ban web` prints `{fail2ban, on, flood, ignore, mode, stale, jails, noIpv6}`, and `problem` when `web on` would refuse. `mode` is `bridge` or `host`; `stale` means the jails read the log of a Traefik that is gone.
+- `traefik dns` prints `{server, challenge, provider, vars}`. `challenge` is `http` or `dns`; `vars` are the variable names, never their values.
+- `traefik behind` prints `{server, behind, proxyProtocol}`. `behind` lists the trusted addresses.
 - `traefik access-log` prints `{container, own, accessLog, log}`. `log` is as in `traffic`, or `null` without a proxy.
-- `sites info` on a [group](multi-server.md) prints a `GroupSiteView`: `{site, primary, domains, tls, servers, drift, health}`. Each server has `server`, `reachable`, `release`, `state` (`missing` without the site, `unreachable` with `error`), `replicas` and `pinned`. `drift` lists `{kind, server, detail}`, `kind` one of `release`, `scale`, `missing`. `health` is `ok`, `drift` or `down`.
+- `sites info` on a [group](multi-server.md) prints a `GroupSiteView`: `{site, primary, domains, tls, servers, drift, health}`. Each server has `server`, `reachable`, `release`, `state` (`missing` without the site, `unreachable` with `error`), `replicas` and `pinned`. `drift` lists `{kind, server, detail}`, `kind` one of `release`, `scale`, `missing`. `health` is `ok`, `drift` or `down`. `tls` is `dns` or `lb` when every server uses it, else `http`.
 - `ls` and `sites info` add `scale` to a site that uses replicas, rolling deploys or a split: per service, its `replicas` wanted and `running`.
 - `autodeploy` prints `{site, server, enabled, every, env, rule, url, dir, last, log, cron}`. `last` is the last commit it looked at: `{sha, result, at, ref}`, `result` one of `deployed`, `deploying`, `failed`, `running`, `older`, `skipped-config`. `cron` is missing when the crontab has no line for it.
 - `refs` prints `{repo, url, envs}`. Each environment has `env`, `site`, `server`, `rule`, `ruleText`, `matching` (tags newest first, then branches), `running` (`null`: no release; missing: never deployed), `newest`, `behind` (commits), `auto` (the interval, when it [deploys itself](git.md#auto-deploy-the-server-deploys-new-commits)) and `error` when its server cannot be read.
@@ -112,6 +114,7 @@ Without a terminal landfall does not check for a newer version of itself; `LANDF
 - `lf users rm`, `lf users passwd`
 - `lf swap off`, `lf services restart`, plain restarts
 - `lf traefik access-log clear` (the emptied log is gone)
+- a DNS token replaced or removed by `lf traefik dns` stays valid at the provider: revoke it there
 - `lf server uninstall`
 - `lf tenant rm --purge` (the tenant's user, sites, volumes and images are deleted)
 - the packages `lf tenant add` installs on the first tenant, and `lf tenant off --remove-packages` removing them

@@ -71,9 +71,9 @@ export function tokenize(cmd: Command, argv: string[]) {
 export function parse(cmd: Command, argv: string[]) {
   try {
     const { values, positionals, rest } = tokenize(cmd, argv);
-    // Passwords may come from the environment instead: argv shows in `ps`.
+    // Passwords and tokens may come from the environment instead: argv shows in `ps`.
     for (const k of Object.keys(cmd.options ?? {})) {
-      if (/(^|-)password$/.test(k) && values[k] === undefined && process.env[secretEnv(k)]) values[k] = process.env[secretEnv(k)];
+      if (/(^|-)(password|token)$/.test(k) && values[k] === undefined && process.env[secretEnv(k)]) values[k] = process.env[secretEnv(k)];
     }
     return { values: values as Record<string, any>, positionals, rest };
   } catch (e: any) {

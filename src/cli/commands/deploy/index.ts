@@ -422,6 +422,11 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
           vols = folderVolumes(prepared.config, prev?.volumes);
           const a = analyze(prepared.config, prepared.dir, (d) => expandDomain(d, server), { auto: kind === "compose", tenant: !!server.tenant });
           for (const w of a.warnings) warn(w);
+          const lb = a.services.filter((s) => s.tls === "lb").map((s) => s.name);
+          if (lb.length && !server.behind)
+            warn(
+              `${lb.join(", ")} ${lb.length > 1 ? "have" : "has"} tls: lb, but traefik on ${serverName} trusts no load balancer: \`lf traefik behind <address>\` first, or visitors get redirected to HTTPS`,
+            );
           if (a.auto && a.services.some(routed))
             info(c.dim(`no x-landfall in ${compose ?? "compose.yaml"}: routing the HTTP ports it publishes or exposes (\`lf init\` writes them down)`));
           for (const n of a.notes) info(c.dim(n));

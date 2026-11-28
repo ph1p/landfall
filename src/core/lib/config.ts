@@ -41,6 +41,13 @@ export interface Server {
   rootAlias?: string;
   /** The cloud provider, where the user set it: an id from facts.ts CLOUDS, or "none". Unset: detected on the server. */
   cloud?: string;
+  /**
+   * Certificates by DNS challenge (`lf traefik dns`): the lego provider and the names of its variables. The values
+   * stay on the server, in traefik/dns.env; never here.
+   */
+  dns?: { provider: string; vars: string[] };
+  /** Traefik sits behind a load balancer or proxy (`lf traefik behind`): the addresses it trusts for the client's address. */
+  behind?: { ips: string[]; proxyProtocol?: boolean };
   /** Traefik dashboard, remembered so re-running traefik setup keeps it. */
   dashboard?: { host: string; user: string; htpasswd: string };
   /** This login is a tenant (`lf tenant add`): its own root and rootless Docker. Its domains stay on the server. */
