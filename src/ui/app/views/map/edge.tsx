@@ -49,7 +49,7 @@ export function Edge({ e, g, on, off }: { e: GraphEdge; g: Map<string, GraphNode
   const y2 = anchor(b);
   // Neighbouring columns: right angles, so a proxy's routes share one trunk. Longer reaches curve.
   // An edge reaches across servers: it curves, so it never joins a proxy's trunk.
-  const near = !back && x2 - x1 <= 60 && e.kind !== "edge";
+  const near = !back && x2 - x1 <= 60 && e.kind !== "edge" && e.kind !== "pin";
   const dx = Math.max(40, Math.abs(x2 - x1) / 2) * (back ? -1 : 1);
   const d = near ? elbow(x1, y1, x1 + (x2 - x1) / 2, x2, y2) : `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
   const ghost = b.kind === "add";
@@ -68,7 +68,9 @@ export function Edge({ e, g, on, off }: { e: GraphEdge; g: Map<string, GraphNode
       <title>
         {e.kind === "edge"
           ? `${a.server}'s Traefik is the edge of ${b.label}: it sends requests to ${b.server}${e.health ? "" : " (off now)"}`
-          : `${a.label} → ${b.label} (${e.kind})`}
+          : e.kind === "pin"
+            ? `${b.label} runs on ${b.server} only: ${a.label} on ${a.server} reaches it at ${b.server}'s private address`
+            : `${a.label} → ${b.label} (${e.kind})`}
       </title>
     </path>
   );

@@ -127,6 +127,7 @@ Undoable with lf undo.`,
       const count = checkInt(value, `replicas of ${service}`, 0, MAX_REPLICAS);
       if (count > 1 && s!.named) fail(`${service} sets container_name, so it runs only once: remove container_name from compose.yaml first`);
       if (count > 1 && s!.published) fail(`${service} publishes ports on the server, so it runs only once: drop x-landfall.publish first`);
+      if (count > 1 && s!.pin) fail(`${service} is pinned to ${s!.pin.server}, so it runs only once there`);
       next[service] = count;
     }
     const said = Object.entries(next).map(([k, v]) => `${k}=${v ?? "default"}`);

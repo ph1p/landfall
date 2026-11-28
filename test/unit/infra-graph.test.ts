@@ -193,6 +193,32 @@ describe("infraGraph", () => {
     expect(g.nodes.find((n) => n.id === "site:a:blog")?.sub).toContain("group");
   });
 
+  it("links a site's copies on the other servers to the service pinned to one of them", () => {
+    const release = {
+      id: "1",
+      at: "",
+      services: [
+        { name: "web", networks: [] },
+        { name: "db", networks: [], pin: { server: "a", expose: [5432] } },
+      ],
+    };
+    const on = (name: string, services: string[]): ServerInput => ({
+      name,
+      target: name,
+      reach: "ok",
+      overview: overview({
+        sites: [
+          site("blog", {
+            meta: { name: "blog", volumes: [], current: "1", releases: [release], group: { servers: ["a", "b"], self: name, ips: { a: "10.0.0.2" } } } as never,
+            services: services.map((x) => ({ service: x, container: `blog-${x}-1`, status: "Up 2 hours" })),
+          }),
+        ],
+      }),
+    });
+    const g = infraGraph([on("a", ["web", "db"]), on("b", ["web"])], []);
+    expect(g.edges.filter((e) => e.kind === "pin").map((e) => e.id)).toEqual(["pin:site:b:blog>service:a:blog:db"]);
+  });
+
   it("links an edge's Traefik to the site's copies it sends requests to; off ones grey", () => {
     const on = (name: string): ServerInput => ({
       name,

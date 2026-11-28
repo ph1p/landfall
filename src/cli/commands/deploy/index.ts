@@ -475,6 +475,9 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
         let release: Release,
           domains: string[],
           redirects: string[] = [];
+        // Where pinned services run: the group's primary (with --partial, the one site.json names), and its private address.
+        const primary = groupNames?.[0] ?? (o.partial ? prev?.group?.servers[0] : undefined) ?? serverName;
+        let pinIp: string | undefined;
         // Each server's part: its site as read, its .env, its volumes, and the domains it takes from other sites.
         const per = targets.map((t, i) => ({ ...t, site: sites[i], env: envs[i], vols: [] as string[], move: async () => {} }));
         // Images built here and (maybe partly) sent: a failed deploy takes them off the servers again.
@@ -522,8 +525,27 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
             info(c.dim(`no x-landfall in ${compose ?? "compose.yaml"}: routing the HTTP ports it publishes or exposes (\`lf init\` writes them down)`));
           for (const n of a.notes) info(c.dim(n));
           if (a.errors.length) fail(`${compose ?? "compose.yaml"} cannot be deployed:\n${a.errors.map((e) => `  - ${e}`).join("\n")}`);
+          // A pinned service runs on the group's primary only (it switches first); the others reach it at its private address.
+          const pinned = a.services.filter((s) => s.pin);
+          for (const s of pinned) {
+            if (s.pin!.server !== "primary" && s.pin!.server !== primary)
+              fail(`${s.name} is pinned to ${s.pin!.server}, but ${primary} is the primary: pin it to primary, or put ${s.pin!.server} first in servers`);
+            s.pin!.server = primary;
+          }
+          const spread = pinned.length > 0 && (!!group || primary !== serverName);
+          pinIp = spread ? resolveServer(primary).server.privateIp : undefined;
+          if (spread && !pinIp)
+            fail(
+              `${pinned.map((s) => s.name).join(", ")} ${pinned.length > 1 ? "are" : "is"} pinned to ${primary}, and the other servers reach it at its private address: lf server config ${primary} --private-ip <ip>`,
+            );
           // Each server of a group would keep its own copy of the data: refused unless the compose file says that is fine.
-          const kept = group ? groupVolumes(prepared.config, siteDir(name)) : [];
+          const kept = group
+            ? groupVolumes(
+                prepared.config,
+                siteDir(name),
+                pinned.map((s) => s.name),
+              )
+            : [];
           if (kept.length)
             fail(
               `${name} keeps data on the server, and each server of the group would get its own copy:\n${kept.map((k) => `  - ${k}`).join("\n")}\nkeep the data outside the servers (a database server, object storage), or mark a volume x-landfall: { local: true } if each server may start empty`,
@@ -645,7 +667,7 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
           redirects: redirects.length ? redirects : undefined,
           auth: withLogin(t.site.meta?.auth, login),
           volumes: t.vols.length ? t.vols : undefined,
-          group: groupMeta(t.site.meta?.group, groupNames, !!o.partial),
+          group: pinGroup(groupMeta(t.site.meta?.group, groupNames, !!o.partial), t.name, pinIp ? { [primary]: pinIp } : undefined),
           current: id,
           releases: [...(t.site.meta?.releases ?? []), release],
           createdAt: t.site.meta?.createdAt ?? now,
@@ -813,6 +835,13 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
 
 export { planDeploy } from "./plan";
 export { nextReleaseId, releaseId } from "./release";
+
+/** The group as site.json keeps it: with this server's name and where the pinned services run, when the release has any. */
+export function pinGroup(g: SiteMeta["group"], self: string, ips: Record<string, string> | undefined): SiteMeta["group"] {
+  if (!g) return g;
+  const { self: _, ips: __, ...rest } = g;
+  return ips ? { ...rest, self, ips } : rest;
+}
 
 /** site.json's group after a deploy: the whole group (also when --partial leaves a server out), and the servers that left it. */
 export function groupMeta(old: SiteMeta["group"], servers: string[] | undefined, partial: boolean): SiteMeta["group"] {

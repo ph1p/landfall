@@ -71,7 +71,7 @@ What happens, in order:
 Each server keeps its own volumes. A site whose data lives on the server would get a different copy on each one.
 So a group deploy refuses:
 
-- a named volume, unless you mark it as fine to start empty on each server;
+- a named volume, unless you mark it as fine to start empty on each server, or its service runs on the primary only;
 - a writable bind mount outside the release folder, like `/srv/uploads`.
 
 Keep the data outside the servers (a database server, object storage).
@@ -83,6 +83,29 @@ volumes:
     x-landfall:
       local: true
 ```
+
+### Run a service on the primary only
+
+A database can stay on one server of the group: pin it to the primary.
+Its volume then lives on the primary, and the group deploy accepts it.
+
+```yaml
+services:
+  db:
+    image: postgres:17
+    volumes: [pg:/var/lib/postgresql/data]
+    x-landfall:
+      server: primary
+      expose: [5432]
+```
+
+- `server` is `primary`, or the primary's name. The primary is the first of `servers`.
+- `expose` lists the ports the other servers reach it on. Without it, compose's `expose:` counts.
+- The primary publishes these ports on its private address only. Set it with `lf server config <primary> --private-ip <ip>`.
+- On the other servers the service runs no container. Services on its network reach it by its name, as on the primary.
+- It runs once: no `deploy.replicas`, `lf scale` or autoscale above 1. It cannot be routed.
+- `lf tunnel` and `lf volume` reach it on the primary.
+- Only the private network should reach these ports. Keep them closed in your cloud firewall.
 
 A group deploy also refuses domains that get certificates by HTTP challenge. See [Certificates](#certificates).
 
@@ -337,6 +360,7 @@ lf undo 4 -s vps2
 - A server's private address is in its Settings, next to **private address**. Change runs `lf server config <server> --private-ip <ip>`.
 - On the map, a dotted line links the site's copies on the servers of the group. Selecting one lights the others.
 - On the map, the edge's Traefik links to each copy it sends requests to. A server turned off there has a grey line.
+- On the map, a dashed line links the copies on the other servers to a service that runs on the primary only.
 - The web UI finds groups in the `.landfall.json` of the folder it started in and of the projects you deployed from.
 
 ## Limits

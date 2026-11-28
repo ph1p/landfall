@@ -38,3 +38,6 @@ export const sparkline = (values: number[]) => {
 
 /** A change in percent as +12% or -3%; null (nothing to compare with) as new. */
 export const changeText = (c: number | null) => (c == null ? "new" : `${c > 0 ? "+" : ""}${c}%`);
+
+/** An IP address as the host of a host:port pair: an IPv6 address in brackets. */
+export const ipHost = (ip: string) => (ip.includes(":") ? `[${ip}]` : ip);

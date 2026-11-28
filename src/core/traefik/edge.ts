@@ -2,6 +2,7 @@ import { isIP } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Server } from "../lib/config";
 import { fail } from "../lib/fail";
+import { ipHost } from "../lib/format";
 import { currentRelease, type SiteMeta } from "../site/meta";
 import { mainService, siteHosts } from "../site/routing";
 import { isCidr } from "../site/x-landfall";
@@ -116,11 +117,7 @@ export function edgeFile(st: EdgeState): string {
   else {
     lines.push("        servers:");
     // A weight of 1 is Traefik's default: left out, so a Traefik without per-server weights reads the file too.
-    for (const m of on)
-      lines.push(
-        `          - url: ${yamlStr(`http://${m.ip.includes(":") ? `[${m.ip}]` : m.ip}:80`)}`,
-        ...(m.weight !== 1 ? [`            weight: ${m.weight}`] : []),
-      );
+    for (const m of on) lines.push(`          - url: ${yamlStr(`http://${ipHost(m.ip)}:80`)}`, ...(m.weight !== 1 ? [`            weight: ${m.weight}`] : []));
   }
   return lines.join("\n") + "\n";
 }
@@ -191,7 +188,7 @@ export function edgeView(edge: string, st: EdgeState, status?: Record<string, st
     edge,
     hosts: st.hosts,
     servers: st.servers.map((m) => {
-      const s = status?.[`http://${m.ip.includes(":") ? `[${m.ip}]` : m.ip}:80`];
+      const s = status?.[`http://${ipHost(m.ip)}:80`];
       return { ...m, ...(s && { healthy: s === "UP" }) };
     }),
     healthcheck: st.health?.path ?? null,

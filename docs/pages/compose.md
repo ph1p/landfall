@@ -117,6 +117,19 @@ x-landfall:
 
 See [Scaling and load balancing](scaling.md).
 
+### One server of a group
+
+In a group of servers, `server: primary` runs a service on the primary only.
+`expose` lists the ports the other servers reach it on.
+
+```yaml
+x-landfall:
+  server: primary
+  expose: [5432]
+```
+
+See [Several servers](multi-server.md#run-a-service-on-the-primary-only).
+
 ### TLS at a load balancer
 
 `tls: lb` serves a service over plain HTTP on port 80, with no certificate and no redirect to HTTPS.

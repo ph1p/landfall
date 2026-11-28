@@ -145,12 +145,14 @@ export function analyze(config: any, dir: string, expand: (d: string) => string 
       const routes = readRoutes(name, x.routes, expand, errors);
       const priv = readPrivate(name, x.private, errors);
       const expose: string[] = (svc.expose ?? []).map(String);
-      // A lone expose: is the port, unless routes or private ports say there are several.
-      const port = x.port ?? (expose.length === 1 && x.routes === undefined && x.private === undefined ? expose[0].replace(/\/tcp$/, "") : undefined);
+      // A lone expose: is the port, unless routes or private ports say there are several, or it is a pinned service's.
+      const port =
+        x.port ??
+        (expose.length === 1 && x.routes === undefined && x.private === undefined && x.server === undefined ? expose[0].replace(/\/tcp$/, "") : undefined);
       const n = toPort(port);
       if (n !== undefined) s.port = n;
       else if (x.port !== undefined) errors.push(`${name}: x-landfall.port must be a port number, got ${JSON.stringify(x.port)}`);
-      else if (x.domains || (!x.publish && !routes.length && !priv))
+      else if (x.domains || (!x.publish && !routes.length && !priv && x.server === undefined))
         errors.push(`${name}: x-landfall needs the port Traefik should send requests to, like x-landfall: { port: 3000 }`);
       if (x.domains !== undefined) {
         const ds = readDomains(x.domains, expand);
@@ -191,6 +193,18 @@ export function analyze(config: any, dir: string, expand: (d: string) => string 
         else if (s.port === undefined) errors.push(`${name}: x-landfall.tls applies to x-landfall.port, which it has none of`);
         else s.tls = "lb";
       }
+      if (x.server !== undefined) {
+        const ports = [x.expose ?? expose].flat().map((p) => toPort(String(p).replace(/\/tcp$/, "")));
+        if (typeof x.server !== "string" || !x.server)
+          errors.push(`${name}: x-landfall.server is the server it runs on in a group: primary, or the primary's name`);
+        else if (o.tenant) errors.push(`${name}: x-landfall.server pins it to one server of a group; a tenant deploys to one server`);
+        else if (routed(s)) errors.push(`${name}: a service pinned to one server cannot be routed: route the services that run on every server`);
+        else if (!ports.length || ports.includes(undefined))
+          errors.push(
+            `${name}: x-landfall.server needs the ports the other servers reach it on, like x-landfall: { expose: [5432] } (or expose: in compose.yaml)`,
+          );
+        else s.pin = { server: x.server, expose: ports as number[] };
+      } else if (x.expose !== undefined) errors.push(`${name}: x-landfall.expose is for a service pinned with x-landfall.server`);
       if (x.publish) s.published = true;
       if (priv && Object.keys(priv.ports).length) s.private = priv.ports;
       if (priv && Object.keys(priv.paths).length) s.paths = priv.paths;
@@ -244,6 +258,7 @@ export function analyze(config: any, dir: string, expand: (d: string) => string 
     }
     if (svc.healthcheck && !svc.healthcheck.disable) s.healthcheck = true;
     const many = (s.replicas ?? 1) > 1;
+    if (many && s.pin) errors.push(`${name} is pinned to one server, where it publishes its ports: it runs once, not ${s.replicas} times`);
     if (many && s.named) errors.push(`${name} runs ${s.replicas} containers but sets container_name: names are unique, leave it out`);
     if (many && svc.ports?.some((p: any) => p?.published))
       errors.push(`${name} runs ${s.replicas} containers but publishes ports on the server: only one can bind a port`);

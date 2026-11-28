@@ -2,6 +2,7 @@
 // laid out in columns. No node imports: the web page builds it from the overviews it already reads.
 import type { Overview, Unrouted } from "../server/overview";
 import type { Remembered } from "../deploy/remembered";
+import { currentRelease } from "../site/meta";
 import { statusKind, worse, type StatusKind } from "../site/status";
 
 export type NodeKind =
@@ -37,7 +38,7 @@ export interface GraphNode {
   ref?: string;
   add?: AddAction;
 }
-export type EdgeKind = "ssh" | "proxy" | "route" | "runs" | "mount" | "serves" | "redirect" | "deploys" | "tunnel" | "passthrough" | "group" | "edge";
+export type EdgeKind = "ssh" | "proxy" | "route" | "runs" | "mount" | "serves" | "redirect" | "deploys" | "tunnel" | "passthrough" | "group" | "edge" | "pin";
 export interface GraphEdge {
   id: string;
   from: string;
@@ -408,6 +409,17 @@ export function infraGraph(servers: ServerInput[], projects: Remembered[], o: Gr
         const [from, to] = [`proxy:${s.name}`, `site:${m.name}:${st.site}`];
         if (ids.has(from) && ids.has(to)) edge(from, to, "edge", m.off || m.drain ? "" : "up");
       }
+
+  // A service pinned to one server of a group: the site's copies on the other servers reach it there.
+  for (const s of servers)
+    for (const site of s.overview?.sites ?? []) {
+      const g = site.meta.group;
+      if (!g?.self) continue;
+      for (const p of currentRelease(site.meta)?.services ?? []) {
+        const [from, to] = [`site:${s.name}:${site.meta.name}`, `service:${p.pin?.server}:${site.meta.name}:${p.name}`];
+        if (p.pin && p.pin.server !== g.self && ids.has(from) && ids.has(to)) edge(from, to, "pin");
+      }
+    }
 
   // Local projects sit beside the site they deploy, below the machine; one that lost its site points at its server.
   const at = new Map(nodes.map((n) => [n.id, n]));

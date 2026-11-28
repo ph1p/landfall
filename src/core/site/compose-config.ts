@@ -17,10 +17,12 @@ export function secretUsers(config: any, keys: string[]): string[] {
  * What keeps data on a server in `config` (`docker compose config`), for a group, where each server would get its
  * own copy: named volumes without x-landfall.local, and writable bind mounts outside the site's folder `dir`.
  */
-export function groupVolumes(config: any, dir: string): string[] {
+export function groupVolumes(config: any, dir: string, pinned: string[] = []): string[] {
   const vols: Record<string, any> = config?.volumes ?? {};
   const out: string[] = [];
   for (const [svc, s] of Object.entries<any>(config?.services ?? {})) {
+    // A pinned service runs on one server: its data is there only.
+    if (pinned.includes(svc)) continue;
     for (const v of s?.volumes ?? []) {
       if (v?.type === "volume" && v.source && !vols[v.source]?.["x-landfall"]?.local) out.push(`${svc} keeps data in the volume ${v.source}`);
       // Sockets (docker.sock) are the host's own, not data.

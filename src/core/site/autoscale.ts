@@ -130,6 +130,7 @@ export function autoscaleBlocker(meta: SiteMeta, service: string, rule: Autoscal
   if (rule.min > rule.max) return `${service}: min ${rule.min} is more than max ${rule.max}`;
   if (rule.max > 1 && s.named) return `${service} sets container_name, so it runs only once: remove container_name from compose.yaml first`;
   if (rule.max > 1 && s.published) return `${service} publishes ports on the server, so it runs only once: drop x-landfall.publish first`;
+  if (rule.max > 1 && s.pin) return `${service} is pinned to ${s.pin.server}, so it runs only once there`;
 }
 
 /** meta with `rules` set (undefined: off) and each autoscaled service's count within its range. */

@@ -1,7 +1,8 @@
 import { EJECT_FILE } from "./compose-config";
-import { builtImage, projectName, SECRETS_DIR, volumeDir, type Release, type RouteOpts, type SiteMeta } from "./meta";
+import { builtImage, projectName, SECRETS_DIR, volumeDir, type Release, type RouteOpts, type Service, type SiteMeta } from "./meta";
 import { routed, routePlan, splitGroups } from "./routing";
 import { redirectLabels, routeLabels, routerLogin, routerName } from "./traefik-labels";
+import { ipHost } from "../lib/format";
 import { fail } from "../lib/term";
 import { autoscaleComment } from "./scale";
 import { composeEscape, OWN_PROXY, yamlStr, type Proxy } from "../ssh/templates";
@@ -37,17 +38,27 @@ function traefikLayer(meta: SiteMeta, r: Release, proxy: Proxy): ServicePart[] {
   const plan = routePlan(r.services, meta.domains);
   const secrets = overrideSecrets(meta);
   const groups = splitGroups(meta, r.services);
+  // A group's pinned services: on their server published on its private address, elsewhere none run and the
+  // others reach them by name at that address. Outside a group (no self) they run like any service.
+  const { self, ips = {} } = meta.group ?? {};
+  const away = (s: Service) => !!(self && s.pin && s.pin.server !== self);
+  const elsewhere = r.services.filter(away);
   return r.services.map((s) => {
     const lines: string[] = [];
     const labels: Record<string, string> = {};
     // A plain compose.yaml publishes its ports for local use; Traefik routes them.
     if (s.unpublish) lines.push("    ports: !reset []");
+    else if (self && s.pin && !away(s)) {
+      lines.push("    ports:", ...s.pin.expose.map((p) => `      - ${q(`${ipHost(ips[self])}:${p}:${p}`)}`));
+    }
     if (secrets.length) lines.push("    secrets:", ...secrets.map((k) => `      - ${q(k)}`));
     // lf scale: the key compose.yaml uses, so Compose never sees two counts.
     // lf autoscale: autoscale.sh finds the count by its comment and changes it in place.
-    const scale = meta.scale?.[s.name];
+    const scale = away(s) ? 0 : meta.scale?.[s.name];
     const mark = meta.autoscale?.[s.name] ? ` ${autoscaleComment(s.name)}` : "";
     if (scale !== undefined) lines.push(...(s.scaleKey ? [`    scale: ${scale}${mark}`] : ["    deploy:", `      replicas: ${scale}${mark}`]));
+    const hosts = away(s) ? [] : elsewhere.filter((p) => p.networks.some((n) => s.networks.includes(n)));
+    if (hosts.length) lines.push("    extra_hosts:", ...hosts.map((p) => `      - ${q(`${p.name}:${ips[p.pin!.server]}`)}`));
     if (routed(s)) {
       lines.push("    networks:", ...s.networks.map((n) => `      ${q(n)}: {}`), `      ${PROXY_KEY}: {}`);
       if (s.own) labels["traefik.docker.network"] = proxy.network;

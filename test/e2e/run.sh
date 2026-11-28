@@ -24,7 +24,7 @@ die() { printf '\033[31mFAIL\033[0m %s\n' "$*"; exit 1; }
 
 # E2E_ONLY="volumes ui" runs setup, then only these sections and the ones whose sites they use.
 SECTIONS="static exposure spa dockerfile secrets environments node image autoscale compose volumes domains main updates stats traffic prune
-  system versions git security traefik remove firewall undo ui fail2ban-web undo-all uninstall tenants multi edge fresh debian dnf"
+  system versions git security traefik remove firewall undo ui fail2ban-web undo-all uninstall tenants multi edge pin fresh debian dnf"
 needs() {
   case $1 in
     environments) echo secrets ;;
@@ -37,6 +37,8 @@ needs() {
     ui) echo dockerfile image domains security ;;
     # The edge sits in front of multi's two servers.
     edge) echo multi ;;
+    # The pinned service runs on multi's first server.
+    pin) echo multi ;;
   esac
 }
 ONLY=" "
@@ -1261,6 +1263,8 @@ for n in m1 m2; do
     || { cat "$WORK/$n.log"; die "setup $n"; }
   trust_test_hosts "$NAME-$n"
 done
+# The containers' addresses on Docker's bridge are their private addresses.
+ip_of() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$NAME-$1"; }
 expect_on() { local n=$1; shift; HTTPS_PORT=$(https_of "$n") expect "$@"; }
 both() { expect_on m1 "$@"; expect_on m2 "$@"; }
 release_of() { docker exec "$NAME-$1" readlink /opt/landfall/sites/grp/current | xargs basename; }
@@ -1334,9 +1338,7 @@ for _ in $(seq 1 30); do docker exec "$NAME-m3" docker info >/dev/null 2>&1 && b
 lf setup m3 --host 127.0.0.1 --port "$M3_SSH" --key "$WORK/key" --email test@example.com --staging --no-firewall -y >"$WORK/m3.log" 2>&1 \
   || { cat "$WORK/m3.log"; die "setup m3"; }
 trust_test_hosts "$NAME-m3"
-# The containers' addresses on Docker's bridge are their private addresses.
-ip_of() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$NAME-$1"; }
-for n in m1 m2 m3; do lf server config "$n" --private-ip "$(ip_of $n)" >/dev/null 2>&1 || die "private ip of $n"; done
+lf server config m3 --private-ip "$(ip_of m3)" >/dev/null 2>&1 || die "private ip of m3"
 EDGE_IP=$(ip_of m3)
 mkdir -p "$WORK/edg" && cd "$WORK/edg"
 # Each copy answers with its container's name: requests through the edge show which server took them.
@@ -1392,6 +1394,42 @@ lf sites rm edg -y >/dev/null 2>&1 || die "remove edg"
 lf server rm m3 -y >/dev/null 2>&1 || true
 docker rm -fv "$NAME-m3" >/dev/null 2>&1 || true
 ssh-keygen -R "[127.0.0.1]:$M3_SSH" -f "$WORK/known_hosts" >/dev/null 2>&1 || true
+fi
+
+if want pin; then echo "== pin: a service that runs only on the group's primary"
+mkdir -p "$WORK/pin" && cd "$WORK/pin"
+# db keeps its data in a volume on m1; web runs on both servers and reaches db by its name.
+cat > compose.yaml <<'EOF2'
+services:
+  web:
+    image: busybox:1.37
+    command: sh -c "mkdir -p /www && echo pin web > /www/index.html && httpd -f -p 8000 -h /www"
+    x-landfall: { port: 8000 }
+  db:
+    image: busybox:1.37
+    command: sh -c "httpd -f -p 5000 -h /data"
+    volumes: [data:/data]
+    x-landfall: { server: primary, expose: [5000] }
+volumes:
+  data:
+EOF2
+echo '{"servers":["m1","m2"]}' > .landfall.json
+lf server config m1 --private-ip none >/dev/null 2>&1 || die "forget m1's private ip"
+{ ! lf deploy -d pin.test -y >"$WORK/pin.log" 2>&1 && has "lf server config m1 --private-ip" "$WORK/pin.log"; } || { cat "$WORK/pin.log"; die "a pin needs the primary's private address"; }
+for n in m1 m2; do lf server config "$n" --private-ip "$(ip_of $n)" >/dev/null 2>&1 || die "private ip of $n"; done
+lf deploy -d pin.test -y >"$WORK/pin.log" 2>&1 || { cat "$WORK/pin.log"; die "deploy pin to the group"; }
+both pin.test / "pin web"
+pinned() { docker exec "$NAME-$1" docker ps -q --filter label=com.docker.compose.project=pin --filter "label=com.docker.compose.service=$2"; }
+{ [ -n "$(pinned m1 db)" ] && [ -z "$(pinned m2 db)" ]; } || die "db runs on m1 only"
+docker exec "$NAME-m1" sh -c "docker exec $(pinned m1 db) sh -c 'echo shared > /data/index.html'"
+for n in m1 m2; do
+  got=$(docker exec "$NAME-$n" sh -c "docker exec \$(docker ps -q --filter label=com.docker.compose.project=pin --filter label=com.docker.compose.service=web | head -1) wget -qO- http://db:5000/")
+  [ "$got" = shared ] || die "web on $n reads db on m1 (got $got)"
+done
+pass "a pinned service runs on the primary; web on both servers reaches it by its name"
+{ ! lf scale pin db=2 -y >"$WORK/pin.log" 2>&1 && has "pinned to m1" "$WORK/pin.log"; } || { cat "$WORK/pin.log"; die "scale refuses more than one pinned container"; }
+pass "lf scale refuses to run a pinned service more than once"
+lf sites rm pin -y >/dev/null 2>&1 || die "remove pin"
 fi
 
 cd "$WORK"

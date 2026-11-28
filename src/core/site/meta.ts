@@ -50,6 +50,11 @@ export interface Service {
   match?: Match;
   /** x-landfall.tls: lb. A load balancer in front ends TLS: the router listens on web (port 80) and asks for no certificate. */
   tls?: "lb";
+  /**
+   * x-landfall.server: in a group it runs on that server only (the primary, which switches first), published on its
+   * private address at these ports. The other servers run none of it and reach it by its name at that address.
+   */
+  pin?: { server: string; expose: number[] };
 }
 
 /** Each a name=value pair; a request that has either one matches. */
@@ -182,7 +187,13 @@ export interface SiteMeta {
    * The group the site was last deployed or synced to, as \`lf deploy\` named its servers. \`left\`: servers that were in it
    * before; \`lf sites info\` checks them for a copy of the site that still runs. A deploy to one server (no --partial) drops it.
    */
-  group?: { servers: string[]; left?: string[] };
+  group?: {
+    servers: string[];
+    left?: string[];
+    /** With a pinned service: this server's name, and the private address of the server each pin runs on. */
+    self?: string;
+    ips?: Record<string, string>;
+  };
   createdAt: string;
   updatedAt: string;
 }
