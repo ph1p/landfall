@@ -13,7 +13,7 @@ cleanup() {
   [ -z "${UI_PID:-}" ] || kill "$UI_PID" 2>/dev/null || true
   [ -z "${TUNNEL_PID:-}" ] || kill "$TUNNEL_PID" 2>/dev/null || true
   [ "${KEEP:-}" = 1 ] && { echo "kept container $NAME and $WORK"; return; }
-  docker rm -fv "$NAME" "$NAME-tn" "$NAME-fresh" "$NAME-deb" "$NAME-fedora" "$NAME-rocky" "$NAME-m1" "$NAME-m2" "$NAME-w1" "$NAME-w2" >/dev/null 2>&1 || true
+  docker rm -fv "$NAME" "$NAME-tn" "$NAME-fresh" "$NAME-deb" "$NAME-fedora" "$NAME-rocky" "$NAME-m1" "$NAME-m2" "$NAME-m3" "$NAME-w1" "$NAME-w2" >/dev/null 2>&1 || true
   [ -z "${FRESH_PORT:-}" ] || ssh-keygen -R "[127.0.0.1]:$FRESH_PORT" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
@@ -21,6 +21,16 @@ trap cleanup EXIT
 
 pass() { printf '\033[32mPASS\033[0m %s\n' "$*"; }
 die() { printf '\033[31mFAIL\033[0m %s\n' "$*"; exit 1; }
+# lf ui in the background on $UI_PORT, logging to $WORK/<name>.log; sets UI, JAR (cookies-<name>) and UI_PID.
+# node itself, not the lf function: $! of a backgrounded function is a subshell that kill leaves node behind.
+start_ui() {
+  UI_PORT=${UI_PORT:-4799}
+  UI="http://127.0.0.1:$UI_PORT" JAR="$WORK/cookies-$1"
+  node "$ROOT/dist/cli.mjs" ui --port "$UI_PORT" --no-open >"$WORK/$1.log" 2>&1 &
+  UI_PID=$!
+  for _ in $(seq 1 30); do [ -s "$LANDFALL_CONFIG_DIR/ui-token" ] && curl -s "$UI/" >/dev/null && return; sleep 0.2; done
+  cat "$WORK/$1.log"; die "lf ui did not start"
+}
 
 # E2E_ONLY="volumes ui" runs setup, then only these sections and the ones whose sites they use.
 SECTIONS="static exposure spa dockerfile secrets environments node image autoscale compose volumes domains main updates stats traffic prune
@@ -1085,13 +1095,7 @@ pass "undo refuses to remove the ssh rule while ufw is on"
 fi
 
 if want ui; then echo "== web dashboard"
-UI_PORT=${UI_PORT:-4799}
-# node itself, not the lf function: $! of a backgrounded function is a subshell that kill leaves node behind.
-node "$ROOT/dist/cli.mjs" ui --port "$UI_PORT" --no-open >"$WORK/ui.log" 2>&1 &
-UI_PID=$!
-for _ in $(seq 1 30); do [ -s "$LANDFALL_CONFIG_DIR/ui-token" ] && curl -s "http://127.0.0.1:$UI_PORT/" >/dev/null && break; sleep 0.2; done
-UI="http://127.0.0.1:$UI_PORT"
-JAR="$WORK/cookies"
+start_ui ui
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$UI/api/state")" = 401 ] || die "ui needs the login link"
 curl -s -c "$JAR" -o /dev/null "$UI/login?t=$(cat "$LANDFALL_CONFIG_DIR/ui-token")"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -H 'Host: evil.test' "$UI/api/state")" = 403 ] || die "ui refuses a foreign Host"
@@ -1400,6 +1404,15 @@ bad=$(grep -cv '^200$' "$WORK/edg.codes" || true)
 HTTPS_PORT=$M3_HTTPS expect edg.test / "edg v2"
 [ "$(lf edge --json | jq -r '[.servers[] | select(.drain or .off)] | length')" = 0 ] || die "both back on the edge"
 pass "a group deploy drains each server: $(wc -l <"$WORK/edg.codes" | tr -d ' ') requests, no error"
+# The web UI's group view reads the same: the group with its edge, and the edge's traffic per server.
+start_ui ui-edge
+curl -s -c "$JAR" -o /dev/null "$UI/login?t=$(cat "$LANDFALL_CONFIG_DIR/ui-token")"
+gv=$(curl -s -b "$JAR" "$UI/api/group/edg")
+[ "$(jq -r '[.edge.server, (.edge.view.servers | map(.name) | join(","))] | join(" ")' <<<"$gv")" = "m3 m1,m2" ] || { echo "$gv"; die "ui reads the group with its edge"; }
+{ curl -s -b "$JAR" "$UI/api/servers/m3/traffic?since=1h" | jq -e '[.hosts[] | select(.host == "edg.test") | .upstreams[]?] | length > 0' >/dev/null; } \
+  || die "ui reads the edge's traffic per server"
+kill "$UI_PID"; wait "$UI_PID" 2>/dev/null || true; UI_PID=
+pass "the web UI reads the group, its edge and which server answered"
 lf edge rm -y >/dev/null 2>&1 || die "lf edge rm"
 for _ in $(seq 1 20); do [ "$(HTTPS_PORT=$M3_HTTPS code edg.test)" = 404 ] && break; sleep 1; done
 [ "$(HTTPS_PORT=$M3_HTTPS code edg.test)" = 404 ] || die "edge rm stops routing edg"
