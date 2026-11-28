@@ -93,8 +93,9 @@ autoscale rules. Services that autoscale keep each server's own count. lf undo <
     const p = primary.meta ?? fail(`${site} is not on the primary, ${primary.name}: deploy it there first (lf deploy)`);
     if (p.adopted) fail(`${site} is adopted on ${primary.name}: landfall does not copy adopted sites`);
     const release = currentRelease(p) ?? fail(`${site} has no release on ${primary.name} to copy`);
+    // A server new to the group: a first deploy claims its domains and volumes there, a copy would not.
     const missing = rest.filter((r) => !r.meta).map((r) => r.name);
-    if (missing.length) fail(`${site} is not on ${missing.join(", ")}: lf deploy puts it on every server of the group`);
+    const noSite = missing.length ? `${site} is not on ${missing.join(", ")}: run lf deploy to put it there` : undefined;
     const members = rest.filter((r): r is typeof r & { meta: SiteMeta } => !!r.meta);
     const ahead = aheadOfPrimary(p, members);
     if (ahead.length) {
@@ -104,7 +105,11 @@ autoscale rules. Services that autoscale keep each server's own count. lf undo <
       );
     }
     const work = members.map((t) => ({ t, diff: syncPlan({ meta: p, env: primary.env }, t) })).filter((w) => w.diff.length);
-    if (!work.length) return ok(`${site}: every server matches ${primary.name}`);
+    if (!work.length) {
+      if (noSite) fail(noSite);
+      return ok(`${site}: every server matches ${primary.name}`);
+    }
+    if (noSite) warn(`${noSite}. Syncing the others`);
     for (const w of work) info(`${c.bold(w.t.name)}: ${w.diff.join(", ")}`);
     if (!(await confirm(`Bring ${work.map((w) => w.t.name).join(", ")} in line with ${primary.name}?`, true))) fail("cancelled");
 

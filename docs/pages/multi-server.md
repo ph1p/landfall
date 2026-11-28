@@ -219,7 +219,8 @@ lf sync blog -s vps1,vps2
 - A service the primary autoscales keeps each server's own count. The rule sets it there.
 - A release a server lacks is fetched once from the primary and sent to it.
 - The servers must share one platform when the release has built images.
-- The site must be on every server. If it is not, run `lf deploy`.
+- A server without the site is skipped with a warning. Run `lf deploy` to put the site there. A first deploy claims its domains and volumes; a copy does not.
+- When only such servers differ, sync fails.
 - Adopted sites are refused.
 - A server that runs a newer release than the primary is refused: sync would take that release back. Name that server first, as in `lf sync -s vps2,vps1`.
 - `lf undo <run id>` reverts the sync on every server.
