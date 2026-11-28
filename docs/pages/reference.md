@@ -104,7 +104,7 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 | `lf weight [name] [service=w…] [--json]` | Shows or changes a traffic split's weights (0–1000). Only Traefik's routing changes. Undoable. [Scaling](scaling.md) |
 | `lf weight [name] --stats [--since 24h] [--json]` | Each service of a split: requests, matched requests, 4xx, 5xx, p50 and p95 from Traefik's access log. [Scaling](scaling.md) |
 | `lf rollback [name] [--to id] [--skip-hook name...] [--skip-hooks]` | Previous release, or `--to` one. Runs `prerollback`/`postrollback` [hooks](hooks.md). |
-| `lf sync [name] [-s a,b]` | [Several servers](multi-server.md#sync-a-group): brings every server of the group in line with the primary: its release (files and built images), `.env`, scale, weights and autoscale rules. Undoable. |
+| `lf sync [name] [-s a,b]` | [Several servers](multi-server.md#sync-a-group): brings every server of the group in line with the primary: its release (files and built images), `.env`, scale, weights and autoscale rules. Refuses when another server runs a newer release. Undoable. |
 | `lf release rm [name] [id…] [--keep n]` | Deletes the given releases and their images, else all but `--keep n` newest. The live one stays. Journaled, not undoable. Alias: `releases rm`. |
 | `lf restart` / `stop` / `start [name] [service]` | The site, or one service. |
 | `lf tunnel [name] [service\|private] [--port p] [-l local] [--lan]` | SSH tunnel to localhost: a site, service, private port or any container. |

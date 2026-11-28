@@ -252,7 +252,7 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
           group = group.filter((t) => !down.includes(t));
           if (!group.length) fail("no server of the group answered");
           warn(
-            `deploying to ${group.map((t) => t.name).join(", ")} only; ${group[0].name} acts as the primary (lf sync <site> later brings the others in line)`,
+            `deploying to ${group.map((t) => t.name).join(", ")} only; ${group[0].name} acts as the primary (later, lf sync -s ${[...group, ...down].map((t) => t.name).join(",")} brings the others in line)`,
           );
         }
         return (conn = { server: group[0].server, serverName: group[0].name });

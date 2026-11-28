@@ -20,7 +20,7 @@ const { runOnGroup } = await import("../../src/cli/group");
 const { defineCommand, serverOpt } = await import("../../src/cli/cmd");
 const { CONFIG_PATH } = await import("../../src/core/lib/config");
 const { CliError } = await import("../../src/core/lib/term");
-const { syncPlan, synced } = await import("../../src/cli/commands/sync");
+const { aheadOfPrimary, syncPlan, synced } = await import("../../src/cli/commands/sync");
 const { latestGroupRun } = await import("../../src/cli/commands/history");
 const { ciServers } = await import("../../src/core/deploy/ci");
 const { partOfGroup } = await import("../../src/cli/commands/deploy/index");
@@ -129,6 +129,15 @@ describe("lf sync", () => {
     expect(t.scale).toEqual({ web: 3, worker: 2 });
     expect(t.autoscale).toEqual(p.autoscale);
     expect(t.weights).toEqual({ web: 1 });
+  });
+
+  test("a newer release the primary never had is not taken back", () => {
+    const p = meta({});
+    const newer = { name: "b", meta: meta({ current: "3", releases: [release("2"), release("3")] }) };
+    const older = { name: "c", meta: meta({ current: "1" }) };
+    expect(aheadOfPrimary(p, [newer, older])).toEqual([newer]);
+    // A release the primary has (a rollback there) is just drift.
+    expect(aheadOfPrimary(meta({ current: "1" }), [{ name: "b", meta: meta({}) }])).toEqual([]);
   });
 });
 

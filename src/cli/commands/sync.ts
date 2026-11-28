@@ -26,6 +26,14 @@ export function syncPlan(primary: { meta: SiteMeta; env: string }, t: { meta: Si
   return out;
 }
 
+/**
+ * Servers that run a release the primary never had and that is newer than the primary's: a deploy the primary missed
+ * (it was down, or -s <server> --partial). Syncing would take that release back. Release ids are UTC timestamps.
+ */
+export function aheadOfPrimary(p: SiteMeta, members: { name: string; meta: SiteMeta }[]): { name: string; meta: SiteMeta }[] {
+  return members.filter((t) => t.meta.current > p.current && !p.releases.some((r) => r.id === t.meta.current));
+}
+
 const same = (a: object | undefined, b: object | undefined) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
 const autoscaled = (p: SiteMeta) => new Set(Object.keys(p.autoscale ?? {}));
 
@@ -87,6 +95,13 @@ autoscale rules. Services that autoscale keep each server's own count. lf undo <
     const missing = rest.filter((r) => !r.meta).map((r) => r.name);
     if (missing.length) fail(`${site} is not on ${missing.join(", ")}: lf deploy puts it on every server of the group`);
     const members = rest.filter((r): r is typeof r & { meta: SiteMeta } => !!r.meta);
+    const ahead = aheadOfPrimary(p, members);
+    if (ahead.length) {
+      const order = [ahead[0], primary, ...members.filter((m) => m !== ahead[0])].map((m) => m.name).join(",");
+      fail(
+        `${ahead.map((t) => `${t.name} runs ${t.meta.current}`).join(", ")}, newer than ${primary.name}'s ${p.current}: lf sync would take it back. To copy it to the others: lf sync ${site} -s ${order}`,
+      );
+    }
     const work = members.map((t) => ({ t, diff: syncPlan({ meta: p, env: primary.env }, t) })).filter((w) => w.diff.length);
     if (!work.length) return ok(`${site}: every server matches ${primary.name}`);
     for (const w of work) info(`${c.bold(w.t.name)}: ${w.diff.join(", ")}`);

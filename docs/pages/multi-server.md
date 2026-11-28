@@ -105,12 +105,13 @@ lf deploy -s vps2 --partial
 - The group drifts. `lf sync` brings it back.
 
 When the primary does not answer, `--partial` makes the next server the primary for this deploy.
-`lf sync` copies from the first server it is given. Once the old primary is back, name the server with the new release first:
+`lf sync` copies from the first server it is given.
+It refuses to take a newer release back to the primary's older one, and names the order to use.
 
 ```sh
-# vps1 was down: vps2 got the new release
+# deploy while vps1 is down: vps2 becomes the primary
 lf deploy --partial
-# copy vps2's release to vps1, not the other way round
+# once vps1 is back: copy vps2's release to vps1
 lf sync -s vps2,vps1
 ```
 
@@ -181,6 +182,7 @@ lf sync blog -s vps1,vps2
 - The servers must share one platform when the release has built images.
 - The site must be on every server. If it is not, run `lf deploy`.
 - Adopted sites are refused.
+- A server that runs a newer release than the primary is refused: sync would take that release back. Name that server first, as in `lf sync -s vps2,vps1`.
 - `lf undo <run id>` reverts the sync on every server.
 
 ## Drift
