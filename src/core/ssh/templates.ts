@@ -544,6 +544,12 @@ Roll back by hand:
 
 Named volumes (databases, uploads) belong to the project, not the release: they survive
 deploys and rollbacks. "lf sites rm" keeps them; "lf sites rm --volumes" deletes them.
+
+Groups: a site can run on several servers ("servers" in the project's .landfall.json). Each
+server has its own copy of everything above; site.json's "group" names the servers and those
+that left. The first one is the primary: hooks that run once run there, the others are compared
+with it. A change made here by hand (another release, docker compose up --scale) makes this
+server differ from the others: "lf sites info" shows it as drift, "lf sync" brings it back.
 `;
 
 /**

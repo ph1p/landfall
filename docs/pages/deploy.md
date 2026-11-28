@@ -375,6 +375,9 @@ ln -sfn releases/20260122143005 current
 cd -P current && docker compose up -d           # … and bring it up
 ```
 
+A site on [several servers](multi-server.md) has a folder like this on each one.
+A change made by hand on one of them makes the group drift. `lf sync` brings it back.
+
 landfall's additions sit in the release's `compose.override.yaml`, plain Compose: the project name, image tags,
 Traefik labels (router `<site>_<service>` per service, `<site>_<service>_<port>` per extra route), the proxy network
 and `ports: !reset []`. `x-landfall` is a Compose extension field that `docker compose` ignores.
