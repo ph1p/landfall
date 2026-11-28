@@ -84,6 +84,77 @@ describe("runOnGroup", () => {
     expect(undone).toEqual([]);
   });
 
+  test("every command that takes -s decides what a group does: a group mode, its own group handling, or one server", () => {
+    // These read .landfall.json's servers or -s a,b themselves.
+    const own = ["check", "deploy", "edge add", "history", "logs", "sites info", "sync", "undo"];
+    // Server administration: one server at a time (-s <server>); in a group's folder they ask which one.
+    const one = [
+      "firewall allow",
+      "firewall deny",
+      "firewall disable",
+      "firewall enable",
+      "firewall rm",
+      "firewall status",
+      "firewall update",
+      "git key",
+      "harden",
+      "hostname",
+      "keys",
+      "keys add",
+      "keys rm",
+      "log-limit",
+      "prune",
+      "reboot",
+      "redirect add",
+      "redirect rm",
+      "redirects",
+      "registries",
+      "registry login",
+      "registry logout",
+      "scan",
+      "security",
+      "services",
+      "services logs",
+      "services restart",
+      "services start",
+      "services stop",
+      "swap",
+      "system",
+      "tenant add",
+      "tenant domains",
+      "tenant invite",
+      "tenant limits",
+      "tenant ls",
+      "tenant off",
+      "tenant restore",
+      "tenant rights",
+      "tenant rm",
+      "tenant start",
+      "tenant stop",
+      "timezone",
+      "traefik access-log",
+      "traefik behind",
+      "traefik dashboard",
+      "traefik dns",
+      "traefik logs",
+      "traefik restart",
+      "traefik rm",
+      "traefik setup",
+      "traefik status",
+      "traefik strict-tls",
+      "traefik use",
+      "update",
+      "updates",
+      "users",
+      "users add",
+      "users passwd",
+      "users rm",
+      "users sudo",
+    ];
+    const undecided = commands.filter((c) => "server" in (c.options ?? {}) && !c.group).map((c) => c.name);
+    expect(undecided.sort()).toEqual([...own, ...one].sort());
+  });
+
   test("server-wide reads show a block per server of a group; stats --watch and --json read the primary", () => {
     const byName = (n: string) => commands.find((c) => c.name === n)!;
     for (const n of ["stats", "disk", "traffic", "certs", "sites list"]) expect([n, byName(n).group]).toEqual([n, "read"]);

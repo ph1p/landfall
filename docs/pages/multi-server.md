@@ -196,6 +196,7 @@ lf rollback blog
 - `--json`, `--pull` and `lf stats --watch` read the primary. Pass `-s <server>` to read another.
 - Values read from stdin (`--dotenv -`, `--password-stdin`) are read once and go to every server.
 - `-s <one server>` changes that server only. landfall warns that the group drifts.
+- Server commands (`firewall`, `users`, `keys`, `traefik`, `harden`, `update` and the like) work on one server. In a group's folder, they ask for it: pass `-s <server>`.
 
 ## Sync a group
 
