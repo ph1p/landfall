@@ -75,6 +75,10 @@ trust_test_hosts() { # [container]
   docker exec "${1:-$NAME}" sh -c 'd=/opt/landfall/traefik/dynamic && cp /e2e/cert.pem /e2e/key.pem $d/ &&
     printf "tls:\n  certificates:\n    - certFile: /etc/traefik/dynamic/cert.pem\n      keyFile: /etc/traefik/dynamic/key.pem\n" > $d/e2e.yml'
 }
+# preload <container>: hand it box's images, so its setup and deploys skip the registry. A missing image is pulled as usual.
+preload() {
+  for i in traefik:v3 busybox:1.37; do docker exec "$NAME" docker save "$i" 2>/dev/null | docker exec -i "$1" docker load >/dev/null 2>&1 || true; done
+}
 expect() { # expect <host> <path> <needle>
   for _ in $(seq 1 20); do get "$1" "$2" | has "$3" && { pass "https://$1$2 contains '$3'"; return; }; sleep 1; done
   echo "got: $(get "$1" "$2" | head -c 300)"; die "https://$1$2 does not contain '$3'"
@@ -1263,6 +1267,7 @@ for n in m1 m2; do
 done
 for n in m1 m2; do
   for _ in $(seq 1 30); do docker exec "$NAME-$n" docker info >/dev/null 2>&1 && break; sleep 1; done
+  preload "$NAME-$n"
   lf setup "$n" --host 127.0.0.1 --port "$(ssh_of $n)" --key "$WORK/key" --email test@example.com --staging --no-firewall -y >"$WORK/$n.log" 2>&1 \
     || { cat "$WORK/$n.log"; die "setup $n"; }
   trust_test_hosts "$NAME-$n"
@@ -1350,6 +1355,7 @@ M3_SSH=${M3_SSH:-2231} M3_HTTPS=${M3_HTTPS:-18449}
 docker rm -fv "$NAME-m3" >/dev/null 2>&1 || true
 docker run -d --privileged --name "$NAME-m3" -p "$M3_SSH:22" -p "$M3_HTTPS:443" -e AUTHORIZED_KEY="$(cat "$WORK/key.pub")" landfall-e2e >/dev/null
 for _ in $(seq 1 30); do docker exec "$NAME-m3" docker info >/dev/null 2>&1 && break; sleep 1; done
+preload "$NAME-m3"
 lf setup m3 --host 127.0.0.1 --port "$M3_SSH" --key "$WORK/key" --email test@example.com --staging --no-firewall -y >"$WORK/m3.log" 2>&1 \
   || { cat "$WORK/m3.log"; die "setup m3"; }
 trust_test_hosts "$NAME-m3"
@@ -1511,6 +1517,7 @@ FRESH_PORT=${FRESH_PORT:-2223}
 docker rm -fv "$NAME-fresh" >/dev/null 2>&1 || true
 docker run -d --privileged --name "$NAME-fresh" -p "$FRESH_PORT:22" -e ROOT_PASSWORD=hunter2 landfall-e2e >/dev/null
 for _ in $(seq 1 30); do docker exec "$NAME-fresh" docker info >/dev/null 2>&1 && break; sleep 1; done
+preload "$NAME-fresh"
 # Things setup must not break: a password user and a service on port 80.
 docker exec "$NAME-fresh" sh -c 'adduser -D alice && echo alice:pw | chpasswd' >/dev/null 2>&1
 docker exec -d "$NAME-fresh" nc -lk -p 80
@@ -1613,6 +1620,7 @@ docker run -d --name "$NAME-tn" --privileged --cgroupns=private \
   -v /var/lib/docker -v /var/lib/containerd -v /opt/landfall/tenants -p "$TN_SSH:22" -p "$TN_HTTPS:443" \
   -e AUTHORIZED_KEY="$(cat "$WORK/key.pub")" landfall-e2e-tenants >/dev/null
 for _ in $(seq 1 60); do docker exec "$NAME-tn" docker info >/dev/null 2>&1 && ssh-keyscan -p "$TN_SSH" 127.0.0.1 >/dev/null 2>&1 && break; sleep 1; done
+preload "$NAME-tn"
 tn() { docker exec "$NAME-tn" "$@"; }
 as() { ssh -F "$LANDFALL_SSH_CONFIG" -o BatchMode=yes "$@"; }
 tdocker() { local u=$1; shift; as "$u" "docker -H unix:///run/user/\$(id -u)/docker.sock $*"; }
