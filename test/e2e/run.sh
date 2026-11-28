@@ -13,7 +13,7 @@ cleanup() {
   [ -z "${UI_PID:-}" ] || kill "$UI_PID" 2>/dev/null || true
   [ -z "${TUNNEL_PID:-}" ] || kill "$TUNNEL_PID" 2>/dev/null || true
   [ "${KEEP:-}" = 1 ] && { echo "kept container $NAME and $WORK"; return; }
-  docker rm -fv "$NAME" "$NAME-tn" "$NAME-fresh" "$NAME-deb" "$NAME-fedora" "$NAME-rocky" >/dev/null 2>&1 || true
+  docker rm -fv "$NAME" "$NAME-tn" "$NAME-fresh" "$NAME-deb" "$NAME-fedora" "$NAME-rocky" "$NAME-m1" "$NAME-m2" >/dev/null 2>&1 || true
   [ -z "${FRESH_PORT:-}" ] || ssh-keygen -R "[127.0.0.1]:$FRESH_PORT" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
@@ -24,7 +24,7 @@ die() { printf '\033[31mFAIL\033[0m %s\n' "$*"; exit 1; }
 
 # E2E_ONLY="volumes ui" runs setup, then only these sections and the ones whose sites they use.
 SECTIONS="static exposure spa dockerfile secrets environments node image autoscale compose volumes domains main updates stats traffic prune
-  system versions git security traefik remove firewall undo ui fail2ban-web undo-all uninstall tenants fresh debian dnf"
+  system versions git security traefik remove firewall undo ui fail2ban-web undo-all uninstall tenants multi fresh debian dnf"
 needs() {
   case $1 in
     environments) echo secrets ;;
@@ -57,8 +57,8 @@ code() {
 }
 # Traefik answers only hosts it has a certificate for, and Let's Encrypt cannot issue one for
 # *.test: give it a self-signed one, the way users drop their own certs into dynamic/.
-trust_test_hosts() {
-  docker exec "$NAME" sh -c 'd=/opt/landfall/traefik/dynamic && cp /e2e/cert.pem /e2e/key.pem $d/ &&
+trust_test_hosts() { # [container]
+  docker exec "${1:-$NAME}" sh -c 'd=/opt/landfall/traefik/dynamic && cp /e2e/cert.pem /e2e/key.pem $d/ &&
     printf "tls:\n  certificates:\n    - certFile: /etc/traefik/dynamic/cert.pem\n      keyFile: /etc/traefik/dynamic/key.pem\n" > $d/e2e.yml'
 }
 expect() { # expect <host> <path> <needle>
@@ -1241,6 +1241,90 @@ lf server uninstall box --volumes -y >"$WORK/uninstall.log" 2>&1 || { cat "$WORK
 { [ -z "$(docker exec "$NAME" docker ps -aq)" ] && docker exec "$NAME" test ! -e /opt/landfall; } || die "uninstall removes sites, traefik and /opt/landfall"
 { ! has '"box"' "$LANDFALL_CONFIG_DIR/config.json" && ! has "landfall:box" "$LANDFALL_SSH_CONFIG"; } || die "uninstall forgets box"
 pass "server uninstall removes sites, traefik and /opt/landfall, forgets the server"
+fi
+
+if want multi; then echo "== multi: one site on a group of two servers"
+# Two servers of their own: the group's changes stay out of box, and E2E_ONLY=multi needs only setup.
+# Ports no other section uses: ssh keeps one host key per port in $WORK/known_hosts.
+M1_SSH=${M1_SSH:-2229} M2_SSH=${M2_SSH:-2230} M1_HTTPS=${M1_HTTPS:-18447} M2_HTTPS=${M2_HTTPS:-18448}
+ssh_of() { if [ "$1" = m1 ]; then echo "$M1_SSH"; else echo "$M2_SSH"; fi; }
+https_of() { if [ "$1" = m1 ]; then echo "$M1_HTTPS"; else echo "$M2_HTTPS"; fi; }
+for n in m1 m2; do
+  docker rm -fv "$NAME-$n" >/dev/null 2>&1 || true
+  docker run -d --privileged --name "$NAME-$n" -p "$(ssh_of $n):22" -p "$(https_of $n):443" -e AUTHORIZED_KEY="$(cat "$WORK/key.pub")" landfall-e2e >/dev/null
+done
+for n in m1 m2; do
+  for _ in $(seq 1 30); do docker exec "$NAME-$n" docker info >/dev/null 2>&1 && break; sleep 1; done
+  lf setup "$n" --host 127.0.0.1 --port "$(ssh_of $n)" --key "$WORK/key" --email test@example.com --staging --no-firewall -y >"$WORK/$n.log" 2>&1 \
+    || { cat "$WORK/$n.log"; die "setup $n"; }
+  trust_test_hosts "$NAME-$n"
+done
+expect_on() { local n=$1; shift; HTTPS_PORT=$(https_of "$n") expect "$@"; }
+both() { expect_on m1 "$@"; expect_on m2 "$@"; }
+release_of() { docker exec "$NAME-$1" readlink /opt/landfall/sites/grp/current | xargs basename; }
+health() { lf sites info grp --json | jq -r .health; }
+mkdir -p "$WORK/grp" && cd "$WORK/grp"
+grp_app() { printf 'FROM busybox:1.37\nEXPOSE 8000\nCMD sh -c "mkdir -p /www && echo grp %s \\$GREETING > /www/index.html && httpd -f -p 8000 -h /www"\n' "$1" > Dockerfile; }
+grp_app v1
+echo '{"servers":["m1","m2"]}' > .landfall.json
+
+{ ! lf deploy -d grp.test -y >"$WORK/grp.log" 2>&1 && has "by HTTP challenge" "$WORK/grp.log"; } || { cat "$WORK/grp.log"; die "group deploy refuses HTTP challenge"; }
+pass "a group deploy refuses domains whose certificates come by HTTP challenge"
+for n in m1 m2; do lf traefik behind 127.0.0.1 -s "$n" -y >/dev/null 2>&1 || die "traefik behind $n"; done
+
+lf deploy -d grp.test -e GREETING=hi -y >"$WORK/grp.log" 2>&1 || { cat "$WORK/grp.log"; die "group deploy"; }
+both grp.test / "grp v1 hi"
+has "switching m1 (primary)" "$WORK/grp.log" || { cat "$WORK/grp.log"; die "the primary switches first"; }
+# health ok: both answer, run the site and match the primary's release.
+{ [ "$(health)" = ok ] && jq -e '.servers == ["m1","m2"]' .landfall.json >/dev/null; } || die "both servers on one release"
+v1=$(release_of m1)
+pass "a group deploy builds on the primary, relays the image and switches both"
+
+# m2 refuses to start the next release once: m1 goes back to the release it ran, m2 keeps it.
+grp_app v2
+docker exec "$NAME-m2" sh -c 'mv /usr/local/bin/docker /usr/local/bin/docker.real && touch /e2e/fail-up && cat > /usr/local/bin/docker <<"EOF"
+#!/bin/sh
+if [ -e /e2e/fail-up ] && [ "$1" = compose ]; then case " $* " in *" up "*) rm -f /e2e/fail-up; echo "e2e: up refused" >&2; exit 1 ;; esac; fi
+exec /usr/local/bin/docker.real "$@"
+EOF
+chmod +x /usr/local/bin/docker'
+{ ! lf deploy -y >"$WORK/grp.log" 2>&1 && has "putting m1 back" "$WORK/grp.log"; } || { cat "$WORK/grp.log"; die "a failed switch fails the group deploy"; }
+both grp.test / "grp v1 hi"
+{ [ "$(release_of m1)" = "$v1" ] && [ "$(release_of m2)" = "$v1" ] && [ "$(health)" = ok ]; } || die "both back on $v1"
+docker exec "$NAME-m2" mv /usr/local/bin/docker.real /usr/local/bin/docker
+pass "a server that fails to switch puts the servers before it back"
+
+# --partial: m2 alone gets v3 and the group drifts. A plain lf sync would take v3 back: it refuses.
+grp_app v3
+{ ! lf deploy -s m2 -y >/dev/null 2>&1; } || die "-s one server of the group needs --partial"
+lf deploy -s m2 --partial -y >"$WORK/grp.log" 2>&1 || { cat "$WORK/grp.log"; die "partial deploy"; }
+expect_on m1 grp.test / "grp v1 hi"
+expect_on m2 grp.test / "grp v3 hi"
+[ "$(health)" = drift ] || die "partial deploy shows drift"
+{ ! lf sync grp -y >"$WORK/grp.log" 2>&1 && has "newer than m1" "$WORK/grp.log"; } || { cat "$WORK/grp.log"; die "sync refuses to take a newer release back"; }
+lf sync grp -s m2,m1 -y >"$WORK/grp.log" 2>&1 || { cat "$WORK/grp.log"; die "lf sync"; }
+expect_on m1 grp.test / "grp v3 hi"
+[ "$(health)" = ok ] || die "sync brings m1 in line"
+pass "--partial drifts the group, lf sync from the newer server brings it back"
+
+# A change runs on every server under one run id; lf undo reverts it on each.
+lf env GREETING=there -y >"$WORK/grp.log" 2>&1 || { cat "$WORK/grp.log"; die "group env"; }
+both grp.test / "grp v3 there"
+run=$(lf history --json -s m1 | jq -r '.[0].id')
+[ "$(lf history --json -s m2 | jq -r '.[0].id')" = "$run" ] || die "one run id on both servers"
+lf undo "$run" -y >"$WORK/grp.log" 2>&1 || { cat "$WORK/grp.log"; die "group undo"; }
+both grp.test / "grp v3 hi"
+pass "lf env changes every server under one run, lf undo <run> reverts both"
+
+lf sites rm grp -y >/dev/null 2>&1 || die "remove grp on the group"
+for n in m1 m2; do ! docker exec "$NAME-$n" test -e /opt/landfall/sites/grp || die "sites rm on $n"; done
+pass "sites rm removes the site from every server of the group"
+cd "$WORK"
+for n in m1 m2; do
+  lf server rm "$n" -y >/dev/null 2>&1 || true
+  docker rm -fv "$NAME-$n" >/dev/null 2>&1 || true
+  ssh-keygen -R "[127.0.0.1]:$(ssh_of $n)" -f "$WORK/known_hosts" >/dev/null 2>&1 || true
+done
 fi
 
 if want fresh; then echo "== fresh server with password"
