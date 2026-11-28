@@ -530,12 +530,20 @@ export function projectGroup(p: Pick<ProjectConfig, "server" | "servers"> | unde
   if (p.server) fail(`${PROJECT_FILE} sets both server and servers: keep one (server for one server, servers for several)`);
   if (!Array.isArray(p.servers) || !p.servers.length || p.servers.some((n) => typeof n !== "string" || !n))
     fail(`${PROJECT_FILE}: servers must be a list of server names`);
+  return checkGroup(p.servers, `${PROJECT_FILE}: servers`);
+}
+
+/**
+ * A group holds only registered servers, each once: an ssh alias alone could point anywhere.
+ * `where` names the list in the error (".landfall.json: servers", "-s").
+ */
+export function checkGroup(names: string[], where: string): string[] {
   const known = loadConfig().servers;
-  for (const [i, n] of p.servers.entries()) {
-    if (!known[n]) fail(`${PROJECT_FILE}: servers lists ${n}, which is not one of your servers (lf server ls): lf server add ${n} first`);
-    if (p.servers.indexOf(n) !== i) fail(`${PROJECT_FILE}: servers lists ${n} twice`);
+  for (const [i, n] of names.entries()) {
+    if (!known[n]) fail(`${where} lists ${n}, which is not one of your servers (lf server ls): lf server add ${n} first`);
+    if (names.indexOf(n) !== i) fail(`${where} lists ${n} twice`);
   }
-  return p.servers;
+  return names;
 }
 
 /** The edge server in front of a project's group, or none: a server landfall knows, not one of the group. */

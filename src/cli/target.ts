@@ -1,4 +1,4 @@
-import { loadProject, projectGroup, projectServer, resolveServer, type ProjectConfig, type Server } from "../core/lib/config";
+import { checkGroup, loadProject, projectGroup, projectServer, resolveServer, type ProjectConfig, type Server } from "../core/lib/config";
 import { fail } from "../core/lib/term";
 
 /** The server of -s, else the one in ./.landfall.json, else the default server. */
@@ -11,11 +11,11 @@ export function siteTarget(name: string | undefined, server: string | undefined)
   return { site: site!, ...projectServer(server) };
 }
 
-/** The names in `-s a,b`: trimmed, without repeats; one name is a list of one. */
+/** The names in `-s a,b`, trimmed; a list of several must name registered servers, each once. */
 export function serverList(server: string): string[] {
   const names = server.split(",").map((n) => n.trim());
   if (names.some((n) => !n)) fail(`not a list of servers: ${server} (-s a,b)`);
-  return [...new Set(names)];
+  return names.length > 1 ? checkGroup(names, "-s") : names;
 }
 
 /** The servers of `-s a,b`, else of ./.landfall.json's `servers`, when there are several; else undefined. */

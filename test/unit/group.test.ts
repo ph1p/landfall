@@ -67,9 +67,12 @@ describe(".landfall.json's servers", () => {
 });
 
 describe("-s a,b and the group of this folder", () => {
-  test("serverList splits, trims and drops doubles; refuses an empty name", () => {
-    expect(serverList("a, b,a")).toEqual(["a", "b"]);
+  test("serverList splits and trims; refuses an empty, doubled or unregistered name", () => {
+    expect(serverList("a, b")).toEqual(["a", "b"]);
+    expect(serverList("some-alias")).toEqual(["some-alias"]);
     expect(() => serverList("a,,b")).toThrow(/not a list of servers/);
+    expect(() => serverList("a,b,a")).toThrow(/-s lists a twice/);
+    expect(() => serverList("a,some-alias")).toThrow(/-s lists some-alias, which is not one of your servers/);
   });
 
   test("groupTarget: -s a,b, else .landfall.json's servers; one server is no group", () => {
