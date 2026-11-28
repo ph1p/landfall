@@ -1420,6 +1420,8 @@ gv=$(curl -s -b "$JAR" "$UI/api/group/edg")
 [ "$(jq -r '[.edge.server, (.edge.view.servers | map(.name) | join(","))] | join(" ")' <<<"$gv")" = "m3 m1,m2" ] || { echo "$gv"; die "ui reads the group with its edge"; }
 { curl -s -b "$JAR" "$UI/api/servers/m3/traffic?since=1h" | jq -e '[.hosts[] | select(.host == "edg.test") | .upstreams[]?] | length > 0' >/dev/null; } \
   || die "ui reads the edge's traffic per server"
+# The same group view in a browser: its edge card, and which servers each dialog's command goes to.
+node "$ROOT/test/e2e/group-view.mjs" "$UI" "$(cat "$LANDFALL_CONFIG_DIR/ui-token")" edg m3 || die "the group view in a browser"
 kill "$UI_PID"; wait "$UI_PID" 2>/dev/null || true; UI_PID=
 pass "the web UI reads the group, its edge and which server answered"
 lf edge rm -y >/dev/null 2>&1 || die "lf edge rm"

@@ -19,7 +19,8 @@ pnpm lint                   # oxlint (.oxlintrc.json)
 pnpm fmt                    # oxfmt, printWidth 160 (.oxfmtrc.json); pnpm fmt:check only reports
 pnpm build                  # tsdown → dist/cli.mjs, vite → dist/ui
 pnpm docs:dev               # the documentation site (Vocs) on localhost; pnpm docs:build writes docs/dist
-pnpm e2e                    # build, then test/e2e/run.sh against a throwaway sshd+dockerd container (needs Docker)
+pnpm e2e                    # build, then test/e2e/run.sh against a throwaway sshd+dockerd container (needs Docker;
+                            # the edge section drives the web UI in the installed Chrome, E2E_CHROME names another)
 E2E_ONLY="volumes ui" pnpm e2e   # setup, then only these sections and what they build on
 ```
 
