@@ -1,6 +1,8 @@
 import { defineCommand, serverOpt, splitAssignments } from "../cmd";
 import { checkInt, loadProject, PROJECT_FILE, projectEdge, projectGroup, resolveServer, saveProject, type ServerRef } from "../../core/lib/config";
-import { c, confirm, fail, info, ok, printJson, table, warn } from "../../core/lib/term";
+import { c, confirm, confirmRisky, fail, info, ok, printJson, table, warn } from "../../core/lib/term";
+import { isPublic4 } from "../../core/server/facts";
+import { lookupDns } from "../../core/site/claim";
 import { mainService } from "../../core/site/routing";
 import { currentRelease } from "../../core/site/meta";
 import { readSite } from "../../core/site/site";
@@ -92,12 +94,16 @@ export const edgeAdd = defineCommand({
   summary: `Put a server's Traefik in front of a site's group: it holds the domains and balances to the servers.
 
 The group is -s a,b, else servers in .landfall.json. The edge reaches each server at its private address
-(lf server config <server> --private-ip <ip>). Each server must trust the edge (lf traefik behind <edge ip>),
+(lf server config <server> --private-ip <ip>), over plain HTTP: a public address needs --public.
+Each server must trust the edge (lf traefik behind <edge ip>),
 and the site's main service must say x-landfall.tls: lb. The edge gets the certificates: point DNS at it.
 Run it again after a change of domains or health check, or to add servers: weights and off stay.
 In the project folder, .landfall.json keeps the edge, and lf deploy takes each server out while it switches.
 lf undo takes the edge away again.`,
-  options: { server: { ...serverOpt, desc: "the servers behind the edge, as a,b (default: servers in .landfall.json)" } },
+  options: {
+    server: { ...serverOpt, desc: "the servers behind the edge, as a,b (default: servers in .landfall.json)" },
+    public: { type: "boolean", desc: "reach a server at a public address: requests cross the internet unencrypted" },
+  },
   async run([edgeName, siteArg], o) {
     if (!edgeName) fail("which server is the edge? lf edge add <edge> [site]");
     const project = loadProject(process.cwd());
@@ -117,6 +123,12 @@ lf undo takes the edge away again.`,
       if (!trusts(g.server.behind?.ips ?? [], edgeIp!))
         fail(`${g.name} does not trust the edge: its Traefik must take ${e.name}'s requests as a balancer's: lf traefik behind ${edgeIp} -s ${g.name}`);
     }
+    const exposed = [e, ...group].filter((g) => isPublic4(g.server.privateIp!));
+    if (exposed.length) {
+      const why = `requests between the edge and ${exposed.map((g) => `${g.name} (${g.server.privateIp})`).join(", ")} cross the internet as plain HTTP`;
+      if (!o.public) fail(`${why}. Give each server an address in a private network (lf network add), or pass --public`);
+      if (!(await confirmRisky(`${why}, visitors' cookies too. Go ahead?`))) fail(`${why}: --public needs a yes in a terminal`);
+    }
     const { meta } = await readSite(group[0].server, site);
     if (!meta) fail(`${site} is not on ${group[0].name}: lf deploy first`);
     const main = mainService(currentRelease(meta!));
@@ -129,6 +141,7 @@ lf undo takes the edge away again.`,
       group.map((g) => ({ name: g.name, ip: g.server.privateIp! })),
       read.state,
     );
+    const warnDns = lookupDns(e.server, st.hosts).catch(() => () => {});
     await writeEdge(e.server, site, read.text, st, `edge ${site}: ${read.state ? "update" : "add"} (${groupNames.join(", ")})`);
     ok(
       `${e.name} routes ${st.hosts.join(", ")} to ${serving(st)
@@ -143,7 +156,8 @@ lf undo takes the edge away again.`,
       saveProject(process.cwd(), { ...project, edge: e.name });
       info(c.dim(`${PROJECT_FILE} keeps ${e.name} as the edge: lf deploy takes each server out of it while it switches`));
     }
-    info(c.dim(`point the DNS of ${st.hosts.join(", ")} at ${e.server.host}; the edge gets their certificates`));
+    // The edge gets the certificates: each domain must point at it.
+    (await warnDns)();
   },
 });
 
@@ -151,8 +165,7 @@ export const edgeRemove = defineCommand({
   name: "edge rm",
   args: "[site]",
   summary: `Take the edge away from a site: its Traefik no longer routes the domains.
-
-Point DNS back at a server first, or the site is unreachable. lf undo puts the edge back.`,
+lf undo puts the edge back.`,
   options: { edge: edgeOpt },
   async run([siteArg], o) {
     const { site, project, edge: e } = edgeTarget(siteArg, o.edge);
@@ -160,6 +173,7 @@ Point DNS back at a server first, or the site is unreachable. lf undo puts the e
     if (!(await confirm(`Remove the edge of ${site} on ${e.name}? Requests that reach ${e.name} for it get a 404.`))) return;
     await writeEdge(e.server, site, text, null, `edge ${site}: rm`);
     ok(`${e.name} no longer routes ${site}`);
+    info(c.dim(`the servers still serve ${site} plain HTTP to the edge only (x-landfall.tls: lb): remove it, deploy, then point DNS at them`));
     if (project?.name === site && project.edge === e.name) {
       const { edge: _, ...rest } = project;
       saveProject(process.cwd(), rest);

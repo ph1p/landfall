@@ -352,6 +352,8 @@ services:
 
 - The edge sends plain HTTP to port 80 of each server's private address. The servers answer it there only to the edge: any other address gets 403.
 - `lf edge add` refuses a server without a private address, a server that does not trust the edge, and a service without `tls: lb`.
+- The edge sends plain HTTP. A public address in `--private-ip` needs `--public` and a yes in a terminal.
+- `lf edge add` warns for each domain that does not point at the edge yet. The edge gets the certificates.
 - In the project folder, `.landfall.json` keeps the edge as `edge`.
 - The edge checks each server with the main service's `healthcheck`. A server that fails it gets no requests. Without one, landfall warns.
 - A sticky service stays sticky: the edge sets its own cookie, `<name>-edge`.
@@ -365,11 +367,12 @@ lf edge blog
 lf edge blog vps2=off vps1=2
 # put vps2 back
 lf edge blog vps2=on
-# take the edge away; point DNS at a server first
+# take the edge away
 lf edge rm blog
 ```
 
 - Turning off the last server that is on needs `--force`. The site would answer 503.
+- After `lf edge rm`, the servers still serve the site to the edge only. Remove `x-landfall.tls: lb`, deploy, then point DNS at the servers.
 - `lf undo` reverts each change.
 
 ### Deploys behind an edge

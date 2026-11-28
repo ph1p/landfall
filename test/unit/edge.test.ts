@@ -54,6 +54,7 @@ beforeEach(() => {
         a: { host: "a.example", privateIp: "10.0.0.2", behind: { ips: ["10.0.0.0/24"] } },
         b: { host: "b.example", privateIp: "10.0.0.3", behind: { ips: ["10.0.1.0/24"] } },
         c: { host: "c.example" },
+        p: { host: "p.example", privateIp: "203.0.113.5", behind: { ips: ["10.0.0.1"] } },
       },
     }),
     { mode: 0o600 },
@@ -226,6 +227,9 @@ describe("lf edge", () => {
     await expect(edgeAdd.run(["e", "blog"], { server: "a,c" }, [])).rejects.toThrow(/c has no private address/);
     await expect(edgeAdd.run(["c", "blog"], { server: "a" }, [])).rejects.toThrow(/c has no private address: lf server config c --private-ip/);
     await expect(edgeAdd.run(["e", "blog"], { server: "a,b" }, [])).rejects.toThrow(/lf traefik behind 10.0.0.1 -s b/);
+    // A public address: plain HTTP over the internet, refused without --public in a terminal.
+    await expect(edgeAdd.run(["e", "blog"], { server: "a,p" }, [])).rejects.toThrow(/p \(203.0.113.5\) cross the internet.*pass --public/);
+    await expect(edgeAdd.run(["e", "blog"], { server: "a,p", public: true }, [])).rejects.toThrow(/needs a yes in a terminal/);
     reply.stdout = JSON.stringify(meta());
     await expect(edgeAdd.run(["e", "blog"], { server: "a" }, [])).rejects.toThrow(/set x-landfall.tls: lb/);
   });

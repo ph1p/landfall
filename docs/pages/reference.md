@@ -107,8 +107,8 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 | `lf rollback [name] [--to id] [--skip-hook name...] [--skip-hooks]` | Previous release, or `--to` one. Runs `prerollback`/`postrollback` [hooks](hooks.md). |
 | `lf sync [name] [-s a,b]` | [Several servers](multi-server.md#sync-a-group): brings every server of the group in line with the primary: its release (files and built images), `.env`, scale, weights and autoscale rules. Refuses when another server runs a newer release. Undoable. |
 | `lf edge [name] [server=on\|off\|weight…] [--edge e] [--force] [--json]` | [Several servers](multi-server.md#an-edge-in-front): shows the edge in front of a group, with each server's weight, state and health; or turns servers on, off, or weighs them (1–1000). Turning off the last server needs `--force`. Undoable. |
-| `lf edge add <edge> [name] [-s a,b]` | Puts the edge server's Traefik in front of the group: it holds the domains, gets the certificates and balances to each server's private address. Needs `--private-ip` on every server, `lf traefik behind <edge ip>` on the group and `tls: lb` on the main service. Undoable. |
-| `lf edge rm [name] [--edge e]` | Takes the edge away. Undoable. |
+| `lf edge add <edge> [name] [-s a,b]` | Puts the edge server's Traefik in front of the group: it holds the domains, gets the certificates and balances to each server's private address. Needs `--private-ip` on every server, `lf traefik behind <edge ip>` on the group and `tls: lb` on the main service. A public address needs `--public`. Warns for domains not pointing at the edge. Undoable. |
+| `lf edge rm [name] [--edge e]` | Takes the edge away. The servers keep `tls: lb` until you remove it and deploy. Undoable. |
 | `lf release rm [name] [id…] [--keep n]` | Deletes the given releases and their images, else all but `--keep n` newest. The live one stays. Journaled, not undoable. Alias: `releases rm`. |
 | `lf restart` / `stop` / `start [name] [service]` | The site, or one service. |
 | `lf tunnel [name] [service\|private] [--port p] [-l local] [--lan]` | SSH tunnel to localhost: a site, service, private port or any container. |
