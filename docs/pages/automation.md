@@ -25,7 +25,7 @@ This page is the contract for running `lf` unattended. For CI, see also [Deploy 
 
 | area | commands |
 |---|---|
-| sites | `ls`, `sites info`, `domains`, `env`, `secret`, `volumes`, `tunnels`, `check`, `scale`, `weight`, `refs`, `git track`, `git key`, `ci init`, `ci rm`, `autodeploy` |
+| sites | `ls`, `sites info`, `domains`, `env`, `secret`, `volumes`, `tunnels`, `check`, `scale`, `autoscale`, `weight`, `refs`, `git track`, `git key`, `ci init`, `ci rm`, `autodeploy` |
 | servers | `server list`, `server info`, `server upgrade`, `server config`, `server domain`, `config`, `tenant ls`, `tenant rights` |
 | monitoring | `stats`, `disk`, `traffic`, `certs` |
 | system | `system`, `services`, `keys`, `users`, `swap`, `log-limit`, `security`, `firewall` |
@@ -37,6 +37,7 @@ This page is the contract for running `lf` unattended. For CI, see also [Deploy 
 - `redirects` lists `{server, ips, redirects}`, and `error` when the redirects file is not landfall's; each redirect has `host`, `to`, `permanent`, `path` and its DNS and HTTPS state.
 - `certs` lists each domain under `domains` with its `site`. A server redirect's host has no `site`; its `redirect` is the target.
 - `scale` and `weight` print `{site, services}`; each service has `replicas`, `source`, `update`, and `weight` and `split` in a traffic split, and `match` when it has one.
+- `autoscale` prints `{site, services, cron, log}`; each service has `min`, `max`, `cpu` and `replicas`. `cron` is missing when the crontab has no line for the site.
 - `git key` prints `{url, server, publicKey, created, added}`; with `--rm`, `{url, server, removed}`. It never prints the private key.
 - `ci init --dry-run` prints the plan: `forge`, `cli`, `name`, `repo`, `file` (from the repository's root), `here` (from this folder), `exists` (`false`, `ours` or `other`), `yaml`, `secrets` (names only), `servers`, `targets`, `loggedIn`, `runsPage`, `secretsPage`, and `fallbackBranch`, `include` and `untracked` when they apply. `ci init` prints the same, plus `secretsSet`, and `secretFiles` when it wrote the secrets to files. It never prints the private key.
 - `ci rm` prints `{repo, servers, secretsRemoved}`.
@@ -120,7 +121,8 @@ Without a terminal landfall does not check for a newer version of itself; `LANDF
 - `lf analytics uninstall` (the collector and its files are removed; without `--keep-data` also the collected analytics)
 - `lf registry logout` (log in again with `lf registry login`)
 - `lf git key --rm` (the private key is gone: make a new one and add it to the repository again)
-- installing git or jq on the server (`lf deploy --git`, `lf autodeploy`)
+- installing git or jq on the server (`lf deploy --git`, `lf autodeploy`, `lf autoscale`)
+- each count `autoscale.sh` sets on its own (`lf autoscale <site> <service>=off` stops it; `lf scale` then sets the count)
 - the forge secrets `lf ci init` sets (it overwrites earlier values), and `lf ci rm` deleting them
 - whatever a plugin does without journaling it; `lf plugin add` and `lf plugin rm` change only this computer
 - a firewall rule that replaced an existing one

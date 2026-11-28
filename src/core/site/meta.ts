@@ -133,6 +133,14 @@ export interface AutodeploySetting {
   dir: string;
 }
 
+export interface AutoscaleRule {
+  /** Fewest and most containers. */
+  min: number;
+  max: number;
+  /** CPU per container it aims for, in percent of one core (docker stats): 70. */
+  cpu: number;
+}
+
 /** What the site was deployed from: static, image and dockerfile get a generated compose.yaml. */
 export type SiteKind = "compose" | "static" | "image" | "dockerfile";
 
@@ -164,6 +172,8 @@ export interface SiteMeta {
   weights?: Record<string, number>;
   /** lf autodeploy: the server's crontab runs autodeploy.sh, which deploys new commits of the rule's branch or tags. */
   autodeploy?: AutodeploySetting;
+  /** lf autoscale, per service: the server's crontab runs autoscale.sh, which keeps `scale` between min and max by CPU. */
+  autoscale?: Record<string, AutoscaleRule>;
   createdAt: string;
   updatedAt: string;
 }

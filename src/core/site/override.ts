@@ -3,6 +3,7 @@ import { builtImage, projectName, SECRETS_DIR, volumeDir, type Release, type Rou
 import { routed, routePlan, splitGroups } from "./routing";
 import { redirectLabels, routeLabels, routerLogin, routerName } from "./traefik-labels";
 import { fail } from "../lib/term";
+import { autoscaleComment } from "./scale";
 import { composeEscape, OWN_PROXY, yamlStr, type Proxy } from "../ssh/templates";
 
 /**
@@ -43,8 +44,10 @@ function traefikLayer(meta: SiteMeta, r: Release, proxy: Proxy): ServicePart[] {
     if (s.unpublish) lines.push("    ports: !reset []");
     if (secrets.length) lines.push("    secrets:", ...secrets.map((k) => `      - ${q(k)}`));
     // lf scale: the key compose.yaml uses, so Compose never sees two counts.
+    // lf autoscale: autoscale.sh finds the count by its comment and changes it in place.
     const scale = meta.scale?.[s.name];
-    if (scale !== undefined) lines.push(...(s.scaleKey ? [`    scale: ${scale}`] : ["    deploy:", `      replicas: ${scale}`]));
+    const mark = meta.autoscale?.[s.name] ? ` ${autoscaleComment(s.name)}` : "";
+    if (scale !== undefined) lines.push(...(s.scaleKey ? [`    scale: ${scale}${mark}`] : ["    deploy:", `      replicas: ${scale}${mark}`]));
     if (routed(s)) {
       lines.push("    networks:", ...s.networks.map((n) => `      ${q(n)}: {}`), `      ${PROXY_KEY}: {}`);
       if (s.own) labels["traefik.docker.network"] = proxy.network;

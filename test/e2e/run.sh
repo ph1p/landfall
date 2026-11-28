@@ -23,7 +23,7 @@ pass() { printf '\033[32mPASS\033[0m %s\n' "$*"; }
 die() { printf '\033[31mFAIL\033[0m %s\n' "$*"; exit 1; }
 
 # E2E_ONLY="volumes ui" runs setup, then only these sections and the ones whose sites they use.
-SECTIONS="static exposure spa dockerfile secrets environments node image compose volumes domains main updates stats traffic prune
+SECTIONS="static exposure spa dockerfile secrets environments node image autoscale compose volumes domains main updates stats traffic prune
   system versions git security traefik remove firewall undo ui fail2ban-web undo-all uninstall tenants fresh debian dnf"
 needs() {
   case $1 in
@@ -296,6 +296,30 @@ expect sent.test / "Hostname"
 pass "send a local image"
 docker image rm -f lf-e2e-local:1 >/dev/null
 lf sites rm who2 -y >/dev/null 2>&1 && lf sites rm sent -y >/dev/null 2>&1 || die "remove who2 and sent"
+fi
+
+if want autoscale; then echo "== autoscale"
+cd "$WORK"
+lf deploy --no-save -n auto --image traefik/whoami:v1.11 --port 80 -d auto.test -y >/dev/null 2>&1 || die "deploy auto"
+running() { srv docker ps -q --filter label=com.docker.compose.project=auto --filter label=com.docker.compose.service=app | wc -l | tr -d ' '; }
+lf autoscale auto app=2-3 -y >"$WORK/as.log" 2>&1 || { cat "$WORK/as.log"; die "autoscale on"; }
+{ [ "$(running)" = 2 ] && srv crontab -u deploy -l | has -F "# landfall autoscale auto:" && srv test -x /opt/landfall/sites/auto/autoscale.sh; } || die "autoscale on: min count, cron line, script"
+srv grep -q "replicas: 2 # lf autoscale app" /opt/landfall/sites/auto/current/compose.override.yaml || die "the override marks the count"
+pass "autoscale on starts the minimum and adds the cron line"
+{ ! lf scale auto app=3 -y >"$WORK/as.log" 2>&1 && has "scales on its own" "$WORK/as.log"; } || die "lf scale refuses an autoscaled service"
+lf autoscale auto app=1-3 -y >/dev/null 2>&1 || die "autoscale new range"
+lf autoscale auto --now >"$WORK/as.log" 2>&1 || { cat "$WORK/as.log"; die "autoscale --now"; }
+{ [ "$(running)" = 1 ] && has "app: 2 -> 1" "$WORK/as.log"; } || { cat "$WORK/as.log"; die "an idle service goes down to one fewer"; }
+srv grep -q "replicas: 1 # lf autoscale app" /opt/landfall/sites/auto/current/compose.override.yaml || die "the script rewrites the override's count"
+[ "$(lf autoscale auto --json | jq -r '.services[0].replicas')" = 1 ] || die "site.json keeps the script's count"
+expect auto.test / "Hostname"
+pass "an idle service scales down, site.json and the override follow"
+lf autoscale auto app=off -y >/dev/null 2>&1 || die "autoscale off"
+{ ! srv crontab -u deploy -l 2>/dev/null | has -F "# landfall autoscale auto:" && ! srv test -e /opt/landfall/sites/auto/autoscale.sh; } || die "off removes the cron line and the script"
+lf undo -s box -y >/dev/null 2>&1 && srv crontab -u deploy -l | has -F "# landfall autoscale auto:" || die "undo turns it back on"
+lf sites rm auto -y >/dev/null 2>&1 || die "remove auto"
+{ ! srv crontab -u deploy -l 2>/dev/null | has -F "# landfall autoscale auto:"; } || die "sites rm removes the cron line"
+pass "autoscale off and undo; sites rm removes its cron line"
 fi
 
 if want compose; then echo "== compose"

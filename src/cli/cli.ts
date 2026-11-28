@@ -115,6 +115,7 @@ function help(print: (text: string) => void = console.log) {
         "env",
         "secret",
         "scale",
+        "autoscale",
         "weight",
         "rollback",
         "release rm",

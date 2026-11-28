@@ -1,6 +1,7 @@
 import type { Server } from "../lib/config";
 import { currentRelease, SECRETS_DIR, type SiteMeta } from "./meta";
 import { autodeployLines, autodeployPath } from "../deploy/autodeploy";
+import { autoscaleLines, autoscales } from "./autoscale";
 import type { Skipper } from "./hooks";
 import { siteDir, withSite } from "./site";
 import { dropRelease, newestFirst } from "./releases";
@@ -106,10 +107,18 @@ export async function applySite(s: Server, meta: SiteMeta, proxy: Proxy, o: Appl
     head = `[ -d ${shq(dir)} ] || { log ${shq(`${meta.name} was removed since, nothing to put back`)}; exit 0; }\n`;
     // `lf release rm` may have deleted the release it went back to.
     head += `[ -d ${shq(`${dir}/releases/${old.current}`)} ] || { log ${shq(`release ${old.current} of ${meta.name} was removed since, nothing to go back to`)}; exit 0; }\n`;
-    tail = "\n" + [...siteLines(back, proxy, { recreate: o.recreate }), ...added.flatMap((r) => dropRelease(meta, r))].join("\n");
+    tail =
+      "\n" +
+      [
+        ...siteLines(back, proxy, { recreate: o.recreate }),
+        ...added.flatMap((r) => dropRelease(meta, r)),
+        // lf autoscale's script and crontab line as they were.
+        ...autoscaleLines(back, autoscales(meta)),
+      ].join("\n");
   }
   lines.push(...siteLines(meta, proxy, { ...o, ...switchJournal(meta.name, o.what, `${shq(head)}${restore}${shq(tail)}`, !!o.prev) }));
   lines.push(...autodeployLines(meta, proxy));
+  lines.push(...autoscaleLines(meta, !!o.prev && autoscales(o.prev)));
   // Said, not only done: a release that goes is one rollback can no longer reach.
   if (pruned.length)
     lines.push(`log ${shq(`removing old release${pruned.length > 1 ? "s" : ""} ${pruned.map((r) => r.id).join(", ")} of ${meta.name} (keeping ${keep})`)}`);

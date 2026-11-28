@@ -116,6 +116,7 @@ const TENANT_COMMANDS = [
   "adopt",
   "auth",
   "autodeploy",
+  "autoscale",
   "certs",
   "check",
   "config",
