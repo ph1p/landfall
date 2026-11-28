@@ -49,9 +49,13 @@ lf deploy -s vps1,vps2
 What happens, in order:
 
 1. landfall checks that every server is set up, and locks the site on each of them.
-2. It uploads the files and prepares the release on each server. The release id is the same on all of them.
+2. It uploads the files and prepares the release on the primary, and checks it there: the compose file, pins, volumes, domains, certificates.
+   Only then does it upload to the other servers. The release id is the same on all of them.
 3. It builds once: on your machine with `--build-local`, else on the primary.
    The images go from there to the other servers (`docker save`, `docker load` over ssh). The servers must share one platform, like `linux/amd64`.
+   The primary pulls the other images. The release keeps the digest of each one. The other servers pull those digests, so a tag like `latest` cannot move in between.
+   A rollback and `lf sync` use the same digests.
+   No server switches before every server has the images.
 4. It switches one server at a time, the primary first. Each one passes its health check before the next one starts.
 5. When every server runs the release, the `postdeploy` hook runs once, on the primary.
 
@@ -413,7 +417,6 @@ lf undo 4 -s vps2
 
 ## Limits
 
-- A deploy pulls an image by its tag on each server. If the tag moves during the deploy, servers can run different images. Pin images by digest (`image@sha256:…`).
 - Site commands change one server after the other. For a moment, the servers differ.
 - `lf sync` does not revert the servers it already changed when one fails. It names them.
 - Without an edge, every server serves the domains. Your DNS or load balancer decides which server a visitor reaches.

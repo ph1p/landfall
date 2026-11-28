@@ -6,11 +6,13 @@ import type { Skipper } from "./hooks";
 import { siteDir, withSite } from "./site";
 import { dropRelease, newestFirst } from "./releases";
 import { removeLines } from "./lifecycle";
-import { siteLines, splitLines, splitPath, switchJournal, type SiteHooks, type SiteLinesOpts } from "./switch";
+import { PIN, PRUNE_BUILD_CACHE, readyLines, siteLines, splitLines, splitPath, switchJournal, type SiteHooks, type SiteLinesOpts } from "./switch";
 import { runScript, shq, writeFileCmd } from "../ssh/ssh";
 import { PRELUDE, type Proxy } from "../ssh/templates";
 
 export interface ApplyOpts extends Pick<SiteLinesOpts, "env" | "files" | "recreate" | "build" | "pull" | "hooks"> {
+  /** Remove the images nothing names any more: a deploy's pull, build or digests leave the ones they replaced. */
+  prune?: boolean;
   keep?: number;
   /** The site as it was before, so the journal can put it back; none = new site. */
   prev?: SiteMeta;
@@ -123,12 +125,23 @@ export async function applySite(s: Server, meta: SiteMeta, proxy: Proxy, o: Appl
   if (pruned.length)
     lines.push(`log ${shq(`removing old release${pruned.length > 1 ? "s" : ""} ${pruned.map((r) => r.id).join(", ")} of ${meta.name} (keeping ${keep})`)}`);
   for (const r of pruned) lines.push(...dropRelease(meta, r));
-  // A pull or build that moved a tag leaves the old image untagged: nothing can run it any more.
-  if (o.pull || o.build)
+  if (o.prune)
     lines.push(
       `freed=$(docker image prune -f 2>/dev/null | sed -n 's/^Total reclaimed space: //p') || true; case "$freed" in ""|0B) ;; *) log "removed untagged images: $freed" ;; esac`,
     );
-  // Build cache stays a week, for fast rebuilds: older layers only fill the disk.
-  if (o.build) lines.push(`docker builder prune -f --filter until=168h >/dev/null 2>&1 || true`);
+  if (o.build) lines.push(PRUNE_BUILD_CACHE);
   await runScript(s, lines.join("\n"));
+}
+
+/**
+ * Builds and pulls meta.current's images on a server without switching to it (see readyLines). Returns the digests
+ * it pulled, by service, when the release has none yet.
+ */
+export async function readyRelease(s: Server, meta: SiteMeta, proxy: Proxy, env: string | undefined, o: { build?: boolean }) {
+  const { stdout } = await runScript(s, [PRELUDE, ...readyLines(meta, proxy, env, o)].join("\n"), { capture: true });
+  const pins = stdout
+    .split("\n")
+    .map((l) => l.split("\t"))
+    .filter((f) => f[0] === PIN && f.length === 3);
+  return Object.fromEntries(pins.map(([, svc, d]) => [svc, d]));
 }

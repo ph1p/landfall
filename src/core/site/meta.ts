@@ -120,6 +120,8 @@ export interface Release {
   hooks?: ReleaseHooks;
   /** A group deploy's run id (lf undo <run>): the same on every server it went to. */
   run?: string;
+  /** A group deploy's pulled images, by service, as the primary got them (repo@sha256:…): every server runs these. */
+  digests?: Record<string, string>;
 }
 
 /** "a1b2c3d4e5f6 main, uncommitted changes" for a release deployed from git. */

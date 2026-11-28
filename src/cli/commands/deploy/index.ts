@@ -28,7 +28,7 @@ import { askable, missingVars, wantedVars } from "../../../core/site/env-vars";
 import { folderVolumes, groupVolumes } from "../../../core/site/compose-config";
 import { fixedDomains, subDomains, ownCert, routed, mainService, siteDomains, siteMain } from "../../../core/site/routing";
 import { besideCompose, besideName, generatedCompose, nginxConf } from "../../../core/site/generate";
-import { applySite } from "../../../core/site/apply";
+import { applySite, readyRelease } from "../../../core/site/apply";
 import { builtImages, discardRelease, prepareRelease, imagePorts } from "../../../core/site/releases";
 import { lockSite, readSite, siteDir, validName } from "../../../core/site/site";
 import { dotenvLines, localEnv, mergeEnv, parseEnvPairs, readEnvFile } from "../../../core/site/dotenv";
@@ -493,12 +493,12 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
         // Stopped midway: the half-made release goes like a failed one.
         const offDiscard = onStop(() => discardAll([...sent, ...(release ? builtImages(name, release) : [])]).then(() => {}));
         try {
-          let prepared: Awaited<ReturnType<typeof prepareRelease>> | undefined;
-          for (const t of per) {
+          const size = uploadSize(list);
+          const what = `${relative(src, dir) || "."} (${plural(size.files, "file")}, ${bytes(size.total)})`;
+          // Sends the release to one server and writes its compose project there.
+          const prepare = async (t: (typeof per)[number]) => {
             const to = group ? ` to ${t.name}` : "";
             if (files !== undefined) {
-              const size = uploadSize(list);
-              const what = `${relative(src, dir) || "."} (${plural(size.files, "file")}, ${bytes(size.total)})`;
               step(source.fromServer() ? `unpacking ${what} from ${t.name}'s copy of ${git!.commit}` : `uploading ${what}${to}`);
               // A redeploy starts from the live release's files and sends only what changed.
               const seedRelease = t.site.meta?.kind === kind ? t.site.meta.current : undefined;
@@ -510,9 +510,10 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
             }
             const p = await prepareRelease(t.server, name, id, { file: compose, generated, env: t.env, layer: layered });
             t.vols = folderVolumes(p.config, t.site.meta?.volumes);
-            prepared ??= p;
-          }
-          if (!prepared) throw new Error("no server to deploy to");
+            return p;
+          };
+          // The primary first: the other servers get the release only once it passes every check.
+          const prepared = await prepare(per[0]);
           const a = analyze(prepared.config, prepared.dir, (d) => expandDomain(d, server), { auto: kind === "compose", tenant: !!server.tenant });
           for (const w of a.warnings) warn(w);
           const lb = a.services.filter((s) => s.tls === "lb").map((s) => s.name);
@@ -619,10 +620,11 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
               [
                 `${http.join(", ")} ${http.length > 1 ? "get" : "gets"} certificates by HTTP challenge, and only the server DNS points at would get one. Either:`,
                 `put an edge in front: lf edge add <server>`,
-                `mark the routed services x-landfall.tls: lb, behind your own load balancer: lf traefik behind <address> -s <server>`,
+                `mark the routed services x-landfall.tls: lb${kind === "compose" ? "" : " in a compose.yaml"}, behind your own load balancer: lf traefik behind <address> -s <server>`,
                 `get certificates by DNS on each server: lf traefik dns <provider> -s <server>`,
               ].join("\n  - "),
             );
+          for (const t of per.slice(1)) await prepare(t);
           showRoutes(a.services, domains, prev && currentRelease(prev));
           for (const t of per)
             t.move = await claimDomains(
@@ -686,7 +688,7 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
             ...(group && { LANDFALL_SERVER: t.name, LANDFALL_SERVERS: names.join(",") }),
           });
         const onAll = (h: GroupHook) => !!hooks?.onAll?.includes(h);
-        // Built on the server: the primary builds, the others get its images (one platform for all).
+        // Built on the server: in a group the primary builds, the others get its images (one platform for all).
         const serverBuild = !buildLocal && !send;
         const relay = group && serverBuild ? builtImages(name, release) : [];
         let switched = 0;
@@ -707,16 +709,28 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
           if (group) report({ servers: phases });
         };
         try {
-          if (relay.length) await samePlatforms(per.map((t) => t.server));
+          // The primary builds and pulls, the others load its images and pull the same digests, before any server
+          // switches: a failed build, pull or copy leaves the whole group on the release it runs.
+          if (group) {
+            if (relay.length) await samePlatforms(per.map((t) => t.server));
+            step(`${relay.length ? "building and pulling" : "pulling"} on ${per[0].name} (primary)`);
+            const digests = await readyRelease(per[0].server, meta, per[0].site.proxy, per[0].env, { build: serverBuild });
+            // Every server's release (and site.json) names them: a rollback or lf sync runs the same images.
+            if (Object.keys(digests).length) release.digests = digests;
+            const rest = per.slice(1);
+            step(`pulling on ${rest.map((t) => t.name).join(", ")}${release.digests ? " by digest" : ""}`);
+            await Promise.all([
+              relayImages(
+                per[0].server,
+                rest.map((t) => t.server),
+                relay,
+              ),
+              ...rest.map((t) => readyRelease(t.server, metaOf(t), t.site.proxy, t.env, {})),
+            ]);
+          }
           for (const [i, t] of per.entries()) {
             if (group) step(`switching ${t.name}${i ? "" : " (primary)"}`);
             phase(t.name, "switching");
-            if (i === 1 && relay.length)
-              await relayImages(
-                per[0].server,
-                per.slice(1).map((x) => x.server),
-                relay,
-              );
             const before = t.site.meta;
             if (drain) {
               edgeChanged = true;
@@ -724,9 +738,10 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
             }
             await applySite(t.server, metaOf(t), t.site.proxy, {
               env: t.env,
-              // Built here: the server runs the images it was sent. In a group only the primary builds.
-              build: serverBuild && i === 0,
-              pull: true,
+              // Not when built here (the server runs the images it was sent), nor in a group (readied above).
+              build: serverBuild && !group,
+              pull: !group,
+              prune: true,
               keep,
               prev: before,
               existed: !before && t.site.exists,

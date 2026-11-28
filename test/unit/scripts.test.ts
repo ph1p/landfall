@@ -21,9 +21,10 @@ vi.mock("../../src/core/ssh/ssh", async (orig) => ({
 const { applySite, setWeights } = await import("../../src/core/site/apply");
 const { discardRelease } = await import("../../src/core/site/releases");
 const { lockSite } = await import("../../src/core/site/site");
+const { overrideYaml } = await import("../../src/core/site/override");
 const { overview } = await import("../../src/core/server/overview");
 const { removeSite } = await import("../../src/core/site/lifecycle");
-const { rmSplit, siteLines, switchJournal } = await import("../../src/core/site/switch");
+const { readyLines, rmSplit, siteLines, switchJournal } = await import("../../src/core/site/switch");
 const { serverCall, skipper } = await import("../../src/core/site/hooks");
 const { harden } = await import("../../src/core/server/security");
 const { system } = await import("../../src/core/server/system");
@@ -193,10 +194,10 @@ describe("deploy scripts", () => {
 });
 
 describe("site shell run here", () => {
-  /** Runs shell with bash in a temp folder: its stderr and exit code. */
+  /** Runs shell with bash in a temp folder: its output and exit code. */
   const sh = (script: string, cwd = fs.mkdtempSync(path.join(os.tmpdir(), "lf-sh-"))) => {
     const r = spawnSync("bash", ["-c", script], { cwd, encoding: "utf8" });
-    return { code: r.status, stderr: r.stderr, cwd };
+    return { code: r.status, stdout: r.stdout, stderr: r.stderr, cwd };
   };
 
   test("a lock refuses a name that is not a site name, before any shell runs", async () => {
@@ -210,6 +211,41 @@ describe("site shell run here", () => {
     const lines = siteLines(site("2", ["1", "2"]), OWN_PROXY, { recreate: ["web"], failed: ["put_back"] });
     const at = lines.findIndex((l) => l.includes("--force-recreate"));
     expect(lines.slice(at, at + 4)).toEqual([expect.stringMatching(/^if ! \(cd -P current/), "put_back", "exit 1", "fi"]);
+  });
+
+  test("readying a release ahead of the switch builds, pulls and leaves the running site alone", () => {
+    const script = readyLines(site("2", ["1", "2"]), OWN_PROXY, "A=1\n", { build: true }).join("\n");
+    parses(script);
+    expect(at(script, "build --pull")).toBeLessThan(at(script, "pull --ignore-buildable"));
+    expect(script).toMatch(/dc --env-file \.\.\/\.\.\/\.env\.new pull --ignore-buildable/);
+    expect(script).toMatch(/rm -f \.env\.new\ndocker builder prune/);
+    expect(script).not.toMatch(/current|site\.json|mv -f \.env\.new/);
+    const pulled = readyLines(site("2", ["1", "2"]), OWN_PROXY, undefined, {}).join("\n");
+    expect(pulled).not.toMatch(/build --pull|builder prune/);
+  });
+
+  test("the primary prints each pulled service's digest, of the image's own repository; the others pull those", () => {
+    const meta = site("2", ["1", "2"]);
+    const services = [
+      { name: "web", networks: ["default"], build: true, port: 8000 },
+      ...["db", "cache", "mq", "fixed"].map((name) => ({ name, networks: ["default"] })),
+    ];
+    meta.releases[1].services = services;
+    const lines = readyLines(meta, OWN_PROXY, undefined, {});
+    const script = lines.slice(lines.findIndex((l) => l.startsWith("for svc in"))).join("\n");
+    expect(script).toMatch(/^for svc in 'db' 'cache' 'mq' 'fixed'; do/);
+    const fake = `cd() { :; }; dc() { case "$3" in db) echo nginx:1.27 ;; cache) echo ghcr.io/a/b:latest ;; mq) echo r:5000/c ;; fixed) echo foo@sha256:1 ;; esac; }
+docker() { case "$5" in nginx:1.27) echo "mirror/nginx@sha256:m nginx@sha256:n" ;; ghcr.io/a/b:latest) echo "ghcr.io/a/b@sha256:g" ;; r:5000/c) echo "r:5000/c@sha256:c" ;; *) return 1 ;; esac; }
+rm() { :; }`;
+    expect(sh(`${fake}\n${script}`).stdout.split("\n").filter(Boolean)).toEqual([
+      "PIN\tdb\tnginx@sha256:n",
+      "PIN\tcache\tghcr.io/a/b@sha256:g",
+      "PIN\tmq\tr:5000/c@sha256:c",
+    ]);
+    meta.releases[1].digests = { db: "nginx@sha256:n" };
+    const other = readyLines(meta, OWN_PROXY, undefined, {}).join("\n");
+    expect(other).not.toMatch(/for svc in/);
+    expect(overrideYaml(meta, meta.releases[1])).toContain(`  "db":\n    image: "nginx@sha256:n"\n`);
   });
 
   test("counting the journal before it exists says nothing on stderr", () => {
