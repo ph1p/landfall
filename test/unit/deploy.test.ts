@@ -156,6 +156,8 @@ describe("deploy helpers", () => {
     // The server's clock, as lockSite gives it.
     expect(nextReleaseId(["20260102030405"], "20260102030405")).toBe("20260102030406");
     expect(nextReleaseId(["20260102030405", "20260102030406"], now)).toBe("20260102030407");
+    // A group: every server's ids count, so the id is new on each.
+    expect(nextReleaseId(["20260102030405", "20260102030407"], "20260102030405")).toBe("20260102030406");
   });
   test("numbers and images from flags", () => {
     expect(checkInt("8080", "--port", 1, 65535)).toBe(8080);

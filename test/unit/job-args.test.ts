@@ -98,6 +98,8 @@ describe("job display masking", () => {
     ["ssh", "box", "--", "mkdir", "-p", "/srv/x"],
     ["scale", "blog", "web=3", "worker=default", "-s", "box", "-y"],
     ["weight", "blog", "stable=90", "canary=10", "-y"],
+    ["deploy", "-s", "vps1,vps2", "--partial"],
+    ["sync", "blog", "-s", "vps2,vps1", "-y"],
   ])("preserves nonsensitive arguments %j", (...argv) => {
     expect(maskJobArgs(argv)).toEqual(argv);
   });
