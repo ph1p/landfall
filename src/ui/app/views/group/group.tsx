@@ -424,7 +424,7 @@ export function GroupView({ site }: { site: string }) {
             {TLS_WORD[v.tls]}{" "}
             {v.edge?.view
               ? `Point their DNS at ${v.edge.server}: it decides which server a visitor reaches.`
-              : "Your DNS or load balancer decides which server a visitor reaches."}{" "}
+              : `Your DNS or load balancer decides which server a visitor reaches. Or put one server in front of them all: lf edge add <edge> ${site}.`}{" "}
             <a href={DOCS} target="_blank" rel="noreferrer">
               How groups work
             </a>
