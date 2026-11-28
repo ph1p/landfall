@@ -11,7 +11,7 @@ The web UI is a front end for the CLI. Each action runs a plain `lf` command as 
 | ----------- | -------- |
 | Overview    | `lf server list --check`, recent deploys, `lf config` (defaults, where landfall puts things) |
 | Pipeline    | one entry per project with git rules (`#git/<folder>`): `lf refs`, `deploy --tag`/`--ref`, `promote`, `git track`, `ci init`/`ci rm`, `autodeploy`. See [Git deploys](git.md#in-the-web-ui) |
-| Groups      | one entry per site that runs on several servers (`#group/<site>`): `lf sites info -s <servers>`, `deploy -s <servers>`, `sync`, `restart`, `check`. See [Several servers](multi-server.md#in-the-web-ui) |
+| Groups      | one entry per site that runs on several servers (`#group/<site>`): `lf sites info -s <servers>`, `deploy -s <servers>`, `sync`, `restart`, `check`, `edge`. See [Several servers](multi-server.md#in-the-web-ui) |
 | Map         | every server and what runs on it, as connected nodes; adds a server, a site or a domain, and deploys a dropped project (see below) |
 | Server menu | `lf server info`, `server use`, `reboot`, `server rm`, `server uninstall` |
 | Sites       | `lf ls`, `sites info`, `deploy`, `rollback`, `release rm`, `logs`, `restart`/`stop`/`start`, `env`, `secret`, `domains`, `auth`, `tunnel`, `scale`, `weight`, `sites rm`. A site's menu runs `lf check <site>`, `lf stats <site>`, and opens its traffic |
@@ -25,7 +25,7 @@ The web UI is a front end for the CLI. Each action runs a plain `lf` command as 
 | System      | `lf system`, `lf security` (a button per fix; Harden… picks the `lf harden` parts), `services`, `keys`, `swap`, `hostname`, `timezone`, `log-limit` |
 | Plugins     | one per plugin with a section, e.g. *Analytics* (`lf analytics`, `analytics enable`/`disable`/`funnel`, under Monitoring), *fail2ban* (`lf fail2ban`, `fail2ban ban`/`unban`/`config`), *Trivy* (`lf trivy`, `trivy images`/`files`/`rm`). See [Plugins](plugins.md) |
 | History     | `lf history`, `lf undo` |
-| Settings    | `lf server add -u` (Change login, under SSH), `lf server config` (`--cloud`: Change next to provider, or the provider in the header), `server domain`, `traefik setup` (Settings…, Dashboard…), `traefik dashboard`, `lf registries`, `registry login`/`logout` |
+| Settings    | `lf server add -u` (Change login, under SSH), `lf server config` (`--cloud`: Change next to provider, or the provider in the header; `--private-ip`: Change next to private address), `server domain`, `traefik setup` (Settings…, Dashboard…), `traefik dashboard`, `lf registries`, `registry login`/`logout` |
 
 ## Servers and deploys
 

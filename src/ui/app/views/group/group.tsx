@@ -9,7 +9,7 @@ import { ifOk, run } from "../../lib/jobs";
 import { confirmDlg, dialog } from "../../ui/dialog";
 import { DEPLOY_HOOKS } from "../../../../core/site/hook-names";
 import { hookChoice } from "../hooks";
-import { Actions, Badge, Btn, Card, CardHead, Dot, Empty, MONO, Note, Sub, Table, cx, pending } from "../../ui/kit";
+import { Actions, Badge, Btn, Card, CardHead, Dot, Empty, MONO, NUM, Note, Sub, Table, cx, pending } from "../../ui/kit";
 import { Layers } from "lucide-react";
 
 const DOCS = "https://ph1p.github.io/landfall/multi-server";
@@ -59,9 +59,12 @@ function confirmGroupRun(g: { site: string; servers: string[] }, argv: string[],
   });
 }
 
+/** Drift lf sync fixes: not a server outside the group, not the edge (lf edge add). */
+const syncs = (d: GroupSiteView["drift"][number]) => d.kind !== "outside" && d.kind !== "edge";
+
 /** lf sync: the others get the primary's release, .env, scale and rules. */
 function syncGroup(g: { site: string; servers: string[] }, v: GroupSiteView) {
-  const others = [...new Set(v.drift.filter((d) => d.kind !== "outside").map((d) => d.server))].join(", ") || "The other servers";
+  const others = [...new Set(v.drift.filter(syncs).map((d) => d.server))].join(", ") || "The other servers";
   confirmGroupRun(
     g,
     ["sync", "-y", "-s", g.servers.join(","), g.site],
@@ -79,6 +82,125 @@ function restartGroup(g: { site: string; servers: string[] }) {
     `Restart ${g.site} on ${g.servers.length} servers?`,
     `Restarts its services on ${g.servers.join(", ")}, one server after the other.`,
     "Restart",
+  );
+}
+
+type EdgeServer = NonNullable<NonNullable<GroupSiteView["edge"]>["view"]>["servers"][number];
+const serves = (m: EdgeServer) => !m.off && !m.drain;
+
+/** lf edge on the edge server: turns a server of the group on or off there, or weighs it. */
+function edgeRun(site: string, edge: string, change: string, title: string, text: string, ok: string, force = false) {
+  const argv = ["edge", site, change, "--edge", edge, ...(force ? ["--force"] : [])];
+  confirmDlg({
+    title,
+    text,
+    extra: <code className="block mono text-sm px-3 py-2 rounded-md bg-hover wrap-anywhere">lf {argv.join(" ")}</code>,
+    ok,
+    onOk: () => run(argv, { server: edge, after: ifOk(() => loadGroup(site, true)) }),
+  });
+}
+
+function edgeOff(site: string, edge: string, m: EdgeServer, servers: EdgeServer[]) {
+  const last = !servers.some((o) => o !== m && serves(o));
+  edgeRun(
+    site,
+    edge,
+    `${m.name}=off`,
+    `Take ${m.name} out of the edge?`,
+    last
+      ? `${m.name} is the last server ${edge} sends ${site} to: the site answers 503 to everyone until one is on again. lf undo puts it back.`
+      : `${edge} stops sending requests for ${site} to ${m.name}. The site keeps running there. lf undo puts it back.`,
+    last ? "Turn off anyway" : "Turn off",
+    last,
+  );
+}
+
+function edgeWeight(site: string, edge: string, m: EdgeServer) {
+  dialog({
+    title: `Weight of ${m.name}`,
+    text: `${edge} sends each server requests in proportion to its weight: a server with 2 gets twice those of a server with 1.`,
+    fields: [
+      {
+        name: "weight",
+        label: "Weight",
+        type: "number",
+        value: String(m.weight),
+        check: (w) => (!/^\d+$/.test(w) || !Number(w) || Number(w) > 1000) && "A whole number from 1 to 1000",
+      },
+    ],
+    ok: "Save",
+    onOk: (v) => {
+      const w = v.weight.trim();
+      if (w !== String(m.weight)) run(["edge", site, `${m.name}=${w}`, "--edge", edge], { server: edge, after: ifOk(() => loadGroup(site, true)) });
+    },
+  });
+}
+
+/** The edge in front of the group: which servers it sends requests to, their weights and health. */
+function EdgeCard({ site, edge }: { site: string; edge: NonNullable<GroupSiteView["edge"]> }) {
+  const v = edge.view;
+  return (
+    <Card>
+      <CardHead>
+        Edge{" "}
+        <Sub>
+          {edge.server} holds the domains and sends each request to a server{v?.healthcheck ? `, checked at ${v.healthcheck}` : ""}
+        </Sub>
+      </CardHead>
+      {!v ? (
+        <div className="px-4.5 py-3.5 text-md text-bad">{edge.error}</div>
+      ) : (
+        <Table cols={[["server"], ["address"], ["weight", NUM], ["state"], ["health"], [""]]}>
+          {v.servers.map((m) => (
+            <tr key={m.name}>
+              <td className="font-[550]">{m.name}</td>
+              <td className={MONO}>{m.ip}</td>
+              <td className={cx(MONO, NUM)}>{m.weight}</td>
+              <td className={cx(m.off ? "faint" : "dim")}>{m.off ? "off" : m.drain ? "draining" : "on"}</td>
+              <td title={v.healthcheck ? undefined : "No x-landfall.healthcheck: the edge does not check the servers"}>
+                {m.healthy === undefined ? (
+                  <span className="faint">?</span>
+                ) : m.healthy ? (
+                  <span className="text-ok">up</span>
+                ) : (
+                  <span className="text-bad">down</span>
+                )}
+              </td>
+              <td className="text-right whitespace-nowrap">
+                {m.off ? (
+                  <Btn
+                    cls="sm"
+                    on={() =>
+                      edgeRun(
+                        site,
+                        edge.server,
+                        `${m.name}=on`,
+                        `Put ${m.name} back in the edge?`,
+                        `${edge.server} sends requests for ${site} to ${m.name} again.`,
+                        "Turn on",
+                      )
+                    }
+                  >
+                    On
+                  </Btn>
+                ) : (
+                  <Btn
+                    cls="sm"
+                    on={() => edgeOff(site, edge.server, m, v.servers)}
+                    title={`Stop sending requests to ${m.name} (lf edge ${site} ${m.name}=off)`}
+                  >
+                    Off
+                  </Btn>
+                )}{" "}
+                <Btn cls="sm" on={() => edgeWeight(site, edge.server, m)} title={`lf edge ${site} ${m.name}=<weight>`}>
+                  Weight
+                </Btn>
+              </td>
+            </tr>
+          ))}
+        </Table>
+      )}
+    </Card>
   );
 }
 
@@ -145,7 +267,7 @@ export function GroupView({ site }: { site: string }) {
             Deploy
           </Btn>
         )}
-        {g && v && v.drift.some((d) => d.kind !== "outside") && (
+        {g && v && v.drift.some(syncs) && (
           <Btn cls="sm" on={() => syncGroup(g, v)} title={`Copy what ${g.servers[0]} runs to the others (lf sync ${site})`}>
             Sync
           </Btn>
@@ -237,12 +359,16 @@ export function GroupView({ site }: { site: string }) {
           ))}
         </Table>
       </Card>
+      {v.edge && <EdgeCard site={site} edge={v.edge} />}
       <Card>
         <CardHead>Domains</CardHead>
         <div className="px-4.5 py-3.5 text-md">
           {v.domains.length ? v.domains.join(" · ") : <span className="faint">none</span>}
           <p className="dim text-sm mt-2 mb-0">
-            {TLS_WORD[v.tls]} Your DNS or load balancer decides which server a visitor reaches.{" "}
+            {TLS_WORD[v.tls]}{" "}
+            {v.edge?.view
+              ? `Point their DNS at ${v.edge.server}: it decides which server a visitor reaches.`
+              : "Your DNS or load balancer decides which server a visitor reaches."}{" "}
             <a href={DOCS} target="_blank" rel="noreferrer">
               How groups work
             </a>
