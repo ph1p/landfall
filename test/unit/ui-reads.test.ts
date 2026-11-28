@@ -3,12 +3,14 @@ import type { Server } from "../../src/core/lib/config";
 
 const servers: Record<string, Server> = {
   admin: { host: "admin.example" } as Server,
+  admin2: { host: "admin2.example" } as Server,
   shared: { host: "shared.example", tenant: { uid: 1001, root: "/home/t/landfall", port: 8081 } } as Server,
 };
 
 vi.mock("../../src/core/lib/config", async (orig) => ({
   ...(await orig<typeof import("../../src/core/lib/config")>()),
   resolveServer: (name: string) => ({ name, server: servers[name] }),
+  tenantIn: (names: string[]) => names.find((n) => servers[n]?.tenant),
 }));
 vi.mock("../../src/core/views/views", async (orig) => ({
   ...(await orig<typeof import("../../src/core/views/views")>()),
@@ -50,13 +52,13 @@ describe("ui server reads", () => {
     expect(await a.json()).toEqual({ rules: [] });
   });
 
-  test("a group read: only a known group, never with a tenant login in it", async () => {
+  test("a group read: only a known group, and none with a tenant login", async () => {
     const none = await get(["group", "nope"]);
     expect(none.status).toBe(404);
     expect((await none.json()).error).toMatch(/^no group named nope/);
-    const t = await get(["group", "mixed"]);
-    expect(t.status).toBe(403);
-    expect((await t.json()).error).toBe("a group view reads every server as its admin; shared is a tenant login");
+    const mixed = await get(["group", "mixed"]);
+    expect(mixed.status).toBe(403);
+    expect((await mixed.json()).error).toBe("shared is a tenant login, which reads one server at a time");
   });
 
   test("an unknown route is still not found", async () => {

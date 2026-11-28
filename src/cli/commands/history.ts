@@ -1,6 +1,7 @@
 import { defineCommand, serverOpt } from "../cmd";
 import { groupMember, groupTarget, serverTarget } from "../target";
-import { resolveServer, type Server } from "../../core/lib/config";
+import { readEach } from "../group";
+import { resolveServer, type Server, type ServerRef } from "../../core/lib/config";
 import { parseRule, type Rule } from "../../core/server/inventory";
 import { findRun, laterConflicts, pending, readJournal, removedUsers, stillNeeded, undoSteps, type Run, type Step } from "../../core/ssh/journal";
 import { switchLogin } from "../../core/ssh/login";
@@ -78,13 +79,18 @@ export const historyLog = defineCommand({
   },
 });
 
-type Group = { name: string; server: Server }[];
-
 /** A group's history: each server's runs, newest first; a run that went to several servers (a group deploy) once. */
-async function groupHistory(group: Group, n: number, json: boolean) {
-  if (json) return printJson(await Promise.all(group.map(async (t) => ({ server: t.name, ...(await historyView(t.server, n)) }))));
-  const journals = await Promise.all(group.map((t) => readJournal(t.server)));
-  const all = journals.flatMap((runs, i) => runs.map((r) => ({ r, at: group[i].name })));
+async function groupHistory(group: ServerRef[], n: number, json: boolean) {
+  if (json)
+    return printJson(
+      (await readEach(group, (t) => historyView(t.server, n))).map((a) => ({ server: a.name, ...(a.error === undefined ? a.value : { error: a.error }) })),
+    );
+  // A server that does not answer is named and skipped: the others' journals still say what happened.
+  const all = (await readEach(group, (t) => readJournal(t.server))).flatMap((a) => {
+    if (a.error === undefined) return a.value.map((r) => ({ r, at: a.name }));
+    warn(`${a.name}: ? (${a.error})`);
+    return [];
+  });
   const byId = Map.groupBy(all, (x) => x.r.id);
   const shown = [...byId.values()].sort((a, b) => b[0].r.time.localeCompare(a[0].r.time)).slice(0, n);
   if (!shown.length) return info(`nothing in the journal of ${group.map((t) => t.name).join(", ")} yet`);
@@ -124,7 +130,7 @@ export function latestGroupRun(journals: Run[][]): string | undefined {
 }
 
 /** lf undo <run id> on a group: the run on each server that has it, the last server first, after one question. */
-async function groupUndo(group: Group, ref: string | undefined, force?: boolean) {
+async function groupUndo(group: ServerRef[], ref: string | undefined, force?: boolean) {
   if (ref && /^#?\d+(\.\d+)?$/.test(ref))
     fail("each server numbers its runs itself: undo a run of the group by its id (lf history lists it), or one server's with -s <server>");
   const journals = await Promise.all(group.map((t) => readJournal(t.server)));

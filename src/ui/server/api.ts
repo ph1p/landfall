@@ -2,7 +2,7 @@ import { serverNetworks } from "../../core/server/network";
 import { pluginContext, pluginNamed, pluginsView } from "../../core/plugins/plugins";
 import { panelView } from "../../core/plugins/plugin-api";
 import { updateCommand, VERSION } from "../../core/lib/version";
-import { DOMAIN, LOGIN_NAME, MIN_PASSWORD, loadConfig, loadProject, resolveServer, type Server } from "../../core/lib/config";
+import { DOMAIN, LOGIN_NAME, MIN_PASSWORD, loadConfig, loadProject, resolveServer, tenantIn, type Server } from "../../core/lib/config";
 import { ENV_NAME } from "../../core/site/env-vars";
 import { SECRET_NAME } from "../../core/site/meta";
 import { listServers, reachAll, target } from "../../core/views/dashboard";
@@ -78,8 +78,9 @@ export function state() {
     cwd: process.cwd(),
     project: projectHere(),
     projects: projectsView(),
-    // Sites that run on several servers (.landfall.json's servers), from this folder and the remembered projects.
-    groups: groupsHere(),
+    // Sites that run on several servers (.landfall.json's servers), from this folder and the remembered projects;
+    // not one with a tenant login, which reads one server at a time.
+    groups: groupsHere().filter((g) => !tenantIn(g.servers)),
     defaultImage: DEFAULT_TRAEFIK_IMAGE,
     ownProxy: OWN_PROXY,
     // The CLI's own input rules, so forms reject what the command would.
@@ -222,13 +223,14 @@ async function serverRead(name: string, sub: string | undefined, rest: string | 
 /** The groups of this folder and of the projects deployed from here. */
 const groupsHere = () => knownGroups([process.cwd(), ...loadProjects().map((p) => p.path)]);
 
-/** GET group/<site>: lf sites info <site> --json for a group. Only a known group's servers are read; a tenant login reads one server at a time. */
+/** GET group/<site>: lf sites info <site> --json for a group. Only a known group's servers are read. */
 async function groupRead(site: string): Promise<Response> {
   const g = groupsHere().find((x) => x.site === validName(site));
   if (!g) return failure(`no group named ${site}: no .landfall.json here or among the remembered projects lists servers for it`, 404);
+  // lf refuses -s a,b with a tenant login too: a group is read as the admin of every server.
+  const t = tenantIn(g.servers);
+  if (t) return failure(`${t} is a tenant login, which reads one server at a time`, 403);
   const servers = g.servers.map((n) => resolveServer(n));
-  const t = servers.find((s) => s.server.tenant);
-  if (t) return failure(`a group view reads every server as its admin; ${t.name} is a tenant login`, 403);
   const edge = g.edge ? resolveServer(g.edge) : undefined;
   return json(await groupView(site, servers, edge?.server.tenant ? undefined : edge));
 }

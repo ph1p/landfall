@@ -108,11 +108,6 @@ export async function requireSite(s: Server, name: string, o: { deployed?: strin
   return site as { meta: SiteMeta; env: string; proxy: Proxy };
 }
 
-/**
- * Hold a site for one deploy: a second one at the same time would build into the same folder and switch
- * `current` under the first. A lock older than an hour is from a deploy that was cut off. Returns the
- * server's clock as a release id, so ids follow each other even when this machine's clock is off.
- */
 /** fn on site.json as read under the deploy lock: a deploy or change in between would be lost on write. */
 export async function withSite<T>(
   s: Server,
@@ -128,6 +123,11 @@ export async function withSite<T>(
   }
 }
 
+/**
+ * Hold a site for one deploy: a second one at the same time would build into the same folder and switch
+ * `current` under the first. A lock older than an hour is from a deploy that was cut off. Returns the
+ * server's clock as a release id, so ids follow each other even when this machine's clock is off.
+ */
 export async function lockSite(s: Server, name: string): Promise<{ now: string; unlock: () => Promise<void> }> {
   const lock = `${SITES}/.${validName(name)}.deploying`;
   const { stdout } = await runScript(

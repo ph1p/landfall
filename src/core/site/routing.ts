@@ -2,6 +2,9 @@ import { currentRelease, type Match, type Release, type RouteOpts, type Route, t
 
 export const routed = (s: Service) => !!(s.port || s.own || s.routes?.length);
 
+/** A routed service that needs its own certificate: one marked tls: lb leaves it to the load balancer in front. */
+export const ownCert = (s: Service) => routed(s) && s.tls !== "lb";
+
 /** The routed service serving the site's own domains, if any. */
 export const isMain = (s: Service) => !!s.port && !s.domains && !s.own;
 /** The hosts a routed port serves, as a key: "" for the site's own domains. */

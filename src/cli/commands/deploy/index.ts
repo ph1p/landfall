@@ -26,7 +26,7 @@ import { analyze, WEB_PORTS } from "../../../core/site/analyze";
 import { builtImage, currentRelease, type Release, type SiteMeta } from "../../../core/site/meta";
 import { askable, missingVars, wantedVars } from "../../../core/site/env-vars";
 import { folderVolumes, groupVolumes } from "../../../core/site/compose-config";
-import { fixedDomains, subDomains, routed, mainService, siteDomains, siteMain } from "../../../core/site/routing";
+import { fixedDomains, subDomains, ownCert, routed, mainService, siteDomains, siteMain } from "../../../core/site/routing";
 import { besideCompose, besideName, generatedCompose, nginxConf } from "../../../core/site/generate";
 import { applySite } from "../../../core/site/apply";
 import { builtImages, discardRelease, prepareRelease, imagePorts } from "../../../core/site/releases";
@@ -37,7 +37,7 @@ import { uploadList, uploadSize } from "../../../core/deploy/ignore";
 import { journal, runScript, setUpState, shq } from "../../../core/ssh/ssh";
 import { undoRun } from "../../../core/ssh/journal";
 import { PRELUDE } from "../../../core/ssh/templates";
-import { certMode } from "../../../core/traefik/dns";
+import { httpCert } from "../../../core/traefik/cert-mode";
 import { edgeDrain } from "../../../core/traefik/edge";
 import { groupMember, groupTarget, serverList } from "../../target";
 import { ask, askSecret, c, confirm, fail, info, interactive, ok, report, step, warn } from "../../../core/lib/term";
@@ -548,7 +548,7 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
             : [];
           if (kept.length)
             fail(
-              `${name} keeps data on the server, and each server of the group would get its own copy:\n${kept.map((k) => `  - ${k}`).join("\n")}\nkeep the data outside the servers (a database server, object storage), or mark a volume x-landfall: { local: true } if each server may start empty`,
+              `${name} keeps data on the server, and each server of the group would get its own copy:\n${kept.map((k) => `  - ${k}`).join("\n")}\npin the service that owns it to the primary (x-landfall.server: primary), keep the data outside the servers (a database server, object storage), or mark a volume x-landfall: { local: true } if each server may start empty`,
             );
           const rh = releaseHooks(hooks, a.services, kind);
           release = {
@@ -613,10 +613,15 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
           });
           if (redirects.length && domains.length) info(c.dim(`redirects to ${domains[0]}: ${redirects.join(", ")}`));
           // With the HTTP challenge only the server DNS points at gets a certificate: the others would serve none.
-          const http = per.filter((t) => certMode(t.server) === "http").map((t) => t.name);
-          if (group && http.length && (domains.length || fixed.length) && a.services.some((s) => routed(s) && s.tls !== "lb"))
+          const http = per.filter((t) => httpCert(t.server)).map((t) => t.name);
+          if (group && http.length && (domains.length || fixed.length) && a.services.some(ownCert))
             fail(
-              `${http.join(", ")} ${http.length > 1 ? "get" : "gets"} certificates by HTTP challenge: only the server DNS points at would get one. On each of them, run \`lf traefik dns <provider> -s <server>\`, or put a load balancer in front (\`lf traefik behind <address> -s <server>\`, tls: lb)`,
+              [
+                `${http.join(", ")} ${http.length > 1 ? "get" : "gets"} certificates by HTTP challenge, and only the server DNS points at would get one. Either:`,
+                `put an edge in front: lf edge add <server>`,
+                `mark the routed services x-landfall.tls: lb, behind your own load balancer: lf traefik behind <address> -s <server>`,
+                `get certificates by DNS on each server: lf traefik dns <provider> -s <server>`,
+              ].join("\n  - "),
             );
           showRoutes(a.services, domains, prev && currentRelease(prev));
           for (const t of per)

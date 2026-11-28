@@ -1,5 +1,5 @@
 import { defineCommand, serverOpt, splitAssignments } from "../cmd";
-import { checkInt, loadProject, PROJECT_FILE, projectEdge, projectGroup, resolveServer, saveProject, type Server } from "../../core/lib/config";
+import { checkInt, loadProject, PROJECT_FILE, projectEdge, projectGroup, resolveServer, saveProject, type ServerRef } from "../../core/lib/config";
 import { c, confirm, fail, info, ok, printJson, table, warn } from "../../core/lib/term";
 import { mainService } from "../../core/site/routing";
 import { currentRelease } from "../../core/site/meta";
@@ -22,7 +22,7 @@ function edgeTarget(site: string | undefined, edge: string | undefined) {
 }
 
 /** The edge's state for `site`, or a failure that says how to add one. */
-async function current(edge: { name: string; server: Server }, site: string) {
+async function current(edge: ServerRef, site: string) {
   const read = await readEdge(edge.server, site);
   if (!read.state) {
     if (read.text.trim()) fail(`${edgePath(site)} on ${edge.name} was not written by landfall: move it away first`);

@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import { dirname, isAbsolute, join, relative } from "node:path";
-import type { Server } from "../lib/config";
+import type { Server, ServerRef } from "../lib/config";
 import { builtImage } from "../site/meta";
 import { exposedPorts } from "../site/analyze";
 import { onStop } from "../lib/job";
@@ -129,11 +129,7 @@ export async function relayImages(from: Server, to: Server[], tags: string[]) {
  * Streams `down`'s output from one server into a local temp file once, then into `up` on each target: one download
  * however many targets. `before` runs on a target ahead of its upload (a journal record, say).
  */
-export async function relay<T extends { name: string; server: Server }>(
-  from: Server,
-  to: T[],
-  o: { what: string; down: string; up: string; before?: (t: T) => Promise<unknown> },
-) {
+export async function relay<T extends ServerRef>(from: Server, to: T[], o: { what: string; down: string; up: string; before?: (t: T) => Promise<unknown> }) {
   if (!to.length) return;
   const tmp = buildTmp();
   const off = onStop(async () => fs.rmSync(tmp, { recursive: true, force: true }));

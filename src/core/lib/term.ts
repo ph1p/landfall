@@ -1,9 +1,9 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline/promises";
 import stringWidth from "string-width";
-import { CliError, fail } from "./fail";
+import { CliError, errorMessage, fail } from "./fail";
 
-export { CliError, fail };
+export { CliError, errorMessage, fail };
 
 let stdinText: Promise<string> | undefined;
 /**

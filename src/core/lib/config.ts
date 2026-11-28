@@ -213,7 +213,7 @@ export async function useServer(name: string) {
  * Resolve a server by name: landfall config first, then any ~/.ssh/config alias.
  * With no name: the default server, or the only one configured.
  */
-export function resolveServer(name?: string): { name: string; server: Server } {
+export function resolveServer(name?: string): ServerRef {
   const cfg = loadConfig();
   name ??= cfg.default;
   if (!name) {
@@ -537,6 +537,15 @@ export function projectGroup(p: Pick<ProjectConfig, "server" | "servers"> | unde
  * A group holds only registered servers, each once: an ssh alias alone could point anywhere.
  * `where` names the list in the error (".landfall.json: servers", "-s").
  */
+/** A server by the name it was given: what resolveServer returns, and one member of a group. */
+export interface ServerRef {
+  name: string;
+  server: Server;
+}
+
+/** The first of these servers that is a tenant login: a group is read and changed as the admin of every server. */
+export const tenantIn = (names: string[]): string | undefined => names.find((n) => loadConfig().servers[n]?.tenant);
+
 export function checkGroup(names: string[], where: string): string[] {
   const known = loadConfig().servers;
   for (const [i, n] of names.entries()) {

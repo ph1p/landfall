@@ -1,5 +1,5 @@
 import { parse as parseYaml } from "yaml";
-import type { Server } from "../lib/config";
+import type { Server, ServerRef } from "../lib/config";
 import { SECRETS_DIR } from "./meta";
 import { noSite, siteDir } from "./site";
 import { runScript, shq, sshExec, sshLines } from "../ssh/ssh";
@@ -30,7 +30,7 @@ const logsCmd = (name: string, o: LogOpts) => {
  * A group's logs: every server at once, each line after its server's name (`vps1 │ …`). A server without the site
  * says so in one line; the others go on. Exits with the first failure's code.
  */
-export async function groupLogs(servers: { name: string; server: Server }[], name: string, o: LogOpts) {
+export async function groupLogs(servers: ServerRef[], name: string, o: LogOpts) {
   const width = Math.max(...servers.map((s) => s.name.length));
   const codes = await Promise.all(
     servers.map(async ({ name: label, server }) => {

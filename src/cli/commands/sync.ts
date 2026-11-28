@@ -1,7 +1,7 @@
 // lf sync: bring the servers of a group in line with the primary after drift (a --partial deploy, a change made with
 // -s <one server>, a server that was down). It copies what the primary runs, it does not deploy anything new.
 import { defineCommand, serverOpt } from "../cmd";
-import { loadProject, type Server } from "../../core/lib/config";
+import { loadProject, type Server, type ServerRef } from "../../core/lib/config";
 import { c, confirm, fail, info, ok, step, warn } from "../../core/lib/term";
 import { plural } from "../../core/lib/format";
 import { journal, runScript, shq } from "../../core/ssh/ssh";
@@ -9,7 +9,7 @@ import { PRELUDE } from "../../core/ssh/templates";
 import { changeSite } from "../../core/site/apply";
 import { currentRelease, type SiteMeta } from "../../core/site/meta";
 import { builtImages } from "../../core/site/releases";
-import { readSite, siteDir } from "../../core/site/site";
+import { readSite, siteDir, withSite } from "../../core/site/site";
 import { relay, relayImages, samePlatforms } from "../../core/deploy/buildlocal";
 import { groupTarget } from "../target";
 
@@ -64,7 +64,7 @@ export function synced(t: SiteMeta, p: SiteMeta): void {
 }
 
 /** Copies a release folder from the primary to servers that lack it: one download, one upload each. Journaled. */
-function copyRelease(from: Server, to: { name: string; server: Server }[], site: string, id: string) {
+function copyRelease(from: Server, to: ServerRef[], site: string, id: string) {
   const releases = `${siteDir(site)}/releases`;
   return relay(from, to, {
     what: `release ${id}`,
@@ -108,31 +108,36 @@ autoscale rules. Services that autoscale keep each server's own count. lf undo <
     for (const w of work) info(`${c.bold(w.t.name)}: ${w.diff.join(", ")}`);
     if (!(await confirm(`Bring ${work.map((w) => w.t.name).join(", ")} in line with ${primary.name}?`, true))) fail("cancelled");
 
-    const lack = work.filter((w) => !w.t.meta.releases.some((r) => r.id === release.id)).map((w) => w.t);
-    if (lack.length) {
-      const images = builtImages(site, release);
-      // Before any transfer: images built for another platform would not run there.
-      if (images.length) await samePlatforms([primary.server, ...lack.map((t) => t.server)]);
-      await copyRelease(primary.server, lack, site, release.id);
-      await relayImages(
-        primary.server,
-        lack.map((t) => t.server),
-        images,
-      );
-    }
-    const done: string[] = [];
-    for (const { t } of work) {
-      step(`switching ${t.name}`);
-      try {
-        await changeSite(t.server, site, t.proxy, `sync ${site} with ${primary.name} (release ${release.id})`, (m) => synced(m, p), {
-          files: t.env !== primary.env ? { ".env": primary.env } : undefined,
-        });
-      } catch (e) {
-        if (done.length) warn(`${done.join(", ")} already in line with ${primary.name}`);
-        throw e;
+    // Under the primary's lock: a group deploy takes it first, so what it copies is still what the primary runs.
+    // Each other server's lock is changeSite's, while it writes there.
+    await withSite(primary.server, site, {}, async ({ meta }) => {
+      if (meta.updatedAt !== p.updatedAt) fail(`${site} changed on ${primary.name} since it was read: run lf sync again`);
+      const lack = work.filter((w) => !w.t.meta.releases.some((r) => r.id === release.id)).map((w) => w.t);
+      if (lack.length) {
+        const images = builtImages(site, release);
+        // Before any transfer: images built for another platform would not run there.
+        if (images.length) await samePlatforms([primary.server, ...lack.map((t) => t.server)]);
+        await copyRelease(primary.server, lack, site, release.id);
+        await relayImages(
+          primary.server,
+          lack.map((t) => t.server),
+          images,
+        );
       }
-      done.push(t.name);
-    }
-    ok(`${site}: ${plural(done.length, "server")} in line with ${primary.name}, ${done.join(", ")} ${c.dim(`(lf undo ${journal.run} reverts it)`)}`);
+      const done: string[] = [];
+      for (const { t } of work) {
+        step(`switching ${t.name}`);
+        try {
+          await changeSite(t.server, site, t.proxy, `sync ${site} with ${primary.name} (release ${release.id})`, (m) => synced(m, p), {
+            files: t.env !== primary.env ? { ".env": primary.env } : undefined,
+          });
+        } catch (e) {
+          if (done.length) warn(`${done.join(", ")} already in line with ${primary.name}`);
+          throw e;
+        }
+        done.push(t.name);
+      }
+      ok(`${site}: ${plural(done.length, "server")} in line with ${primary.name}, ${done.join(", ")} ${c.dim(`(lf undo ${journal.run} reverts it)`)}`);
+    });
   },
 });

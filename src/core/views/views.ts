@@ -40,7 +40,7 @@ import { siteTraffic, type Traffic } from "../traefik/traffic-merge";
 import { TUNNELS_DIR } from "../ssh/tunnel";
 import { effectiveSsh, findHostBlock, sameMachineLogins, SSH_CONFIG } from "../ssh/sshconfig";
 import { DYNAMIC_DIR, JOURNAL, PROXY_FILE, ROOT, SITES, SSHD_CONF, SSHD_OPTIONS_CONF, SYSCTL_CONF, TRAEFIK_DIR } from "../ssh/templates";
-import { fail } from "../lib/term";
+import { errorMessage, fail } from "../lib/term";
 import { listUsers } from "../server/users";
 import { detectTenant } from "../server/tenant";
 import { readRedirects } from "../traefik/server-redirects";
@@ -286,7 +286,7 @@ export async function refsView(cwd: string, only?: string, g?: GitView): Promise
         if (group.length > 1) out.servers = group;
         server = resolveServer(group[0]);
       } catch (e: any) {
-        return { ...out, error: e?.message ?? String(e) };
+        return { ...out, error: errorMessage(e) };
       }
       out.server = server.name;
       try {
@@ -297,7 +297,7 @@ export async function refsView(cwd: string, only?: string, g?: GitView): Promise
           ? { id: live.id, at: live.at, ...(live.by && { by: live.by }), ...(live.landfall && { landfall: live.landfall }), ...(live.git && { git: live.git }) }
           : null;
       } catch (e: any) {
-        out.error = e?.message ?? String(e);
+        out.error = errorMessage(e);
       }
       const running = out.running?.git;
       // A branch rule follows the branch deployed last, else the most recent one it allows.

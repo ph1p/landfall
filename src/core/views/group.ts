@@ -1,6 +1,7 @@
 // A group: one site that runs on several servers (.landfall.json's `servers`). Read here as one object: a row per
 // server and what differs between them (drift). lf sites info --json prints it; the web UI's group view reads it.
-import { loadConfig, loadProject, projectEdge, projectGroup, type Server } from "../lib/config";
+import { loadConfig, loadProject, projectEdge, projectGroup, type ServerRef } from "../lib/config";
+import { errorMessage } from "../lib/fail";
 import { overview, type Overview } from "../server/overview";
 import { currentRelease, type AutoscaleRule, type SiteMeta } from "../site/meta";
 import { scaleView } from "../site/scale";
@@ -149,19 +150,14 @@ export function within<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
 }
 
 /** Reads every server of the group at once, each within `ms`, and the edge in front of it. */
-export async function groupView(
-  site: string,
-  servers: { name: string; server: Server }[],
-  edge?: { name: string; server: Server },
-  ms = GROUP_TIMEOUT,
-): Promise<GroupSiteView> {
+export async function groupView(site: string, servers: ServerRef[], edge?: ServerRef, ms = GROUP_TIMEOUT): Promise<GroupSiteView> {
   const edgeRead = edge && readEdgeView(site, edge, ms);
   const reads = await Promise.all(
     servers.map(async ({ name, server }) => {
       try {
         return { server: name, overview: await within(overview(server), ms, name) };
       } catch (e: any) {
-        return { server: name, error: e?.message ?? String(e) };
+        return { server: name, error: errorMessage(e) };
       }
     }),
   );
@@ -182,14 +178,14 @@ export async function groupView(
   return groupViewOf(site, reads, modes.size === 1 ? [...modes][0] : "http", outside, await edgeRead);
 }
 
-async function readEdgeView(site: string, edge: { name: string; server: Server }, ms: number): Promise<GroupSiteView["edge"]> {
+async function readEdgeView(site: string, edge: ServerRef, ms: number): Promise<GroupSiteView["edge"]> {
   try {
     const { state, status } = await within(readEdge(edge.server, site), ms, edge.name);
     return state
       ? { server: edge.name, view: edgeView(edge.name, state, status) }
       : { server: edge.name, error: `no edge for ${site}: lf edge add ${edge.name} ${site}` };
   } catch (e: any) {
-    return { server: edge.name, error: e?.message ?? String(e) };
+    return { server: edge.name, error: errorMessage(e) };
   }
 }
 

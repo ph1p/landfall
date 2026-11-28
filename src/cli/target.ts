@@ -1,4 +1,4 @@
-import { checkGroup, loadProject, projectGroup, projectServer, resolveServer, type ProjectConfig, type Server } from "../core/lib/config";
+import { checkGroup, loadProject, projectGroup, projectServer, resolveServer, type ProjectConfig, type ServerRef, tenantIn } from "../core/lib/config";
 import { fail } from "../core/lib/term";
 
 /** The server of -s, else the one in ./.landfall.json, else the default server. */
@@ -19,13 +19,13 @@ export function serverList(server: string): string[] {
 }
 
 /** The servers of `-s a,b`, else of ./.landfall.json's `servers`, when there are several; else undefined. */
-export function groupTarget(server: string | undefined): { name: string; server: Server }[] | undefined {
+export function groupTarget(server: string | undefined): ServerRef[] | undefined {
   const names = server ? serverList(server) : projectGroup(loadProject(process.cwd()));
   if (names.length < 2) return undefined;
-  const servers = names.map((n) => resolveServer(n));
   // A tenant login sees its own server's part: reading several at once is the admin's.
-  if (servers.some((s) => s.server.tenant)) fail("a tenant login reads one server at a time: -s <server>");
-  return servers;
+  const t = tenantIn(names);
+  if (t) fail(`${t} is a tenant login, which reads one server at a time: -s ${t}`);
+  return names.map((n) => resolveServer(n));
 }
 
 /** The project's site and group when it runs on several servers and `server` names one of them: a change there drifts. */

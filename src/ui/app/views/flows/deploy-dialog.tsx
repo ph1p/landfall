@@ -1,6 +1,6 @@
 import { S, http, plural, sv, tilde } from "../../lib/store";
 import { expandHost, redirectHosts } from "../../../../core/traefik/redirects";
-import { certMode } from "../../../../core/traefik/cert-mode";
+import { httpCert } from "../../../../core/traefik/cert-mode";
 import type { Detected, ExposureCheck, GitInfo, Redeploy } from "../../lib/types";
 import { loadGit } from "../../lib/api";
 import { run } from "../../lib/jobs";
@@ -151,7 +151,7 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
             type: "custom",
             value: group,
             check: (x: string[]) => !x.length && "Pick a server",
-            render: (x: string[], set: (v: string[]) => void) => <ServerPicker value={x} set={set} group={p?.servers} edge={!!p?.edge} det={det} />,
+            render: (x: string[], set: (v: string[]) => void) => <ServerPicker value={x} set={set} group={p?.servers} det={det} />,
           },
         ],
       },
@@ -333,12 +333,12 @@ const partial = (on: string[], group?: string[]) => !!group && group.length > 1 
  * The servers a deploy goes to, in the order picked: the first is the primary (pinned services run there).
  * Several make a group; what lf deploy refuses for one is said before the start.
  */
-function ServerPicker({ value, set, group, edge, det }: { value: string[]; set: (v: string[]) => void; group?: string[]; edge: boolean; det: Detected }) {
+function ServerPicker({ value, set, group, det }: { value: string[]; set: (v: string[]) => void; group?: string[]; det: Detected }) {
   const toggle = (n: string) => set(value.includes(n) ? value.filter((x) => x !== n) : [...value, n]);
   const several = value.length > 1;
-  // Without a DNS challenge or a load balancer, only the server DNS points at gets a certificate (lf traefik dns).
-  const routed = det.kind !== "compose" || !!det.analysis?.routes.length;
-  const http = several && !edge && routed ? value.filter((n) => certMode(S.state.servers.find((s) => s.name === n)?.saved ?? {}) === "http") : [];
+  // lf deploy's rule: a service with its own certificate (not tls: lb) gets it by HTTP challenge on the server DNS points at only.
+  const own = det.kind !== "compose" || !!det.analysis?.ownCerts;
+  const http = several && own ? value.filter((n) => httpCert(S.state.servers.find((s) => s.name === n)?.saved ?? {})) : [];
   const kept = several ? (det.analysis?.groupKept ?? []) : [];
   return (
     <div className="grid gap-1.5">
@@ -363,7 +363,8 @@ function ServerPicker({ value, set, group, edge, det }: { value: string[]; set: 
       {http.length > 0 && (
         <Note kind="warn">
           {http.join(", ")} {http.length > 1 ? "get" : "gets"} certificates by HTTP challenge: only the server DNS points at would get one, so a deploy with
-          domains is refused. Set up a DNS challenge under Traefik → Certificates on{" "}
+          domains is refused. Put an edge in front (lf edge add), mark the routed services <code>tls: lb</code> behind your own load balancer, or set up a DNS
+          challenge under Traefik → Certificates on{" "}
           {http.map((n, i) => (
             <span key={n}>
               {i > 0 && ", "}
@@ -375,8 +376,9 @@ function ServerPicker({ value, set, group, edge, det }: { value: string[]; set: 
       )}
       {kept.length > 0 && (
         <Note kind="warn">
-          Each server would hold its own copy, so lf deploy refuses: {kept.join("; ")}. Keep the data outside the servers, or mark a volume{" "}
-          <code>x-landfall: {"{ local: true }"}</code> if each server may start empty.
+          Each server would hold its own copy, so lf deploy refuses: {kept.join("; ")}. Pin the service that owns it to the primary (
+          <code>x-landfall.server: primary</code>), keep the data outside the servers, or mark a volume <code>x-landfall: {"{ local: true }"}</code> if each
+          server may start empty.
         </Note>
       )}
       {several && <span className="text-sm text-dim">A group does not autodeploy: Deploy from CI (lf ci init) writes a job that deploys every server.</span>}

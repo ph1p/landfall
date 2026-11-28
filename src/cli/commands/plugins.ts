@@ -4,7 +4,7 @@ import { defineCommand } from "../cmd";
 import { tildify } from "../../core/lib/config";
 import { PLUGIN_NAME } from "../../core/plugins/plugin-api";
 import { DATA_DIR, importPlugin, installedPath, PLUGIN_DIR, pluginEntry, pluginNamed, pluginsView } from "../../core/plugins/plugins";
-import { c, confirmRemoval, fail, info, ok, printJson, table } from "../../core/lib/term";
+import { c, confirmRemoval, errorMessage, fail, info, ok, printJson, table } from "../../core/lib/term";
 
 const json = { type: "boolean", desc: "machine-readable output" } as const;
 
@@ -46,7 +46,7 @@ export const pluginAdd = defineCommand({
     try {
       name = (await importPlugin(entry!)).name;
     } catch (e) {
-      return fail(`${path} is not a plugin: ${e instanceof Error ? e.message : e}`);
+      return fail(`${path} is not a plugin: ${errorMessage(e)}`);
     }
     const loaded = pluginNamed(name);
     if (loaded?.source === "builtin") fail(`${name} is a built-in plugin's name; rename yours`);

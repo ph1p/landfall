@@ -88,4 +88,4 @@ export const isTenant = (n: string | null | undefined) => !!serverNamed(n)?.save
 /** The open server. */
 export const server = () => serverNamed(S.sel);
 export const tilde = (p: string) => p.replace(/^\/(Users|home)\/[^/]+/, "~");
-export const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
+export { errorMessage } from "../../../core/lib/fail";

@@ -209,6 +209,8 @@ lf sync blog -s vps1,vps2
 - Adopted sites are refused.
 - A server that runs a newer release than the primary is refused: sync would take that release back. Name that server first, as in `lf sync -s vps2,vps1`.
 - `lf undo <run id>` reverts the sync on every server.
+- It copies and switches under the primary's deploy lock. A group deploy started meanwhile is refused.
+- When the site changed on the primary after sync read it, sync stops. Run it again.
 
 ## Drift
 
@@ -246,7 +248,8 @@ lf deploy -s vps2 --partial
 ## Certificates
 
 With the default HTTP challenge, Let's Encrypt asks the server DNS points at. The other servers never get a certificate.
-Pick one of these on every server of the group:
+A group deploy refuses that. An [edge](#an-edge-in-front) holds the certificates for the whole group.
+Without an edge, pick one of these on every server of the group:
 
 ```sh
 # each server gets its certificates through your DNS provider's API
@@ -258,6 +261,7 @@ lf traefik behind 10.0.0.0/16 -s vps2
 ```
 
 - With a load balancer that ends TLS, mark the services `tls: lb` in `x-landfall` ([Compose sites](compose.md#tls-at-a-load-balancer)).
+  Behind a load balancer, a routed service without `tls: lb` still gets its own certificate, so the deploy refuses it too.
 - `lf sites info` shows the group's `tls`: `dns` or `lb` when every server uses it, else `http`.
 - See [Traefik: Certificates](traefik.md#certificates).
 
@@ -366,6 +370,7 @@ lf undo mih3k2x1ab12
 lf undo 4 -s vps2
 ```
 
+- `lf history` shows a server that does not answer as `vps2: ?`, and the runs of the others. With `--json`, that server has an `error`.
 - A run number means nothing across servers. On a group, `lf undo` takes a run id, or none for the newest group run.
 - `lf undo -s vps2` reverts on that server only. landfall warns that the group drifts.
 - It checks every server before it changes one, then asks once.

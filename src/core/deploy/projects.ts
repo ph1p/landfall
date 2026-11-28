@@ -4,7 +4,7 @@ import { expandDomain, loadConfig, loadProject, mainDomain, type ProjectConfig }
 import { backingServices, STATIC_IMAGE } from "../site/generate";
 import { analyze, type Analysis } from "../site/analyze";
 import { COMPOSE_FILES, groupVolumes, localCompose, longVolumes } from "../site/compose-config";
-import { routePlan } from "../site/routing";
+import { ownCert, routePlan } from "../site/routing";
 import { volumeName } from "../site/compose-edit";
 import { wantedVars, type RequiredVar } from "../site/env-vars";
 import type { SiteKind } from "../site/meta";
@@ -203,6 +203,8 @@ export interface Detected {
     about?: Record<string, { image?: string; build?: string; dockerfile?: string; volumes?: string[] }>;
     /** What each server of a group would keep its own copy of (groupVolumes): lf deploy -s a,b refuses it. */
     groupKept?: string[];
+    /** A routed service needs its own certificate (ownCert): a group needs it on every server. */
+    ownCerts?: boolean;
   };
   /** What the site's .env on the server should set: its compose file's `${NAME:?…}`, an example .env's keys (none for static).
    * local: the project's own .env has a value for it, which `deploy --local-env` takes. */
@@ -291,7 +293,7 @@ function analyzeLocal(path: string, file: string, project?: ProjectConfig): Dete
       resolve(path),
       a.services.filter((s) => s.pin).map((s) => s.name),
     );
-    return { ...a, routes: routePlan(a.services, site), about, groupKept };
+    return { ...a, routes: routePlan(a.services, site), about, groupKept, ownCerts: a.services.some(ownCert) };
   } catch (e: any) {
     return { services: [], errors: [`cannot read ${file}: ${e?.message ?? e}`], warnings: [], notes: [], routes: [] };
   }

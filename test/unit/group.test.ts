@@ -84,7 +84,7 @@ describe("-s a,b and the group of this folder", () => {
   });
 
   test("groupTarget refuses a tenant login", () => {
-    expect(() => groupTarget("a,t")).toThrow(/tenant login reads one server at a time/);
+    expect(() => groupTarget("a,t")).toThrow("t is a tenant login, which reads one server at a time: -s t");
   });
 
   test("siteTargets: the site from .landfall.json, every server of its group; -s <one> picks one", () => {

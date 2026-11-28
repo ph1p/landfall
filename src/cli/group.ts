@@ -1,13 +1,29 @@
 // A command on a site that runs on several servers (.landfall.json's servers, or -s a,b): the command itself works on
 // one server, and this runs it on each one in turn. One process is one run id, so `lf undo <run id>` reverts the whole
 // change on every server, and a failure reverts what this run changed on the servers before it.
-import { loadProject } from "../core/lib/config";
-import { c, CliError, fail, info, step, ok, warn } from "../core/lib/term";
+import { loadProject, type ServerRef } from "../core/lib/config";
+import { c, CliError, errorMessage, fail, info, step, ok, warn } from "../core/lib/term";
 import { plural } from "../core/lib/format";
 import { journal } from "../core/ssh/ssh";
 import { undoRun } from "../core/ssh/journal";
 import { splitAssignments, type Command } from "./cmd";
 import { groupMember, groupTarget, serverList } from "./target";
+
+/** One server's answer to a read of the whole group: its value, or why it did not answer. */
+export type GroupAnswer<T> = { name: string } & ({ value: T; error?: undefined } | { error: string });
+
+/**
+ * Reads every server of the group at once. A server that does not answer is named with its error, so the others
+ * still show; when none answers, it fails.
+ */
+export async function readEach<T>(group: ServerRef[], read: (t: ServerRef) => Promise<T>): Promise<GroupAnswer<T>[]> {
+  const all = await Promise.allSettled(group.map(read));
+  const out = all.map((r, i): GroupAnswer<T> =>
+    r.status === "fulfilled" ? { name: group[i].name, value: r.value } : { name: group[i].name, error: errorMessage(r.reason) },
+  );
+  if (out.every((r) => r.error !== undefined)) fail(`no server of ${group.map((t) => t.name).join(", ")} answered: ${out[0].error}`);
+  return out;
+}
 
 /** Runs cmd on the servers its `group` names, or as it is when the site has one server. */
 export async function runOnGroup(cmd: Command, pos: string[], o: Record<string, any>, rest: string[]): Promise<void | number> {
@@ -50,7 +66,7 @@ export async function runOnGroup(cmd: Command, pos: string[], o: Record<string, 
 }
 
 /** The error to end with when a server fails: what is reverted, and what is left as it is. */
-async function stopped(e: unknown, revert: boolean, group: { name: string; server: any }[], done: string[], failed: string): Promise<unknown> {
+async function stopped(e: unknown, revert: boolean, group: ServerRef[], done: string[], failed: string): Promise<unknown> {
   if (!(e instanceof CliError)) return e;
   const left = group.slice(done.length + 1).map((g) => g.name);
   const notTried = left.length ? ` Not tried: ${left.join(", ")}.` : "";
@@ -62,7 +78,7 @@ async function stopped(e: unknown, revert: boolean, group: { name: string; serve
     try {
       if (await undoRun(g.server, journal.run)) back.push(g.name);
     } catch (u) {
-      stuck.push(`${g.name} (${u instanceof Error ? u.message : String(u)})`);
+      stuck.push(`${g.name} (${errorMessage(u)})`);
     }
   }
   const lines = [`${failed}: ${e.message}`];
