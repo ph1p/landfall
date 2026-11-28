@@ -73,6 +73,7 @@ On a server where you are a [tenant](tenants.md), the web UI shows only what a t
 - Compose projects landfall did not deploy show as *not landfall's*. Containers no route reaches are grouped by Compose project.
 - On a server with tenants (`lf tenant`), each tenant sits beside the sites, with the domains its admin gave it. Its dot is green while its Docker runs, red when it is stopped.
 - A site that runs on several servers says `group` in its line. A dotted line links its copies on the servers of the group. Its panel lists the group's servers and opens the group view ([Several servers](multi-server.md)).
+- An edge server's Traefik links to each copy of the site it sends requests to. A server turned off on the edge has a grey line.
 - A site's line says when it deploys on its own (`lf autodeploy`) and when it asks for a login (`lf auth`). Its panel also shows the live release, its commit, hooks, replicas and secrets.
 - A tenant login sees its own Traefik and sites. It gets no **Set up this server** node: the server's admin sets it up.
 - Click a node for its details and actions in a side panel: logs, restart, redeploy, settings, open in the browser.

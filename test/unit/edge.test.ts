@@ -179,6 +179,15 @@ test("a group deploy takes each server out of the edge while it switches, and pu
   expect(await edgeDrain({ host: "e.example" } as any, "blog")).toBeUndefined();
 });
 
+test("a server's overview lists the sites it is the edge of", async () => {
+  const { overview } = await import("../../src/core/server/overview");
+  reply.stdout = `READY\t1\nEDGE\t${edgeFile(state()).split("\n")[0]}\nEDGE\tnot landfall's\n`;
+  const o = await overview({ host: "e.example" });
+  parses(scripts[0]);
+  expect(scripts[0]).toContain("dynamic/edge-*.yml");
+  expect(o.edges).toEqual([state()]);
+});
+
 describe("lf edge", () => {
   const SEP = "\n--8<--edge--8<--\n";
 

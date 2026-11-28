@@ -10,6 +10,7 @@ import { warn } from "../lib/term";
 import { mineLine, mineOf } from "./tenant";
 import { REDIRECTS_STATE, redirectsStateOf, type RedirectsState } from "../traefik/server-redirects";
 import { traefikStateOf, type TraefikState } from "../traefik/traefik";
+import { parseEdge, type EdgeState } from "../traefik/edge";
 
 export interface ServiceStatus {
   service: string;
@@ -73,6 +74,8 @@ export interface Overview {
   tenants?: { user: string; domains: string[] }[];
   /** A tenant login: the domains its admin gave it. */
   mine?: string[];
+  /** The sites this server is the edge of (lf edge add): their state, from each edge file's first line. */
+  edges?: EdgeState[];
 }
 
 export interface Unrouted {
@@ -181,6 +184,7 @@ printf 'TRAEFIK\\t%s\\t%s\\t%s\\n' "$(docker ps -a --filter "name=^$P$" --format
 ${SITE_LINES}
 ${REDIRECTS_STATE}
 for _f in ${TRAEFIK_DIR}/dynamic/tenant-*.yml; do [ ! -r "$_f" ] || printf 'TENANT\\t%s\\t%s\\n' "$(basename "$_f" .yml)" "$(sed -n 's/^# domains: //p' "$_f")"; done
+for _f in ${TRAEFIK_DIR}/dynamic/edge-*.yml; do [ ! -r "$_f" ] || printf 'EDGE\\t%s\\n' "$(head -n1 "$_f")"; done
 ${ctrPs(true)} 2>/dev/null || true
 # Docker is there but does not answer (no access to its socket, daemon down): say why, an empty list would lie.
 ids=$(docker ps -aq 2>/dev/null) || { ids=; ! command -v docker >/dev/null 2>&1 || printf 'DOCKER\\t%s\\n' "$(docker ps -q 2>&1 | tail -n1)"; }
@@ -210,6 +214,10 @@ ids=$(docker ps -aq 2>/dev/null) || { ids=; ! command -v docker >/dev/null 2>&1 
     const [kind, a = "", b = "", project = "", service = "", image = "", ports = ""] = line.split("\t");
     if (kind === "READY") o.ready = a === "1";
     if (kind === "DOCKER") o.docker = a || "docker ps failed";
+    if (kind === "EDGE") {
+      const st = parseEdge(a);
+      if (st) (o.edges ??= []).push(st);
+    }
     if (kind === "TENANT") (o.tenants ??= []).push({ user: a.replace(/^tenant-/, ""), domains: b.split(" ").filter(Boolean) });
     if (kind === "TRAEFIK") {
       o.traefik = a;

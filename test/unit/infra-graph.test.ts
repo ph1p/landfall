@@ -192,4 +192,24 @@ describe("infraGraph", () => {
     expect(g.edges.filter((e) => e.kind === "group").map((e) => e.id)).toEqual(["group:site:a:blog>site:b:blog"]);
     expect(g.nodes.find((n) => n.id === "site:a:blog")?.sub).toContain("group");
   });
+
+  it("links an edge's Traefik to the site's copies it sends requests to; off ones grey", () => {
+    const on = (name: string): ServerInput => ({
+      name,
+      target: name,
+      reach: "ok",
+      overview: overview({ sites: [site("blog", { meta: { name: "blog", volumes: [], group: { servers: ["a", "b"] } } as never })] }),
+    });
+    const servers = [
+      { name: "a", ip: "10.0.0.2", weight: 1 },
+      { name: "b", ip: "10.0.0.3", weight: 1, off: true as const },
+      { name: "gone", ip: "10.0.0.4", weight: 1 },
+    ];
+    const e: ServerInput = { name: "e", target: "e", reach: "ok", overview: overview({ edges: [{ site: "blog", hosts: ["blog.test"], servers }] }) };
+    const g = infraGraph([e, on("a"), on("b")], []);
+    expect(g.edges.filter((x) => x.kind === "edge").map((x) => [x.id, x.health])).toEqual([
+      ["edge:proxy:e>site:a:blog", "up"],
+      ["edge:proxy:e>site:b:blog", ""],
+    ]);
+  });
 });

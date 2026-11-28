@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ChevronsDownUp, Info, type LucideIcon } from "lucide-react";
 import { cx } from "../../ui/kit";
+import { EDGE_DASH } from "./layout";
 
 const LEGEND = "landfall.map.legend";
 
@@ -52,6 +53,7 @@ export function Legend() {
           {row("warning", "var(--warn)")}
           {row("tunnel only, deploy, redirect", "var(--line-strong)", "5 4")}
           {row("same site, one group of servers", "var(--accent)", "2 4")}
+          {row("an edge sends requests to a server (grey: off)", "var(--ok)", EDGE_DASH)}
           <div className="faint mt-0.5">Drag a project onto a server to deploy it there.</div>
           <div className="faint">
             <kbd>/</kbd> find · <kbd>n</kbd> next problem · <kbd>0</kbd> fit · <kbd>Esc</kbd> clear

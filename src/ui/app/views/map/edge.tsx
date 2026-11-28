@@ -1,6 +1,6 @@
 import { BOX, NODE_H, NODE_W, type GraphEdge, type GraphNode } from "../../../../core/views/infra-graph";
 import { cx } from "../../ui/kit";
-import { PAD, HEAD, STROKE, DASHED } from "./layout";
+import { PAD, HEAD, STROKE, DASHED, EDGE_DASH } from "./layout";
 
 /** Where an edge leaves or enters a node: a server box is entered at its header. */
 const anchor = (x: GraphNode) => PAD + HEAD + x.y + (x.kind === "server" ? BOX.head / 2 : NODE_H / 2);
@@ -48,7 +48,8 @@ export function Edge({ e, g, on, off }: { e: GraphEdge; g: Map<string, GraphNode
   const y1 = anchor(a);
   const y2 = anchor(b);
   // Neighbouring columns: right angles, so a proxy's routes share one trunk. Longer reaches curve.
-  const near = !back && x2 - x1 <= 60;
+  // An edge reaches across servers: it curves, so it never joins a proxy's trunk.
+  const near = !back && x2 - x1 <= 60 && e.kind !== "edge";
   const dx = Math.max(40, Math.abs(x2 - x1) / 2) * (back ? -1 : 1);
   const d = near ? elbow(x1, y1, x1 + (x2 - x1) / 2, x2, y2) : `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
   const ghost = b.kind === "add";
@@ -59,12 +60,16 @@ export function Edge({ e, g, on, off }: { e: GraphEdge; g: Map<string, GraphNode
       stroke={on ? "var(--accent)" : STROKE[e.health]}
       strokeWidth={on ? 2 : 1.5}
       // A lit path flows from its source to its end.
-      strokeDasharray={on ? "6 3" : ghost || DASHED.has(e.kind) ? "5 4" : undefined}
+      strokeDasharray={on ? "6 3" : ghost || DASHED.has(e.kind) ? "5 4" : e.kind === "edge" ? EDGE_DASH : undefined}
       opacity={off ? 0.18 : ghost ? 0.55 : 1}
       className={cx("transition-[opacity,stroke] duration-150", on && "lf-flow")}
       style={on ? { animation: "lf-flow .8s linear infinite" } : undefined}
     >
-      <title>{`${a.label} → ${b.label} (${e.kind})`}</title>
+      <title>
+        {e.kind === "edge"
+          ? `${a.server}'s Traefik is the edge of ${b.label}: it sends requests to ${b.server}${e.health ? "" : " (off now)"}`
+          : `${a.label} → ${b.label} (${e.kind})`}
+      </title>
     </path>
   );
 }

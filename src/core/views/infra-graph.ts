@@ -37,7 +37,7 @@ export interface GraphNode {
   ref?: string;
   add?: AddAction;
 }
-export type EdgeKind = "ssh" | "proxy" | "route" | "runs" | "mount" | "serves" | "redirect" | "deploys" | "tunnel" | "passthrough" | "group";
+export type EdgeKind = "ssh" | "proxy" | "route" | "runs" | "mount" | "serves" | "redirect" | "deploys" | "tunnel" | "passthrough" | "group" | "edge";
 export interface GraphEdge {
   id: string;
   from: string;
@@ -399,6 +399,15 @@ export function infraGraph(servers: ServerInput[], projects: Remembered[], o: Gr
     if (prev) edge(prev.n.id, n.id, "group");
     copies.push({ n, servers: g.servers });
   }
+
+  // An edge server's Traefik sends a site's requests to its copies on the servers of the group.
+  const ids = new Set(nodes.map((n) => n.id));
+  for (const s of servers)
+    for (const st of s.overview?.edges ?? [])
+      for (const m of st.servers) {
+        const [from, to] = [`proxy:${s.name}`, `site:${m.name}:${st.site}`];
+        if (ids.has(from) && ids.has(to)) edge(from, to, "edge", m.off || m.drain ? "" : "up");
+      }
 
   // Local projects sit beside the site they deploy, below the machine; one that lost its site points at its server.
   const at = new Map(nodes.map((n) => [n.id, n]));

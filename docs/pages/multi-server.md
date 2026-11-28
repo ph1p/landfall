@@ -336,6 +336,7 @@ lf undo 4 -s vps2
   **On**, **Off** and **Weight** run `lf edge <site> <server>=on|off|<weight> --edge <edge>`.
 - A server's private address is in its Settings, next to **private address**. Change runs `lf server config <server> --private-ip <ip>`.
 - On the map, a dotted line links the site's copies on the servers of the group. Selecting one lights the others.
+- On the map, the edge's Traefik links to each copy it sends requests to. A server turned off there has a grey line.
 - The web UI finds groups in the `.landfall.json` of the folder it started in and of the projects you deployed from.
 
 ## Limits
