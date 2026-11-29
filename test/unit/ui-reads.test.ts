@@ -28,6 +28,13 @@ vi.mock("../../src/core/views/group", async (orig) => ({
   ],
 }));
 
+const panel = (tenant?: boolean) => ({ label: "x", ...(tenant && { tenant }), load: async () => ({ blocks: [] }) });
+vi.mock("../../src/core/plugins/plugins", async (orig) => ({
+  ...(await orig<typeof import("../../src/core/plugins/plugins")>()),
+  pluginNamed: (name: string) => ({ open: { plugin: { name, panel: panel(true) } }, admin: { plugin: { name, panel: panel() } } })[name] as never,
+  pluginContext: () => ({}) as never,
+}));
+
 const { READS, api } = await import("../../src/ui/server/api");
 const { SECTIONS, TENANT_SECTIONS, URLS, showSection } = await import("../../src/ui/app/lib/sections");
 const { CAPS, tenantCaps } = await import("../../src/core/server/facts");
@@ -62,6 +69,15 @@ describe("ui server reads", () => {
     const mixed = await get(["group", "mixed"]);
     expect(mixed.status).toBe(403);
     expect((await mixed.json()).error).toBe("shared is a tenant login, which reads one server at a time");
+  });
+
+  test("a tenant login opens only the plugin panels that say tenant", async () => {
+    const t = await get(["servers", "shared", "plugins", "admin"]);
+    expect(t.status).toBe(403);
+    expect((await t.json()).error).toBe("the admin panel needs the server's admin; shared is a tenant login");
+    expect((await get(["servers", "shared", "plugins", "open"])).status).toBe(200);
+    expect((await get(["servers", "admin", "plugins", "admin"])).status).toBe(200);
+    expect((await get(["servers", "shared", "plugins", "nope"])).status).toBe(404);
   });
 
   test("an unknown route is still not found", async () => {

@@ -193,9 +193,11 @@ export const READS: Record<string, Read> = {
   autodeploy: { tenant: true, view: async ({ name, server, q }) => json(await readAutodeploy(server, name, site(q))) },
   plugins: {
     tenant: true,
-    view: async ({ name, rest, q }) => {
+    view: async ({ name, server, rest, q }) => {
       const p = pluginNamed(rest ?? "")?.plugin;
       if (!p?.panel) return failure(`no plugin panel ${rest ?? ""}`, 404);
+      // The route is open to tenants; each panel says whether it is (PluginPanel.tenant).
+      if (server.tenant && !p.panel.tenant) return failure(`the ${p.name} panel needs the server's admin; ${name} is a tenant login`, 403);
       return json(await p.panel.load(pluginContext(p.name, name), panelView(p.panel, q.get("view"))));
     },
   },
