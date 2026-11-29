@@ -167,15 +167,27 @@ export function usage(cmd: Command): string {
   return lines.join("\n");
 }
 
+/** A flag whose value is never shown: --password, --auth-password, --token, … */
+export const secretFlag = (name: string) => /pass|secret|token/i.test(name);
+
+/**
+ * An argument as the journal and the web UI show it. KEY=value (lf env, lf secret, deploy -e) can be a secret: only
+ * the key is kept. A URL loses its user:password.
+ */
+export const maskArg = (v: string, hidden = "…") =>
+  v.replace(/^([A-Za-z0-9_][A-Za-z0-9_.-]*)=.*/s, (_, k: string) => `${k}=${hidden}`).replace(/(:\/\/)[^/@\s]+@/, (_, s: string) => `${s}${hidden}@`);
+
+/** A flag's value as the journal and the web UI show it: a -e/--env value is a KEY=value pair even when it lacks the "=". */
+export const maskFlag = (name: string, v: string, hidden = "…") => (secretFlag(name) || (name === "env" && !v.includes("=")) ? hidden : maskArg(v, hidden));
+
 /** The command as the server journal shows it: flags too, but never values that may be secrets. */
 export function journalCmd(cmd: Pick<Command, "name" | "options">, positionals: string[], values: Record<string, unknown>): string {
-  // KEY=value arguments (lf env, lf secret, deploy -e) can be secrets: only the key is kept.
-  const mask = (v: string) => v.replace(/^([A-Za-z0-9_][A-Za-z0-9_.-]*)=.*/s, "$1=…").replace(/(:\/\/)[^/@\s]+@/, "$1…@");
+  const mask = (v: string) => maskArg(v);
   const flags = Object.entries(values).flatMap(([k, v]): string[] => {
     if (k === "server" || k === "yes" || k === "help" || k === "environment" || v === undefined || v === cmd.options?.[k]?.default) return [];
     if (v === false) return [`--no-${k}`];
     if (v === true) return [`--${k}`];
-    return (Array.isArray(v) ? v : [v]).map((x) => (/pass|secret|token/i.test(k) ? `--${k} …` : `--${k} ${mask(String(x))}`));
+    return (Array.isArray(v) ? v : [v]).map((x) => `--${k} ${maskFlag(k, String(x))}`);
   });
   return [cmd.name, ...positionals.map(mask), ...flags].join(" ");
 }

@@ -1,4 +1,4 @@
-import { tokenize } from "./cmd";
+import { maskArg, maskFlag, tokenize } from "./cmd";
 import { find } from "./registry";
 import { CliError } from "../core/lib/term";
 
@@ -25,18 +25,13 @@ export function validateJobArgs(argv: string[]) {
 /** Display only. Spawning uses a blanket-safe private envelope, not this classification. */
 export function maskJobArgs(argv: string[]): string[] {
   try {
-    const { cmd, prefix, parsed } = jobArgs(argv);
+    const { prefix, lead, parsed } = jobArgs(argv);
     const out = [...argv];
-    const userinfo = (value: string) => value.replace(/(:\/\/)[^/@\s]+@/, "$1***@");
-    const pair = (value: string) => (value.includes("=") ? value.slice(0, value.indexOf("=")) + "=***" : "***");
     for (const token of parsed.tokens) {
-      const index = prefix + token.index;
-      if (token.kind === "positional") {
-        if ((cmd.name === "env" || cmd.name === "secret") && token.value.includes("=")) out[index] = pair(token.value);
-      } else if (token.kind === "option" && token.value !== undefined) {
-        const password = /(^|-)(password|token)$/.test(token.name);
-        const env = cmd.name === "deploy" && token.name === "env";
-        const masked = password ? "***" : env ? pair(token.value) : userinfo(token.value);
+      const index = token.index < lead ? token.index : prefix + token.index;
+      if (token.kind === "positional") out[index] = maskArg(token.value, "***");
+      else if (token.kind === "option" && token.value !== undefined) {
+        const masked = maskFlag(token.name, token.value, "***");
         if (masked === token.value) continue;
         if (token.inlineValue) {
           // An attached short value may share its argv slot with boolean short flags.

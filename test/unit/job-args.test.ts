@@ -93,15 +93,30 @@ describe("job display masking", () => {
   test.each([
     ["server", "add", "box", "-p", "2222"],
     ["setup", "box", "-p2222"],
-    ["secret", "blog", "--file", "KEY=/tmp/key"],
     ["deploy", "-n", "my-site", "-d", "example.com"],
     ["ssh", "box", "--", "mkdir", "-p", "/srv/x"],
-    ["scale", "blog", "web=3", "worker=default", "-s", "box", "-y"],
-    ["weight", "blog", "stable=90", "canary=10", "-y"],
     ["deploy", "-s", "vps1,vps2", "--partial"],
     ["sync", "blog", "-s", "vps2,vps1", "-y"],
   ])("preserves nonsensitive arguments %j", (...argv) => {
     expect(maskJobArgs(argv)).toEqual(argv);
+  });
+
+  test("KEY=value arguments are masked for every command, as the journal shows them", () => {
+    expect(maskJobArgs(["secret", "blog", "--file", "KEY=/tmp/key"])).toEqual(["secret", "blog", "--file", "KEY=***"]);
+    expect(maskJobArgs(["scale", "blog", "web=3", "-s", "box", "-y"])).toEqual(["scale", "blog", "web=***", "-s", "box", "-y"]);
+  });
+
+  test("flags before the command are masked in place", () => {
+    expect(maskJobArgs(["-y", "-s", "vps", "auth", "blog", "--password", "synthetic-hidden"])).toEqual([
+      "-y",
+      "-s",
+      "vps",
+      "auth",
+      "blog",
+      "--password",
+      "***",
+    ]);
+    expect(maskJobArgs(["-y", "env", "blog", "KEY=synthetic-hidden"])).toEqual(["-y", "env", "blog", "KEY=***"]);
   });
 
   test("masks the credentials in a repository URL", () => {
@@ -139,5 +154,20 @@ describe("job display masking", () => {
     expect(() => validateJobArgs(["deploy", "--dotenv=.env", "--env=KEY=synthetic"])).not.toThrow();
     expect(() => validateJobArgs(["ssh", "box", "--", "echo", "--dotenv=-"])).not.toThrow();
     expect(() => validateJobArgs(["ui"])).toThrow("invalid dashboard command");
+  });
+});
+
+describe("flags before the command", () => {
+  test("find skips -y, -K and -s/-E with their value, and puts them first in rest", () => {
+    expect(find(["-y", "deploy", "./dist"])).toMatchObject({ cmd: { name: "deploy" }, rest: ["-y", "./dist"], prefix: 1, lead: 1 });
+    expect(find(["-s", "vps", "sites", "list"])).toMatchObject({ cmd: { name: "sites list" }, rest: ["-s", "vps"], prefix: 2, lead: 2 });
+    expect(find(["-yK", "--server=vps", "-Eprod", "deploy"])).toMatchObject({ cmd: { name: "deploy" }, rest: ["-yK", "--server=vps", "-Eprod"], lead: 3 });
+    expect(find(["-s"]).cmd).toBeUndefined();
+    expect(find(["--json", "deploy"]).cmd).toBeUndefined();
+  });
+
+  test("a leading -s parses as the command's own", () => {
+    const { cmd, rest } = find(["-y", "-s", "vps", "deploy", "./dist"]);
+    expect(tokenize(cmd!, rest)).toMatchObject({ values: { yes: true, server: "vps" }, positionals: ["./dist"] });
   });
 });
