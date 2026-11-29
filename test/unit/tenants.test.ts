@@ -440,6 +440,46 @@ describe("tenant scripts", () => {
     expect(JSON.parse(scripts.limits.env.JSON).limits).toEqual({ cpu: "150%" });
   });
 
+  test("limits: the undo shell quotes each word, malformed limits are refused or dropped", () => {
+    const s = scripts.limits.script;
+    const line = s.split("\n").find((l) => l.startsWith('undo="$(saved'))!;
+    expect(line).toContain("$(printf ' %q' $BEFORE)");
+    // What record would journal, with a value that would run code if it were spliced in bare.
+    const code = `saved() { printf true; }; id() { echo 1001; }\nU=anna\n${line}\nsystemctl() { printf '<%s>' "$@"; }\neval "$undo"`;
+    const r = spawnSync("bash", ["-c", code], { env: { ...process.env, BEFORE: "MemoryMax=2G CPUQuota= TasksMax=;echo$IFS-pwned" }, encoding: "utf8" });
+    expect(r.stdout).toBe("<set-property><user-1001.slice><MemoryMax=2G><CPUQuota=><TasksMax=;echo$IFS-pwned>");
+    expect(() => T.limitsScript(anna2, was, { memory: "2G; reboot" })).toThrow(/not a memory limit/);
+    const bad = JSON.stringify({ ...anna2, limits: { memory: "1G $(id)", cpu: "50%", tasks: 7 } });
+    expect(T.parseTenants(`\x1eanna 0\n${bad}\n`).tenants[0].limits).toEqual({ cpu: "50%" });
+    expect(T.parseTenants(`\x1eanna 0\n${JSON.stringify({ ...anna2, limits: "x" })}\n`).tenants[0]).not.toHaveProperty("limits");
+  });
+
+  test("deactivating expires the account and moves every key file aside; restoring undoes all of it", () => {
+    const fn = scripts.rm.env.ON;
+    const off = fn.slice(fn.indexOf("t_off() {"), fn.indexOf("t_on() {"));
+    const on = fn.slice(fn.indexOf("t_on() {"), fn.indexOf("ufw_on() {"));
+    expect(off).toMatch(/\[ -f "\/opt\/landfall\/tenants\/\$1.expire.disabled" \] \|\| t_expiry "\$1" >/);
+    expect(off.indexOf("usermod -e 1")).toBeGreaterThan(off.indexOf("t_expiry"));
+    expect(off).toContain("for _k in authorized_keys authorized_keys2; do");
+    expect(on).toContain('t_unexpire "$1"');
+    expect(on).toContain("for _k in authorized_keys authorized_keys2; do");
+    expect(on.indexOf("t_unexpire")).toBeLessThan(on.indexOf("user_up"));
+    // A purge of a deactivated tenant needs its user manager: the expiry goes first.
+    const purge = scripts.purge.script.slice(scripts.purge.script.indexOf("t_purge() {"));
+    expect(purge.indexOf('t_unexpire "$1"')).toBeLessThan(purge.indexOf('user_up "$1"'));
+    expect(purge).toContain('${TENANTS}/"$1".expire.disabled'.replace("${TENANTS}", "/opt/landfall/tenants"));
+    // t_unexpire puts back what t_expiry saw, an empty expiry included.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lf-exp-"));
+    const ex = fn.slice(fn.indexOf("t_expiry() {"), fn.indexOf("t_off() {")).replaceAll("/opt/landfall/tenants", dir);
+    const run = (saved: string) => {
+      fs.writeFileSync(path.join(dir, "anna.expire.disabled"), saved);
+      return spawnSync("bash", ["-c", `usermod() { printf '<%s>' "$@"; }\n${ex}\nt_unexpire anna`], { encoding: "utf8" }).stdout;
+    };
+    expect(run("\n")).toBe("<-e><><anna>");
+    expect(run("20500\n")).toBe("<-e><20500><anna>");
+    expect(fs.existsSync(path.join(dir, "anna.expire.disabled"))).toBe(false);
+  });
+
   test("rights: only the difference runs, the file keeps what is not the default", () => {
     const { env } = scripts.rights;
     expect(env).toMatchObject({ CRON: "off", OPEN: "25565/tcp", CLOSE: "", SUMMARY: "no cron, 25565/tcp" });

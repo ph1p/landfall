@@ -6,7 +6,7 @@ import { runScript } from "../ssh/ssh";
 import { effectiveSsh } from "../ssh/sshconfig";
 import { USER_NAME, usersLogin } from "../server/users";
 import { TENANTS, TENANTS_STATE as STATE_FILE } from "../ssh/templates";
-import { cleanRights, PORTS, rightsText, type Rights } from "./policy";
+import { cleanRights, LIMIT_RULES, PORTS, rightsText, type Rights } from "./policy";
 
 export { cleanRights, PORTS, rightsText };
 
@@ -67,6 +67,24 @@ export interface TenantsView {
   left: boolean;
   /** Raw file contents by user: a change is only written over what was read. */
   raw: Record<string, string>;
+}
+
+/** The limits of a tenant file that are well formed; they go to systemctl and into undo shells. */
+export function validLimits(x: unknown): Limits | undefined {
+  if (!x || typeof x !== "object") return undefined;
+  const ok = Object.entries(LIMIT_RULES).flatMap(([k, r]) => {
+    const v = (x as Record<string, unknown>)[k];
+    return typeof v === "string" && r.re.test(v) ? [[k, v]] : [];
+  });
+  return ok.length ? Object.fromEntries(ok) : undefined;
+}
+
+/** Refuses a limit that is not well formed. */
+export function checkLimits(l: Limits) {
+  for (const [k, v] of Object.entries(l)) {
+    const r = LIMIT_RULES[k as keyof Limits];
+    if (v !== undefined && (!r || !r.re.test(v))) fail(`not a ${k} limit: ${v}${r ? ` (${r.hint})` : ""}`);
+  }
 }
 
 export function checkTenantName(user: string) {
@@ -180,9 +198,11 @@ export function parseTenants(out: string): TenantsView {
       v.raw[name] = body;
       const [sites, containers, memory, disk] = use.map((x) => (/^\d+$/.test(x) ? Number(x) : undefined));
       const used = Object.entries({ sites, containers, memory, disk: disk && disk * 1024 }).filter(([, x]) => x !== undefined);
-      const { portDriver: _, ...file } = j;
+      const { portDriver: _, limits: rawLimits, ...file } = j;
+      const limits = validLimits(rawLimits);
       v.tenants.push({
         ...file,
+        ...(limits && { limits }),
         user: name,
         domains: Array.isArray(j.domains) ? j.domains : [],
         active: j.active !== false,

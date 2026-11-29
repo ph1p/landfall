@@ -224,6 +224,7 @@ Limits apply to everything the tenant runs, through its systemd slice (`user-<ui
 | `--tasks` | `TasksMax`: processes and threads | `2000` |
 
 They take effect at once. `none` removes a limit. There are no disk quotas.
+A limit in `/opt/landfall/tenants/<user>.json` that has none of these forms is ignored.
 
 ### Rights
 
@@ -268,7 +269,9 @@ lf tenant rm anna -s vps --purge     # delete the user and all its data (type th
 
 - moves its route aside, so your Traefik stops sending it traffic;
 - stops and disables its Docker and turns off lingering;
-- locks the user, moves `authorized_keys` aside and ends its sessions;
+- locks the user, moves `authorized_keys` and `authorized_keys2` aside and ends its sessions;
+- expires the account (`usermod -e 1`), so no login works, wherever sshd reads keys from.
+  The expiry it had is kept in `/opt/landfall/tenants/<user>.expire.disabled`;
 - saves and clears its crontab (`/opt/landfall/tenants/<user>.crontab.disabled`);
 - closes the ports it may open (`lf tenant rights --open`) in ufw;
 - keeps its user, files, port and domains, so no one else can take them.

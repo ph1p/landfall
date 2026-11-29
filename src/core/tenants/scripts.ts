@@ -2,7 +2,7 @@
 import { shq } from "../lib/quote";
 import { NETWORK, PRELUDE, ROOT, SITES, TENANTS, TENANTS_STATE as STATE_FILE, TRAEFIK_DIR } from "../ssh/templates";
 import { cleanRights, rightsText, type Rights } from "./policy";
-import { routeYaml, tenantJson, type Job, type Limits, type TenantFile, type TenantsState } from "./tenants";
+import { checkLimits, routeYaml, tenantJson, type Job, type Limits, type TenantFile, type TenantsState } from "./tenants";
 
 const LOCK = `${TENANTS}/.lock`;
 const DROPIN = "/etc/systemd/system/user@.service.d/landfall-delegate.conf";
@@ -15,6 +15,14 @@ const FN = String.raw`
 as_user() { _u=$1; shift; _i=$(id -u "$_u"); runuser -u "$_u" -- env HOME="$(home_of "$_u")" XDG_RUNTIME_DIR=/run/user/$_i DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$_i/bus DOCKER_HOST=unix:///run/user/$_i/docker.sock "$@"; }
 user_up() { systemctl start "user@$(id -u "$1").service"; for _ in $(seq 30); do [ -S "/run/user/$(id -u "$1")/bus" ] && return 0; sleep 1; done; return 1; }
 t_ports() { [ ! -f "${TENANTS}/$1.json" ] || tr -d ' \n' < "${TENANTS}/$1.json" | grep -o '"ports":\[[^]]*\]' | grep -o '"[0-9][^"]*"' | tr -d '"' || true; }
+# The account's expiry in days since 1970 (shadow's 8th field), empty for none.
+t_expiry() { getent shadow "$1" 2>/dev/null | cut -d: -f8 || awk -F: -v u="$1" '$1 == u { print $8 }' /etc/shadow; }
+# Puts back the expiry t_off kept; an empty one is none.
+t_unexpire() {
+  [ -f "${TENANTS}/$1.expire.disabled" ] || return 0
+  usermod -e "$(cat "${TENANTS}/$1.expire.disabled")" "$1"
+  rm -f "${TENANTS}/$1.expire.disabled"
+}
 t_off() {
   _r=${TRAEFIK_DIR}/dynamic/tenant-$1.yml
   [ ! -f "$_r" ] || mv -f "$_r" "${TENANTS}/$1.route.disabled"
@@ -24,7 +32,13 @@ t_off() {
     as_user "$1" systemctl --user disable --now docker >/dev/null 2>&1 || true
     loginctl disable-linger "$1" || true
     usermod -L "$1"
-    [ ! -e "$_h/.ssh/authorized_keys" ] || runuser -u "$1" -- mv -fT "$_h/.ssh/authorized_keys" "$_h/.ssh/authorized_keys.landfall-disabled"
+    # A locked password does not stop key logins, and sshd may read keys from elsewhere (AuthorizedKeysFile):
+    # an expired account logs in no way. The expiry it had is kept for t_on; a second t_off keeps the first one's.
+    [ -f "${TENANTS}/$1.expire.disabled" ] || t_expiry "$1" >"${TENANTS}/$1.expire.disabled"
+    usermod -e 1 "$1"
+    for _k in authorized_keys authorized_keys2; do
+      [ ! -e "$_h/.ssh/$_k" ] && [ ! -L "$_h/.ssh/$_k" ] || runuser -u "$1" -- mv -fT "$_h/.ssh/$_k" "$_h/.ssh/$_k.landfall-disabled"
+    done
     if crontab -l -u "$1" >"${TENANTS}/$1.crontab.disabled" 2>/dev/null; then crontab -r -u "$1"; else rm -f "${TENANTS}/$1.crontab.disabled"; fi
     loginctl terminate-user "$1" 2>/dev/null || true
     systemctl stop "user@$(id -u "$1").service" 2>/dev/null || true
@@ -34,7 +48,10 @@ t_off() {
 t_on() {
   _h=$(home_of "$1")
   usermod -U "$1" 2>/dev/null || true
-  [ ! -e "$_h/.ssh/authorized_keys.landfall-disabled" ] || runuser -u "$1" -- mv -fT "$_h/.ssh/authorized_keys.landfall-disabled" "$_h/.ssh/authorized_keys"
+  t_unexpire "$1"
+  for _k in authorized_keys authorized_keys2; do
+    [ ! -e "$_h/.ssh/$_k.landfall-disabled" ] && [ ! -L "$_h/.ssh/$_k.landfall-disabled" ] || runuser -u "$1" -- mv -fT "$_h/.ssh/$_k.landfall-disabled" "$_h/.ssh/$_k"
+  done
   [ ! -s "${TENANTS}/$1.crontab.disabled" ] || crontab -u "$1" "${TENANTS}/$1.crontab.disabled"
   rm -f "${TENANTS}/$1.crontab.disabled"
   loginctl enable-linger "$1"
@@ -258,6 +275,7 @@ const limitProps = (l: Limits) =>
   [l.memory && `MemoryMax=${l.memory}`, l.cpu && `CPUQuota=${l.cpu}`, l.tasks && `TasksMax=${l.tasks}`].filter(Boolean).join(" ");
 
 export function addScript(t: AddTenant) {
+  checkLimits(t.limits);
   const file: TenantFile = {
     user: t.user,
     uid: 0,
@@ -300,7 +318,8 @@ export const domainsScript = (t: TenantFile, was: string, domains: string[]) =>
 
 const LIMITS_SET = String.raw`
 ${UNCHANGED}
-undo="$(saved ${TENANTS}/"$U".json); systemctl set-property user-$(id -u "$U").slice $BEFORE"
+# Each word quoted: the undo shell is eval'd as root later.
+undo="$(saved ${TENANTS}/"$U".json); systemctl set-property user-$(id -u "$U").slice$(printf ' %q' $BEFORE)"
 systemctl set-property "user-$(id -u "$U").slice" $LIMITS
 printf %s "$JSON" | _put ${TENANTS}/"$U".json 640
 chgrp "$U" ${TENANTS}/"$U".json
@@ -313,6 +332,7 @@ export const cleanLimits = (l: Limits): Limits => Object.fromEntries(Object.entr
 /** Unset limits go back to none: systemd's own values for no limit. */
 export function limitsScript(t: TenantFile, was: string, limits: Limits) {
   const full = (l: Limits = {}) => `MemoryMax=${l.memory ?? "infinity"} CPUQuota=${l.cpu ?? ""} TasksMax=${l.tasks ?? "infinity"}`;
+  checkLimits({ ...t.limits, ...limits });
   const next = cleanLimits({ ...t.limits, ...limits });
   return job(LIMITS_SET, {
     U: t.user,
@@ -399,6 +419,8 @@ const T_PURGE = String.raw`
 t_purge() {
   if id "$1" >/dev/null 2>&1; then
     _uid=$(id -u "$1")
+    # A deactivated tenant's account is expired, and systemd starts no user manager for it.
+    t_unexpire "$1"
     if [ -f "$(home_of "$1")/.config/systemd/user/docker.service" ] && user_up "$1"; then
       as_user "$1" dockerd-rootless-setuptool.sh uninstall -f >&2 || log "the rootless Docker of $1 did not uninstall cleanly"
     fi
@@ -411,7 +433,7 @@ t_purge() {
     t_off "$1"
   fi
   [ ! -f /etc/cron.deny ] || drop_line /etc/cron.deny "$1"
-  rm -rf ${TENANTS}/"$1" ${TENANTS}/"$1".json ${TENANTS}/"$1".route.disabled ${TENANTS}/"$1".crontab.disabled ${TENANTS}/"$1".crontab.denied ${TRAEFIK_DIR}/dynamic/tenant-"$1".yml
+  rm -rf ${TENANTS}/"$1" ${TENANTS}/"$1".json ${TENANTS}/"$1".route.disabled ${TENANTS}/"$1".crontab.disabled ${TENANTS}/"$1".crontab.denied ${TENANTS}/"$1".expire.disabled ${TRAEFIK_DIR}/dynamic/tenant-"$1".yml
 }
 `;
 
