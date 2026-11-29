@@ -154,17 +154,9 @@ if [ -n "$DEPLOY_USER" ]; then
     *) $SUDO usermod -aG docker "$DEPLOY_USER"
        record "added $DEPLOY_USER to group docker" "case \" \$(id -nG $DEPLOY_USER 2>/dev/null) \" in *' docker '*) \$SUDO gpasswd -d $DEPLOY_USER docker >/dev/null 2>&1 || \$SUDO delgroup $DEPLOY_USER docker ;; esac" ;;
   esac
-  home=$(home_of "$DEPLOY_USER")
-  # An empty home would put the key in /.ssh.
-  [ -n "$home" ] || { log "$DEPLOY_USER has no home directory"; exit 1; }
-  $SUDO install -d -m 700 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$home/.ssh"
-  $SUDO touch "$home/.ssh/authorized_keys"
-  if ! $SUDO grep -qxF "$PUBKEY" "$home/.ssh/authorized_keys"; then
-    printf '%s\n' "$PUBKEY" | $SUDO tee -a "$home/.ssh/authorized_keys" >/dev/null
-    record "authorized landfall's key for $DEPLOY_USER" "drop_line $(printf %q "$home/.ssh/authorized_keys") $(printf %q "$PUBKEY")"
-  fi
-  $SUDO chown "$DEPLOY_USER:$DEPLOY_USER" "$home/.ssh/authorized_keys"
-  $SUDO chmod 600 "$home/.ssh/authorized_keys"
+  # Written as $DEPLOY_USER, not root: a symlink in a home the user controls cannot point root at another file.
+  key_add "$DEPLOY_USER" "$PUBKEY"
+  [ "$KEY_NEW" = 0 ] || record "authorized landfall's key for $DEPLOY_USER" "key_drop $(printf %q "$DEPLOY_USER") $(printf %q "$PUBKEY")"
   OWNER="$DEPLOY_USER"
 else
   OWNER="$(id -un)"

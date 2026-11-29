@@ -68,20 +68,16 @@ export function localFingerprints(s: Server): Set<string> {
   return out;
 }
 
-const HOME = `home=$(home_of "$KEY_USER")
-[ -n "$home" ] || { log "no user $KEY_USER"; exit 1; }
-f="$home/.ssh/authorized_keys"`;
+// The user's own login writes their authorized_keys (key_add, key_drop): root never writes in a home the user controls.
+const HOME = `id "$KEY_USER" >/dev/null 2>&1 || { log "no user $KEY_USER"; exit 1; }`;
 
 export async function addKey(s: Server, user: string, line: string) {
   if (!parseKeyLine(line)) fail("not a public key: expected a line like ssh-ed25519 AAAA… comment");
   const script = String.raw`
 ${HOME}
-if $SUDO grep -qxF -- "$KEY" "$f" 2>/dev/null; then log "already there"; exit 0; fi
-$SUDO mkdir -p "$home/.ssh"; $SUDO chmod 700 "$home/.ssh"
-printf '%s\n' "$KEY" | $SUDO tee -a "$f" >/dev/null
-g=$(id -gn "$KEY_USER" 2>/dev/null || echo "$KEY_USER")
-$SUDO chown "$KEY_USER:$g" "$home/.ssh" "$f"; $SUDO chmod 600 "$f"
-record "authorized key $WHAT for $KEY_USER" "drop_line $(printf %q "$f") $(printf %q "$KEY")"
+key_add "$KEY_USER" "$KEY"
+if [ "$KEY_NEW" = 0 ]; then log "already there"; exit 0; fi
+record "authorized key $WHAT for $KEY_USER" "key_drop $(printf %q "$KEY_USER") $(printf %q "$KEY")"
 `;
   const k = parseKeyLine(line)!;
   await runScript(s, PRELUDE + script, { env: { KEY_USER: user, KEY: k.line, WHAT: k.comment || k.fingerprint } });
@@ -90,9 +86,9 @@ record "authorized key $WHAT for $KEY_USER" "drop_line $(printf %q "$f") $(print
 export async function removeKey(s: Server, k: AuthorizedKey) {
   const script = String.raw`
 ${HOME}
-$SUDO grep -qxF -- "$KEY" "$f" || { log "key not found in $f"; exit 1; }
-drop_line "$f" "$KEY"
-record "removed key $WHAT of $KEY_USER" "printf '%s\n' $(printf %q "$KEY") | \$SUDO tee -a $(printf %q "$f") >/dev/null"
+key_has "$KEY_USER" "$KEY" || { log "key not found in the authorized_keys of $KEY_USER"; exit 1; }
+key_drop "$KEY_USER" "$KEY"
+record "removed key $WHAT of $KEY_USER" "key_add $(printf %q "$KEY_USER") $(printf %q "$KEY")"
 `;
   await runScript(s, PRELUDE + script, { env: { KEY_USER: k.user, KEY: k.line, WHAT: k.comment || k.fingerprint } });
 }

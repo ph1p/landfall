@@ -460,8 +460,53 @@ restore_file() { # restore_file <backup> <file>
 }
 drop_line() { # drop_line <file> <line>: remove an exact line, keeping the file's owner and mode
   $SUDO test -e "$1" || return 0
+  # Root writes here: a symlink anywhere in the path (an old journal's authorized_keys in a user's home) could
+  # point it at another file.
+  [ "$($SUDO readlink -f -- "$1")" = "$1" ] || { log "$1 is reached through a symlink; landfall does not write through it"; return 1; }
   t=$($SUDO grep -vxF -- "$2" "$1" || true)
   { [ -z "$t" ] || printf '%s\n' "$t"; } | $SUDO tee "$1" >/dev/null
+}
+# as_owner <user> <bash script> [args]: runs the script as <user>, with $1.. set to the args. For files in a home the
+# user controls: written with the user's rights, a symlink there cannot point root at another file.
+as_owner() {
+  local u=$1 s=$2 c="set --" a
+  shift 2
+  for a; do c="$c $(printf %q "$a")"; done
+  c="$c; $s"
+  if [ "$(id -un)" = "$u" ]; then bash -c "$c"
+  elif command -v runuser >/dev/null 2>&1; then $SUDO runuser -u "$u" -- bash -c "$c"
+  else $SUDO su -s "$(command -v bash)" -c "$c" "$u"; fi
+}
+# Run as the key's user by key_add, key_drop and key_has, with $1 its home and $2 the key line.
+_KEY_SH='umask 077; d="$1/.ssh"; f="$d/authorized_keys"
+[ ! -L "$d" ] && [ ! -L "$f" ] || { echo "error: $d or $f is a symlink; landfall does not write through it" >&2; exit 2; }
+'
+# key_add <user> <key line>: appends the line to the user's authorized_keys, as that user; KEY_NEW=1 if it was not there.
+key_add() {
+  local h rc=0
+  KEY_NEW=0
+  h=$(home_of "$1")
+  # An empty home would put the key in /.ssh.
+  [ -n "$h" ] || { log "$1 has no home directory"; return 1; }
+  as_owner "$1" "$_KEY_SH"'install -d -m 700 "$d"; chmod 700 "$d"
+! grep -qxF -- "$2" "$f" 2>/dev/null || exit 3
+printf "%s\n" "$2" >> "$f"; chmod 600 "$f"' "$h" "$2" || rc=$?
+  case $rc in 0) KEY_NEW=1 ;; 3) ;; *) return 1 ;; esac
+}
+# key_drop <user> <key line>: removes the line from the user's authorized_keys, as that user. No user or file: nothing to do.
+key_drop() {
+  local h
+  h=$(home_of "$1")
+  [ -n "$h" ] || return 0
+  as_owner "$1" "$_KEY_SH"'[ -e "$f" ] || exit 0
+t=$(grep -vxF -- "$2" "$f" || true)
+{ [ -z "$t" ] || printf "%s\n" "$t"; } > "$f"' "$h" "$2"
+}
+# key_has <user> <key line>: whether the line is in the user's authorized_keys.
+key_has() {
+  local h
+  h=$(home_of "$1")
+  [ -n "$h" ] && as_owner "$1" "$_KEY_SH"'grep -qxF -- "$2" "$f" 2>/dev/null' "$h" "$2"
 }
 ufw_add() { # ufw_add [prepend | insert N] <rule...>: add a ufw rule, journaled with its delete; UFW_NEW=1 if it is new
   UFW_NEW=0

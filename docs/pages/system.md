@@ -42,6 +42,8 @@ lf log-limit 10m --files 3        # cap Docker's json-file logs per container; -
 ```
 
 - They need root or passwordless sudo, else root's key login. Services work with systemd and OpenRC.
+- `lf keys add` and `lf keys rm` write `~/.ssh/authorized_keys` as its user, not as root.
+  They refuse a `.ssh` or `authorized_keys` that is a symlink.
 - All but `swap off` and `services restart` can be undone: `lf undo` stops a started service, puts a removed key back,
   bans an unbanned IP again, or restores the old name, zone or `daemon.json`.
 - The log limit applies to containers created afterwards; Docker restarts only with `--restart`. Redeploy or restart sites to apply it.
