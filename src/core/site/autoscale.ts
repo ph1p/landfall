@@ -5,11 +5,11 @@
 import type { Server } from "../lib/config";
 import { currentRelease, type AutoscaleRule, type SiteMeta } from "./meta";
 import { autoscaleComment, wantedReplicas } from "./scale";
-import { noSite, parseSiteMeta, siteDir } from "./site";
+import { cronLockLines, noSite, parseSiteMeta, siteDir, siteLock, UNLOCK_OURS } from "./site";
 import { cronChange } from "../server/cron";
 import { shq } from "../lib/quote";
 import { REMOTE_PATH, runScript, writeFileCmd } from "../ssh/ssh";
-import { PRELUDE, SITES } from "../ssh/templates";
+import { PRELUDE } from "../ssh/templates";
 import { VERSION } from "../lib/version";
 
 export const autoscaleMark = (site: string) => `# landfall autoscale ${site}:`;
@@ -57,7 +57,7 @@ export function autoscaleScript(name: string): string {
     `export LANDFALL_ACTOR=autoscale LANDFALL_RUN="scale-$(date -u +%Y%m%d%H%M%S)-$$"`,
     PRELUDE,
     `D=${shq(dir)}`,
-    `LOCK=${shq(`${SITES}/.${name}.deploying`)}`,
+    `LOCK=${shq(siteLock(name))}`,
     DECIDE,
     // The CPU of these containers together, in % of one core: the mean of three samples, not one busy second.
     "used() {",
@@ -68,9 +68,8 @@ export function autoscaleScript(name: string): string {
     "main() {",
     `  [ -f "$D/site.json" ] && [ -e "$D/current" ] || return 0`,
     // A deploy or change of the site runs: the next minute looks again.
-    `  mkdir "$LOCK" 2>/dev/null || return 0`,
-    `  printf 'autoscale\\n' >"$LOCK/by"`,
-    `  trap 'rm -rf "$LOCK"' EXIT`,
+    ...cronLockLines("autoscale").map((l) => `  ${l}`),
+    `  trap ${shq(UNLOCK_OURS)} EXIT`,
     `  cd "$D"`,
     `  rules=$(jq -r '.autoscale // {} | to_entries[] | "\\(.key) \\(.value.min) \\(.value.max) \\(.value.cpu)"' site.json)`,
     `  [ -n "$rules" ] || return 0`,

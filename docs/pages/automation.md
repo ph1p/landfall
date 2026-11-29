@@ -188,7 +188,7 @@ lf history --json                                     # confirm what changed
 | `… Pass -y to confirm (no terminal to ask).` | add `-y` once you are sure |
 | `missing value for "…" (no TTY; pass it as a flag)` | pass as a flag what a person would have typed |
 | `… (--force to do it anyway)` | a safety check refused. Fix the cause; `--force` only with the user's consent |
-| `another deploy or change of <site> is running (<who>): …` | wait, or check `lf history`. A lock from a cut-off run expires after an hour |
+| `another deploy or change of <site> is running (<who>): …` | wait, or check `lf history`. A lock from a cut-off run is taken over once it is an hour old and its holder is gone |
 | `cannot connect to <host>: …` | ssh failed; the rest is ssh's last line |
 | `installing … needs root: …` | the login is not root and has no passwordless sudo. Give the sudo password (`$LANDFALL_SUDO_PASSWORD`), add a root key login (`lf server config --root-login`), or install it as root with the command the message names |
 | `hook <name> failed: <pm> run <script>` or `hook <name> failed: <command>` | a [lifecycle hook](hooks.md) from `package.json` or `.landfall.json` failed. Fix it, or `--skip-hook <name>` with the user's consent |

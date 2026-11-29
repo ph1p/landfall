@@ -179,8 +179,46 @@ describe("deploy scripts", () => {
     parses(scripts[0]);
     expect(lock.now).toBe("20260101120000");
     expect(scripts[0]).toContain("mkdir '/opt/landfall/sites/.blog.deploying'");
+    // It marks the lock with a token of this run, and takes over only a lock whose holder is gone.
+    const token = scripts[0].match(/printf '%s\\n' '([0-9a-f-]{36})' >'\/opt\/landfall\/sites\/\.blog\.deploying\/owner'/)?.[1];
+    expect(token).toBeDefined();
+    expect(at(scripts[0], 'kill -0 "$pid"')).toBeLessThan(at(scripts[0], "-mmin +60"));
+    expect(at(scripts[0], "-mmin +60")).toBeLessThan(at(scripts[0], "rm -rf '/opt/landfall/sites/.blog.deploying'"));
     await lock.unlock();
-    expect(scripts[1]).toBe("rm -rf '/opt/landfall/sites/.blog.deploying'");
+    // Removed only while it still holds the token: a lock taken over since is someone else's.
+    expect(scripts[1]).toBe(
+      `! [ "$(cat '/opt/landfall/sites/.blog.deploying/owner' 2>/dev/null)" = '${token}' ] || rm -rf '/opt/landfall/sites/.blog.deploying'`,
+    );
+    parses(scripts[1]);
+  });
+  test("the deploy lock is taken over only when its holder is gone and it went untouched for an hour", async () => {
+    const lock = await lockSite(server, "blog");
+    await lock.unlock();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lf-lock-"));
+    const held = path.join(dir, ".blog.deploying");
+    // The lock script, run against a folder here instead of /opt/landfall/sites.
+    const take = () => spawnSync("bash", ["-c", scripts[0].replaceAll("/opt/landfall/sites", dir)], { encoding: "utf8" });
+    const old = (pid?: number) => {
+      fs.rmSync(held, { recursive: true, force: true });
+      fs.mkdirSync(held);
+      fs.writeFileSync(path.join(held, "by"), "someone\n");
+      if (pid !== undefined) fs.writeFileSync(path.join(held, "pid"), `${pid}\n`);
+      const t = new Date(Date.now() - 2 * 3600_000);
+      fs.utimesSync(held, t, t);
+    };
+    expect(take().status).toBe(0);
+    // Fresh: refused, whoever holds it.
+    expect(take().stderr).toContain("another deploy or change of blog is running (");
+    // Old, but its cron script still runs.
+    old(process.pid);
+    expect(take().stderr).toContain("is running (someone)");
+    // Old and its holder gone (no such pid, or none written by lf): taken over.
+    old(2 ** 22 + 7);
+    const r = take();
+    expect(r.status).toBe(0);
+    expect(r.stderr).toContain("taking over the lock of a cut-off run (someone");
+    old();
+    expect(take().status).toBe(0);
   });
   test("the overview says why Docker does not answer, instead of listing no container", async () => {
     reply.stdout = "READY\t1\nTRAEFIK\t\ttraefik\t\nDOCKER\tpermission denied while trying to connect to the docker API\n";

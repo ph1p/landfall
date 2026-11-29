@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { type Server } from "../lib/config";
 import { loadProject } from "../lib/project";
 import { isSiteMeta, type SiteMeta } from "./meta";
@@ -135,27 +136,67 @@ export async function withSite<T>(
   }
 }
 
+/** The folder a deploy, a change or a cron script (autodeploy, autoscale) of the site holds while it runs. */
+export const siteLock = (name: string) => `${SITES}/.${name}.deploying`;
+
+/** Minutes a lock goes untouched before lockSite takes it over; lf touches the locks it holds far more often. */
+export const LOCK_STALE_MIN = 60;
+/** How often lf touches a lock it holds, so a long build does not look cut off. */
+const LOCK_TOUCH_MS = 5 * 60_000;
+
+/**
+ * Shell for a cron script that holds the site's lock as $LOCK: take it or return 0 (the next run looks again), and mark
+ * it with $LANDFALL_RUN and the script's pid, so lockSite does not take it over while the script still runs.
+ */
+export const cronLockLines = (actor: string) => [
+  `mkdir "$LOCK" 2>/dev/null || return 0`,
+  `printf '%s\\n' "$LANDFALL_RUN" >"$LOCK/owner"; printf '%s\\n' "$$" >"$LOCK/pid"; printf '%s\\n' ${shq(actor)} >"$LOCK/by"`,
+];
+/** Shell that removes $LOCK only while it is still the one this run took ($LANDFALL_RUN). */
+export const UNLOCK_OURS = `[ "$(cat "$LOCK/owner" 2>/dev/null)" != "$LANDFALL_RUN" ] || rm -rf "$LOCK"`;
+
 /**
  * Hold a site for one deploy: a second one at the same time would build into the same folder and switch
- * `current` under the first. A lock older than an hour is from a deploy that was cut off. Returns the
- * server's clock as a release id, so ids follow each other even when this machine's clock is off.
+ * `current` under the first. The lock holds a token of this run: lf touches the lock while it holds it, and removes
+ * it only while it still holds that token. A lock untouched for an hour, whose cron script (its pid) is gone, is
+ * from a run that was cut off and is taken over. Returns the server's clock as a release id, so ids follow each
+ * other even when this machine's clock is off.
  */
 export async function lockSite(s: Server, name: string): Promise<{ now: string; unlock: () => Promise<void> }> {
-  const lock = `${SITES}/.${validName(name)}.deploying`;
+  const lock = siteLock(validName(name));
+  const q = shq(lock);
+  const token = randomUUID();
+  const mine = `[ "$(cat ${shq(lock + "/owner")} 2>/dev/null)" = ${shq(token)} ]`;
   const { stdout } = await runScript(
     s,
     [
       `mkdir -p ${SITES}`,
-      `if ! mkdir ${shq(lock)} 2>/dev/null; then`,
-      `  [ -n "$(find ${shq(lock)} -maxdepth 0 -mmin +60 2>/dev/null)" ] && { echo "taking over the lock of a cut-off run ($(cat ${shq(lock + "/by")} 2>/dev/null || echo unknown), over an hour old)" >&2; } && rm -rf ${shq(lock)} && mkdir ${shq(lock)} ||`,
-      `  { echo "another deploy or change of "${shq(name)}" is running ($(cat ${shq(lock + "/by")} 2>/dev/null || echo unknown)): wait for it, or remove "${shq(lock)}" if it was cut off" >&2; exit 1; }`,
+      `if ! mkdir ${q} 2>/dev/null; then`,
+      `  by=$(cat ${shq(lock + "/by")} 2>/dev/null || echo unknown)`,
+      `  pid=$(cat ${shq(lock + "/pid")} 2>/dev/null || true)`,
+      // A cron script on the server leaves its pid: while it runs, its lock is never taken over, however old.
+      `  alive=""; case "$pid" in ""|*[!0-9]*) ;; *) if kill -0 "$pid" 2>/dev/null || [ -d "/proc/$pid" ]; then alive=1; fi ;; esac`,
+      `  if [ -z "$alive" ] && [ -n "$(find ${q} -maxdepth 0 -mmin +${LOCK_STALE_MIN} 2>/dev/null)" ]; then`,
+      `    echo "taking over the lock of a cut-off run ($by, untouched for over an hour)" >&2`,
+      `    { rm -rf ${q} && mkdir ${q}; } || { echo "could not take over "${q} >&2; exit 1; }`,
+      `  else`,
+      `    echo "another deploy or change of "${shq(name)}" is running ($by): wait for it, or remove "${q}" if it was cut off" >&2; exit 1`,
+      `  fi`,
       `fi`,
+      `printf '%s\\n' ${shq(token)} >${shq(lock + "/owner")}`,
       `printf '%s\\n' "$LANDFALL_ACTOR" >${shq(lock + "/by")}`,
       `date -u +%Y%m%d%H%M%S`,
     ].join("\n"),
     { capture: true },
   );
-  const unlock = () => runScript(s, `rm -rf ${shq(lock)}`).then(() => {});
+  // Touched while held, so another lf sees a run that still goes however long its build takes.
+  const touch = setInterval(() => void runScript(s, `! ${mine} || touch ${q}`, { capture: true }).catch(() => {}), LOCK_TOUCH_MS);
+  touch.unref();
+  // Only while it is still ours: a lock that was taken over, or removed by hand and taken again, is someone else's.
+  const unlock = () => {
+    clearInterval(touch);
+    return runScript(s, `! ${mine} || rm -rf ${q}`).then(() => {});
+  };
   const off = onStop(unlock);
   return { now: stdout.trim(), unlock: () => (off(), unlock()) };
 }

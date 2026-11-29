@@ -191,7 +191,10 @@ Nothing goes live until the new release is built and pulled. If its containers d
 - the deploy fails with the error, and its journal line is marked undone
 
 One deploy of a site runs at a time. A second stops with `another deploy or change of <site> is running (<who>): …`.
-A lock left by a cut-off deploy expires after an hour.
+A lock left by a cut-off deploy is taken over once it is an hour old.
+`lf` touches the lock every 5 minutes while it holds it, so a long build keeps it.
+A lock held by `autodeploy.sh` or `autoscale.sh` is never taken over while that script still runs.
+A deploy removes the lock only while it is still its own.
 
 Release ids use the server's clock, so deploys from skewed machines still sort.
 `lf sites info` shows each release's git commit, branch or tag (`, uncommitted changes` when the tree was dirty), where it came from (`ref`, `server`, `ci`, `auto`) and who deployed it.
