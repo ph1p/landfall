@@ -279,7 +279,7 @@ export async function api(req: Request, path: string[], policy: JobArgsPolicy): 
   }
   if (what === "image-folder" && method === "POST") return json({ path: emptyFolder() });
   if (what === "upload" && method === "POST") {
-    const up = await receiveUpload(await req.formData());
+    const up = await receiveUpload(req);
     return json({ ...up, detected: browse(up.path).detected });
   }
 

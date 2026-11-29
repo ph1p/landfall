@@ -40,7 +40,7 @@ The web UI is a front end for the CLI.
 - It checks on load, every minute while open, and on **Check** at the foot of the list (like `lf server list --check`).
 - Unreachable servers move to a closed **Unreachable** group at the end.
 - Git hosts and aliases for this machine (`localhost`, `127.0.0.1`, e.g. a Colima VM) in `~/.ssh/config` are not listed.
-- **Deploy folder…** browses local folders, or takes a dropped folder or `.zip` (up to 512 MiB; archives with symlinks or hard links are refused).
+- **Deploy folder…** browses local folders, or takes a dropped folder or `.zip` (up to 512 MiB; archives with symlinks or hard links, or that unpack to more than 2 GB, are refused). It takes one upload at a time.
 - Its **a Docker image** link deploys an image (`lf deploy --image`) and suggests images from this machine's Docker. It runs in an empty folder with `--no-save`, so the folder `lf ui` started in adds no `.landfall.json` settings.
 - **Redeploy** on an image site asks for the image again.
 - In a git checkout the deploy dialog offers *Working tree* (the default) or a branch, tag or commit. *Deploy from git…* deploys a repository the server fetches. See [Git deploys](git.md#in-the-web-ui).

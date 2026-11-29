@@ -4,7 +4,10 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { configDir, expandHome } from "../../core/lib/config";
 import { CliError } from "../../core/lib/term";
+import { bytes } from "../../core/lib/format";
 import { detectProject } from "../../core/deploy/projects";
+import { HttpError } from "./http";
+import { receiveMultipart } from "./multipart";
 
 /** A folder on this machine, its subfolders, and what `lf deploy` would make of it. */
 export function browse(path?: string) {
@@ -33,10 +36,10 @@ const MAX_UNPACKED = 2 * 1024 ** 3;
 /** "a/../b//c" → ["a", "b", "c"]: nothing may land outside the upload folder. */
 export const safeParts = (rel: string) => rel.split(/[\\/]+/).filter((p) => p && p !== "." && p !== "..");
 
-/** Write an uploaded file, creating its folders. */
-async function save(path: string, f: File) {
+/** Move a received file into place, creating its folders. */
+function place(from: string, path: string) {
   fs.mkdirSync(dirname(path), { recursive: true });
-  fs.writeFileSync(path, Buffer.from(await f.arrayBuffer()));
+  fs.renameSync(from, path);
 }
 
 /** Uploads older than a day: their deploys are long done. Also on lf ui start, so they go without a next upload. */
@@ -50,23 +53,37 @@ export function pruneUploads() {
   }
 }
 
+/** Only one upload at a time: each may be hundreds of MB on disk, and the page sends one after the other. */
+let uploading = false;
+
 /**
  * Store dropped files (with their relative paths) or one archive (.zip, .tar, .tar.gz)
  * in a fresh folder, and return the folder to deploy: the single top folder when there is one.
+ * The request body (multipart/form-data: `file` parts, each with a `path` field) is written to disk as it arrives.
  */
-export async function receiveUpload(form: FormData) {
-  pruneUploads();
-  const files = form.getAll("file").filter((f): f is File => f instanceof File);
-  if (!files.length) throw new CliError("no files in the upload");
-  // One path per file, in order: any other count would put files under each other's names.
-  const paths = form.getAll("path").map(String);
-  if (paths.length && paths.length !== files.length) throw new CliError("the upload's paths do not match its files");
-  const root = fs.mkdtempSync(join(UPLOADS, "u-"));
+export async function receiveUpload(req: Request) {
+  if (uploading) throw new HttpError("another upload is still running: wait for it to finish", 409);
+  uploading = true;
+  let root: string | undefined;
   try {
-    return await unpack(root, files, paths);
+    pruneUploads();
+    root = fs.mkdtempSync(join(UPLOADS, "u-"));
+    const parts = join(root, ".parts");
+    fs.mkdirSync(parts);
+    const got = await receiveMultipart(req.body, req.headers.get("content-type"), (i) => join(parts, String(i)));
+    const files = got.files.filter((f) => f.name === "file");
+    if (!files.length) throw new CliError("no files in the upload");
+    // One path per file, in order: any other count would put files under each other's names.
+    const paths = got.fields.get("path") ?? [];
+    if (paths.length && paths.length !== files.length) throw new CliError("the upload's paths do not match its files");
+    const up = unpack(root, files, paths);
+    fs.rmSync(parts, { recursive: true, force: true });
+    return up;
   } catch (e) {
-    fs.rmSync(root, { recursive: true, force: true });
+    if (root) fs.rmSync(root, { recursive: true, force: true });
     throw e;
+  } finally {
+    uploading = false;
   }
 }
 
@@ -79,22 +96,27 @@ export function emptyFolder() {
   return fs.mkdtempSync(join(UPLOADS, "image-"));
 }
 
-async function unpack(root: string, files: File[], paths: string[]) {
-  const archive = files.length === 1 && /\.(zip|tar|tgz|tar\.gz)$/i.test(files[0].name);
+/** A file the upload holds: its name as the browser sent it, and where it waits on disk. */
+type Upload = { filename: string; path: string };
+
+/** Move the received files into `root/files`, or unpack the one archive there. */
+export function unpack(root: string, files: Upload[], paths: string[], max = MAX_UNPACKED) {
+  const name = files[0].filename;
+  const archive = files.length === 1 && /\.(zip|tar|tgz|tar\.gz)$/i.test(name);
   if (archive) {
-    const file = join(root, ".upload-" + safeParts(files[0].name).pop());
-    await save(file, files[0]);
+    const file = join(root, ".upload-" + (safeParts(name).pop() ?? "archive"));
+    place(files[0].path, file);
     const out = join(root, "files");
     fs.mkdirSync(out);
     // unzip and tar both refuse entries that climb out with ../, but a link could still point
     // anywhere (and a later entry be written through it): archives with links are refused.
     const zip = /\.zip$/i.test(file);
-    if (hasLinks(file, zip)) throw new CliError(`${files[0].name} contains symlinks or hard links: upload the folder instead`);
-    if (unpackedSize(file, zip) > MAX_UNPACKED) throw new CliError(`${files[0].name} unpacks to more than ${MAX_UNPACKED / 1024 ** 3} GB`);
+    if (hasLinks(file, zip)) throw new CliError(`${name} contains symlinks or hard links: upload the folder instead`);
+    if (unpackedSize(file, zip, max) > max) throw new CliError(`${name} unpacks to more than ${bytes(max)}`);
     const r = zip ? spawnSync("unzip", ["-q", file, "-d", out]) : spawnSync("tar", ["-xf", file, "-C", out]);
     if (r.error || r.status !== 0) {
       const t = zip ? spawnSync("tar", ["-xf", file, "-C", out]) : r;
-      if (t.error || t.status !== 0) throw new CliError(`could not unpack ${files[0].name}`);
+      if (t.error || t.status !== 0) throw new CliError(`could not unpack ${name}`);
     }
     fs.rmSync(file);
     dropLinks(out);
@@ -103,9 +125,9 @@ async function unpack(root: string, files: File[], paths: string[]) {
   const out = join(root, "files");
   fs.mkdirSync(out);
   for (const [i, f] of files.entries()) {
-    const parts = safeParts(paths[i] || f.name);
+    const parts = safeParts(paths[i] || f.filename);
     if (!parts.length) continue;
-    await save(join(out, ...parts), f);
+    place(f.path, join(out, ...parts));
   }
   return { path: topFolder(out), files: countFiles(out) };
 }
@@ -126,9 +148,9 @@ function hasLinks(file: string, zip: boolean): boolean {
  * Bytes the archive's files hold, counted by streaming them to nowhere (no listing format to parse);
  * stops just past the limit. Without a working unzip, bsdtar reads the zip.
  */
-function unpackedSize(file: string, zip: boolean): number {
+function unpackedSize(file: string, zip: boolean, max: number): number {
   const count = (cat: string) => {
-    const r = spawnSync("sh", ["-c", `${cat} | head -c ${MAX_UNPACKED + 1} | wc -c`, "sh", file], { encoding: "utf8" });
+    const r = spawnSync("sh", ["-c", `${cat} | head -c ${max + 1} | wc -c`, "sh", file], { encoding: "utf8" });
     return r.error || r.status !== 0 ? undefined : Number(r.stdout.trim());
   };
   const n = zip ? count('unzip -p "$1"') || count('tar -xOf "$1"') : count('tar -xOf "$1"');
