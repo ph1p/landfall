@@ -74,6 +74,32 @@ const plugin = (name: string, extra = "") =>
 
 beforeEach(() => fs.rmSync(core.PLUGIN_DIR, { recursive: true, force: true }));
 
+describe("withServer and pluginFiles", () => {
+  test("ctx.lf adds -s unless the argv names a server, and puts it before --", () => {
+    expect(core.withServer(["sites"], "web")).toEqual(["sites", "-s", "web"]);
+    for (const a of [
+      ["sites", "-s", "db"],
+      ["sites", "-sdb"],
+      ["sites", "--server", "db"],
+      ["sites", "--server=db"],
+    ])
+      expect(core.withServer(a, "web")).toEqual(a);
+    expect(core.withServer(["exec", "app", "--", "ls", "-s"], "web")).toEqual(["exec", "app", "-s", "web", "--", "ls", "-s"]);
+  });
+
+  test("a symlink to a plugin folder is loaded like the folder", () => {
+    const base = fs.mkdtempSync(join(tmpdir(), "lf-plugdir-"));
+    const src = join(base, "src", "mine");
+    fs.mkdirSync(src, { recursive: true });
+    fs.writeFileSync(join(src, "index.mjs"), "export default {}\n");
+    const dir = join(base, "plugins");
+    fs.mkdirSync(dir);
+    fs.symlinkSync(src, join(dir, "mine"));
+    fs.symlinkSync(join(base, "gone"), join(dir, "broken"));
+    expect(core.pluginFiles(dir)).toEqual([join(dir, "mine", "index.mjs")]);
+  });
+});
+
 describe("checkPlugin", () => {
   test("accepts a plugin and says what is wrong with others", () => {
     expect(core.checkPlugin({ name: "ok-1", summary: "s" })).toBe("");

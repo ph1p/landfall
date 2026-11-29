@@ -28,6 +28,17 @@ let failed: { name: string; source: string; error: string }[] = [];
 export const plugins = () => loaded;
 export const pluginNamed = (name: string) => loaded.find((l) => l.plugin.name === name);
 
+/**
+ * ctx.lf's argv on the plugin command's server: adds `-s <name>` unless it names one already (-s x, -sx, --server x,
+ * --server=x before a `--`). The flag goes before `--`, where lf still reads options.
+ */
+export function withServer(argv: string[], name: string): string[] {
+  const end = argv.indexOf("--");
+  const opts = end < 0 ? argv : argv.slice(0, end);
+  if (opts.some((a) => a === "-s" || a === "--server" || a.startsWith("--server=") || /^-s./.test(a))) return argv;
+  return end < 0 ? [...argv, "-s", name] : [...opts, "-s", name, ...argv.slice(end)];
+}
+
 /** Entry files in PLUGIN_DIR, one per plugin. */
 export function pluginFiles(dir = PLUGIN_DIR): string[] {
   let entries: fs.Dirent[];
@@ -41,8 +52,16 @@ export function pluginFiles(dir = PLUGIN_DIR): string[] {
     .sort((a, b) => a.name.localeCompare(b.name))
     .flatMap((e) => {
       const p = join(dir, e.name);
-      if (e.isFile() || e.isSymbolicLink()) return /\.m?js$/.test(e.name) ? [p] : [];
-      if (!e.isDirectory()) return [];
+      // A symlink counts as what it points at: `ln -s ~/src/my-plugin` installs a folder plugin.
+      let isDir = e.isDirectory();
+      if (e.isSymbolicLink()) {
+        try {
+          isDir = fs.statSync(p).isDirectory();
+        } catch {
+          return [];
+        }
+      }
+      if (!isDir) return /\.m?js$/.test(e.name) ? [p] : [];
       return [pluginEntry(p)].filter((x): x is string => !!x);
     });
 }
@@ -249,6 +268,6 @@ export function pluginContext(plugin: string, on: string | undefined | null, run
     file: (f) => pluginFile(plugin, f),
     color: c,
     paths: server ? (({ root, sites, traefik }) => ({ root, sites, traefik }))(paths(server)) : { root: ROOT, sites: SITES, traefik: TRAEFIK_DIR },
-    lf: (argv) => (runLf ? runLf(name !== undefined && !argv.includes("-s") ? [...argv, "-s", name] : argv) : fail("lf() runs only in a command")),
+    lf: (argv) => (runLf ? runLf(name !== undefined ? withServer(argv, name) : argv) : fail("lf() runs only in a command")),
   };
 }
