@@ -31,7 +31,7 @@ import {
   OWN_TRAEFIK,
 } from "../ssh/templates";
 import { TLS_FILE, traefikCompose, DNS_ENV } from "./compose";
-import { askSecret, c, fail, info, ok, step, warn } from "../lib/term";
+import { askSecret, c, fail, info, ok, secretSources, step, warn } from "../lib/term";
 import { adminLogin } from "../ssh/privilege";
 import { dnsEnvFile, dnsVarsText } from "./dns";
 
@@ -66,10 +66,13 @@ export const loginUser = (line: string) => line.slice(0, line.indexOf(":"));
 /** The login user when only a password is given. */
 export const DEFAULT_USER = "admin";
 
-/** An htpasswd line for a site login; asks for the password unless given. flag: the option that named the user, for errors. */
-export async function newLogin(user: string, password?: string, flag = "user") {
+/**
+ * An htpasswd line for a site login; asks for the password unless given. flag: the option that named the user, for errors;
+ * secret: the option that gives the password without a terminal, named when there is none to ask.
+ */
+export async function newLogin(user: string, password?: string, flag = "user", secret = "password") {
   checkLoginName(user, flag);
-  const pw = password ?? (await askSecret(`Password for ${user}:`));
+  const pw = password ?? (await askSecret(`Password for ${user}:`, secretSources(secret)));
   if (pw.length < MIN_PASSWORD) fail(`use a password of at least ${MIN_PASSWORD} characters`);
   return htpasswd(user, pw);
 }
