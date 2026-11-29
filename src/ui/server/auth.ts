@@ -3,7 +3,10 @@ import fs from "node:fs";
 import { dirname, join } from "node:path";
 import { CONFIG_PATH } from "../../core/lib/config";
 
-/** The login token survives restarts, so a bookmarked or still-open page keeps working. */
+/**
+ * The login token survives restarts, so the printed link stays the same. It is only ever traded for a session
+ * (`guard`), which does not survive a restart: after one, the link logs the browser in again.
+ */
 export function token(): string {
   const file = join(dirname(CONFIG_PATH), "ui-token");
   try {
@@ -23,11 +26,37 @@ const same = (a: string, b: string) => {
   return x.length === y.length && timingSafeEqual(x, y);
 };
 
-const cookieToken = (req: Request) =>
+/**
+ * Browsers logged in by the link, by session id. The cookie holds only that id, never the token: cookies are not
+ * kept apart by port, so every program on 127.0.0.1 sees it. Kept in memory, so restarting lf ui logs everyone out.
+ */
+const sessions = new Set<string>();
+const MAX_SESSIONS = 100;
+
+function newSession(): string {
+  const id = randomBytes(32).toString("hex");
+  sessions.add(id);
+  // Oldest first: logins past the limit end the oldest sessions.
+  for (const old of sessions) {
+    if (sessions.size <= MAX_SESSIONS) break;
+    sessions.delete(old);
+  }
+  return id;
+}
+
+/** One cookie per port: two lf ui on different ports must not log each other out. */
+const cookieName = (url: URL) => `landfall_${url.port || "80"}`;
+
+const cookieValue = (req: Request, name: string) =>
   (req.headers.get("cookie") ?? "")
     .split(/;\s*/)
-    .find((p) => p.startsWith("landfall="))
-    ?.slice("landfall=".length) ?? "";
+    .find((p) => p.startsWith(`${name}=`))
+    ?.slice(name.length + 1) ?? "";
+
+const knownSession = (id: string) => {
+  for (const s of sessions) if (same(id, s)) return true;
+  return false;
+};
 
 export const fingerprint = (secret: string) => createHash("sha256").update(`landfall-ui:${secret}`).digest("hex");
 
@@ -54,12 +83,13 @@ export function guard(req: Request, secret: string): Response | undefined {
   if (url.pathname === "/ping") return new Response(fingerprint(secret));
   if (url.pathname === "/login") {
     if (!same(url.searchParams.get("t") ?? "", secret)) return new Response("wrong or missing token, use the link lf ui printed", { status: 403 });
+    // The permanent token buys a session for this lf ui only; no Max-Age: it ends with the browser too.
     return new Response(null, {
       status: 303,
-      headers: { location: "/", "set-cookie": `landfall=${secret}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000` },
+      headers: { location: "/", "set-cookie": `${cookieName(url)}=${newSession()}; HttpOnly; SameSite=Strict; Path=/` },
     });
   }
-  if (!same(cookieToken(req), secret)) {
+  if (!knownSession(cookieValue(req, cookieName(url)))) {
     return new Response("Open the link `lf ui` printed (it logs this browser in).", { status: 401, headers: { "content-type": "text/plain" } });
   }
   if (url.pathname.startsWith("/api/")) {

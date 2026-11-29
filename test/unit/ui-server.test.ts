@@ -1,15 +1,21 @@
 import { createServer, request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { guard } from "../../src/ui/server/auth";
 import { bodyLimit, listener } from "../../src/ui/server/http";
 
 const SECRET = "s".repeat(48);
 const req = (path: string, headers: Record<string, string> = {}, method = "GET") =>
   new Request(`http://127.0.0.1:4777${path}`, { method, headers: { host: "127.0.0.1:4777", ...headers } });
-const loggedIn = { cookie: `landfall=${SECRET}` };
+/** The cookie the login link sets. */
+const login = () => guard(req(`/login?t=${SECRET}`), SECRET)!.headers.get("set-cookie")!.split(";")[0];
+let loggedIn: { cookie: string };
 
 describe("ui server guard", () => {
+  beforeAll(() => {
+    loggedIn = { cookie: login() };
+  });
+
   test("refuses foreign hosts (DNS rebinding) and foreign or opaque origins", () => {
     expect(guard(req("/", { ...loggedIn, host: "evil.example:4777" }), SECRET)?.status).toBe(403);
     expect(guard(req("/", { ...loggedIn, origin: "http://evil.example" }), SECRET)?.status).toBe(403);
@@ -20,12 +26,38 @@ describe("ui server guard", () => {
 
   test("needs the token: as the login link, then as the cookie", async () => {
     expect(guard(req("/"), SECRET)?.status).toBe(401);
-    expect(guard(req("/", { cookie: "landfall=wrong" }), SECRET)?.status).toBe(401);
+    expect(guard(req("/", { cookie: "landfall_4777=wrong" }), SECRET)?.status).toBe(401);
     expect(guard(req("/login?t=wrong"), SECRET)?.status).toBe(403);
-    const login = guard(req(`/login?t=${SECRET}`), SECRET)!;
-    expect(login.status).toBe(303);
-    expect(login.headers.get("set-cookie")).toContain("HttpOnly; SameSite=Strict");
+    const r = guard(req(`/login?t=${SECRET}`), SECRET)!;
+    expect(r.status).toBe(303);
+    const cookie = r.headers.get("set-cookie")!;
+    expect(cookie).toContain("HttpOnly; SameSite=Strict");
+    // A session cookie: it ends with the browser, and the session with this lf ui.
+    expect(cookie).not.toContain("Max-Age");
+    expect(guard(req("/", { cookie: cookie.split(";")[0] }), SECRET)).toBeUndefined();
     expect(await guard(req("/ping"), SECRET)!.text()).not.toContain(SECRET);
+  });
+
+  test("the cookie holds a session id, never the token", () => {
+    const cookie = login();
+    expect(cookie).toMatch(/^landfall_4777=[0-9a-f]{64}$/);
+    expect(cookie).not.toContain(SECRET);
+    // Each login is its own session.
+    expect(login()).not.toBe(cookie);
+    // The token itself (the old cookie) no longer logs in, under either name.
+    expect(guard(req("/", { cookie: `landfall_4777=${SECRET}` }), SECRET)?.status).toBe(401);
+    expect(guard(req("/", { cookie: `landfall=${SECRET}` }), SECRET)?.status).toBe(401);
+    // Another port's session is not this one's.
+    expect(guard(req("/", { cookie: cookie.replace("landfall_4777", "landfall_4778") }), SECRET)?.status).toBe(401);
+  });
+
+  test("a restarted lf ui knows no session; the link logs in again", async () => {
+    const cookie = login();
+    vi.resetModules();
+    const fresh = (await import("../../src/ui/server/auth")).guard;
+    expect(fresh(req("/", { cookie }), SECRET)?.status).toBe(401);
+    const again = fresh(req(`/login?t=${SECRET}`), SECRET)!.headers.get("set-cookie")!.split(";")[0];
+    expect(fresh(req("/", { cookie: again }), SECRET)).toBeUndefined();
   });
 
   test("api requests only from the page itself", () => {
