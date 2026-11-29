@@ -115,6 +115,17 @@ describe("-s a,b and the group of this folder", () => {
     expect(registeredServer(undefined)).toBeUndefined();
   });
 
+  test("lf server info/upgrade/config/domain: [name] or -s, else the project's server, else the default", async () => {
+    const { namedServer } = await import("../../src/cli/commands/server");
+    expect(namedServer(undefined, {}).name).toBe("a");
+    expect(namedServer("b", {}).name).toBe("b");
+    expect(namedServer(undefined, { server: "c" }).name).toBe("c");
+    expect(namedServer("c", { server: "c" }).name).toBe("c");
+    expect(() => namedServer("b", { server: "c" })).toThrow(/two servers: b and -s c/);
+    project({ server: "b" });
+    expect(namedServer(undefined, {}).name).toBe("b");
+  });
+
   test("knownGroups finds groups in project folders and skips the rest", () => {
     project({ servers: ["a", "b"] });
     const other = fs.mkdtempSync(join(dir, "other-"));

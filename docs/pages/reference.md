@@ -24,8 +24,8 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 | `lf setup <name> --key-only` | Only installs landfall's ssh key. |
 | `lf server add <name> [--host ip] [-u user] [-p port] [-i key] [--password-stdin] [--domain d] [--email e] [--cloud provider] [--no-ssh-config] [--default]` | Registers a server, installs nothing. Writes `Host <name>` to `~/.ssh/config`. |
 | `lf server list [-a] [-c] [--json]` | Registered servers. `--all` adds ssh aliases except git hosts (github.com, `gitlab.*`, `User git` …). `--check` tries a key login: `ok`, `login` (key refused) or `down`. Alias: `servers`. |
-| `lf server info [name] [--json]` | OS and release support, kernel, uptime, CPU, RAM, disk, addresses, containers, the landfall version that changed the server last. Alias: `info`. |
-| `lf server upgrade [name] [--dry-run] [--json]` | Runs the upgrades a server written by an older landfall lacks. Journaled, `lf undo` reverts each. Refuses a server a newer landfall upgraded. `--json` changes nothing. |
+| `lf server info [name \| -s name] [--json]` | OS and release support, kernel, uptime, CPU, RAM, disk, addresses, containers, the landfall version that changed the server last. Without a name: the server in `.landfall.json`, else the default. Alias: `info`. |
+| `lf server upgrade [name \| -s name] [--dry-run] [--json]` | Runs the upgrades a server written by an older landfall lacks. Journaled, `lf undo` reverts each. Refuses a server a newer landfall upgraded. `--json` changes nothing. |
 | `lf stats [site] [-w] [--interval 5] [--json]` | Live CPU, memory, swap, disks, network, top processes, per-container usage and restarts, and each tenant's use against its limits. A site limits it to its containers. `-w` refreshes every `--interval` seconds. Alias: `server stats`. |
 | `lf disk [--json]` | Disk use: filesystems, Docker images, containers, volumes, build cache (reclaimable), sites and releases, largest volumes and logs, systemd journal. Alias: `server disk`. |
 | `lf traffic [site] [--since 24h] [--json]` | Requests, 4xx/5xx, median and 95% response time, bytes per site, from Traefik's access log. A site or host adds requests per minute/hour, top paths, failures, clients. Alias: `server traffic`. |
@@ -51,11 +51,11 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 | `lf hostname [name]` | Shows or sets it (and `/etc/hosts`). Undoable. Alias: `server hostname`. |
 | `lf timezone [zone]` | Shows or sets it, e.g. `Europe/Berlin`. Undoable. Alias: `server timezone`. |
 | `lf log-limit [size\|off] [--files 3] [--restart] [--json]` | Docker's per-container log limit in `daemon.json`. `--restart` applies it now. Undoable. |
-| `lf server config [name] [--json]` | All landfall and ssh settings for a server. Does not connect. |
+| `lf server config [name \| -s name] [--json]` | All landfall and ssh settings for a server. Does not connect. |
 | `lf server config [name] --cloud <provider\|none\|auto>` | Remembers the cloud provider. `none`: none. `auto`: detect again. |
 | `lf server config [name] --root-login <ssh-alias\|auto>` | An `~/.ssh/config` Host to the same machine for root work, when the login lacks passwordless sudo. `auto` forgets it. |
 | `lf server config [name] --private-ip <ip\|none>` | The server's address in a private network. An [edge](edge.md) reaches it there. `lf setup` finds it for a new server. `none` forgets it. |
-| `lf server domain [name] [domain...] [-a d] [--primary d] [--rm d] [--clear] [--tunnel-only] [--json]` | Main domains (first is primary), DNS-checked. `--tunnel-only`: new sites get no domain. |
+| `lf server domain [name \| -s name] [domain...] [-a d] [--primary d] [--rm d] [--clear] [--tunnel-only] [--json]` | Main domains (first is primary), DNS-checked. `--tunnel-only`: new sites get no domain. |
 | `lf server use <name>` | Sets the default server. |
 | `lf config [--tunnel-only] [--email e] [--keep n] [--default name] [--unset key] [--json]` | Defaults for all servers (a server's own wins), and every place landfall writes. |
 | `lf server rm <name> [--ssh-config]` | Forgets a server locally. `--ssh-config` also removes its `Host` block. |

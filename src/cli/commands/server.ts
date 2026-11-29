@@ -1,5 +1,6 @@
 import fs from "node:fs";
-import { defineCommand } from "../cmd";
+import { defineCommand, serverOpt } from "../cmd";
+import { serverTarget } from "../target";
 import { TRIVY, TRIVY_CACHE } from "../../core/server/scan";
 import {
   checkAlias,
@@ -290,14 +291,20 @@ const stampRow = (st: StampStatus) => {
   return `${text}${note ? c.yellow(` · ${note}`) : ""}`;
 };
 
+/** The server a command on one server works on: [name] or -s, else the one in ./.landfall.json, else the default. */
+export function namedServer(name: string | undefined, o: { server?: string }) {
+  if (name && o.server && name !== o.server) fail(`two servers: ${name} and -s ${o.server}; give one of them`);
+  return serverTarget({ server: name ?? o.server });
+}
+
 export const serverInfo = defineCommand({
   name: "server info",
   tenant: true,
   args: "[name]",
   summary: "Show OS, hardware, load, memory, disk, addresses and containers of a server.",
-  options: { json: { type: "boolean", desc: "machine-readable output" } },
+  options: { server: serverOpt, json: { type: "boolean", desc: "machine-readable output" } },
   async run([name], o) {
-    const { name: n, server } = resolveServer(name);
+    const { name: n, server } = namedServer(name, o);
     if (o.json) return void printJson(await factsView(n, server));
     const f = await facts(server);
     const caps = await serverCaps(server, f);
@@ -337,11 +344,12 @@ The server notes in /opt/landfall/landfall.json the newest landfall that changed
 When a newer landfall changes how files on the server look, it brings an upgrade. Each one is journaled:
 \`lf undo\` reverts it. A server upgraded by a newer landfall than yours is refused: update lf first.`,
   options: {
+    server: serverOpt,
     json: { type: "boolean", desc: "machine-readable output; changes nothing" },
     "dry-run": { type: "boolean", desc: "only show the pending upgrades" },
   },
   async run([name], o) {
-    const { name: n, server } = resolveServer(name);
+    const { name: n, server } = namedServer(name, o);
     const { stdout } = await runScript(server, READ_STAMP, { capture: true });
     const st = stampOf(stdout);
     if (!st) return fail(`landfall has not set up ${n}: run \`lf setup ${n}\``);
@@ -380,13 +388,14 @@ landfall then tries root, the admin user and other Hosts for the same machine.
 --private-ip sets the server's address in a private network, like 10.0.0.2.
 An edge server (\`lf edge\`) sends a site's requests there. none forgets it.`,
   options: {
+    server: serverOpt,
     cloud: { type: "string", desc: "remember the provider: an id, none or auto" },
     "root-login": { type: "string", desc: "the ssh alias for root work, or auto" },
     "private-ip": { type: "string", desc: "the address in a private network, or none" },
     json: { type: "boolean", desc: "machine-readable output" },
   },
   async run([n], o) {
-    const { name, server } = resolveServer(n);
+    const { name, server } = namedServer(n, o);
     const via = o["root-login"];
     if (via !== undefined) {
       const alias = via === "auto" ? undefined : checkAlias(via);
@@ -474,6 +483,7 @@ nothing is served on the internet, \`lf tunnel <site>\` reaches them.
 --no-tunnel-only goes back to <site>.<primary>. Existing sites keep theirs.
 Without either, the server follows landfall's default (\`lf config --tunnel-only\`).`,
   options: {
+    server: serverOpt,
     add: { type: "string", short: "a", multiple: true, desc: "add a main domain (after the primary)" },
     primary: { type: "string", desc: "make this main domain the primary (added if new)" },
     rm: { type: "string", multiple: true, desc: "remove a main domain" },
@@ -482,13 +492,13 @@ Without either, the server follows landfall's default (\`lf config --tunnel-only
     json: { type: "boolean", desc: "machine-readable output" },
   },
   async run(args, o) {
-    // `lf server domain example.com` sets it on the default server.
+    // `lf server domain example.com` sets it on the default server; with -s, every argument is a domain.
     const cfg = loadConfig();
     const known = (a: string) => !!cfg.servers[a] || sshAliases().includes(a);
-    const takesDomain = args.length > 0 && !known(args[0]) && DOMAIN.test(args[0].replace(/^\*\./, ""));
+    const takesDomain = !!o.server || (args.length > 0 && !known(args[0]) && DOMAIN.test(args[0].replace(/^\*\./, "")));
     const n: string | undefined = takesDomain ? undefined : args[0];
     const given = takesDomain ? args : args.slice(1);
-    const { name, server } = resolveServer(n);
+    const { name, server } = namedServer(n, o);
     const tunnelOnly: boolean | undefined = o["tunnel-only"];
     const changing = !!(given.length || o.add || o.rm || o.primary || o.clear);
     let next: string[] | undefined;
