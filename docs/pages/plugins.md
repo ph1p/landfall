@@ -2,6 +2,7 @@
 
 A plugin adds commands to `lf` and a section to the server page of `lf ui`. landfall ships `analytics`,
 `exposure`, `fail2ban` and `trivy`. Yours are JavaScript files in `~/.config/landfall/plugins`.
+A symlink there counts as what it points at, so a plugin folder you work on can stay where it is.
 
 A plugin runs bash over ssh, like landfall: no agent on the server. Every button in its web UI section runs an
 `lf` command, shown as a job.
@@ -302,7 +303,7 @@ A plugin whose command or alias is already an `lf` command is skipped as a whole
 | `ctx.file(name)` | a file the plugin ships with, as text (see [Folder plugins](#folder-plugins)) |
 | `ctx.color.bold/dim/red/green/yellow/blue/cyan` | colors, plain when stdout is not a terminal |
 | `ctx.data.get()`, `ctx.data.set(value)` | JSON the plugin keeps on this computer, per server |
-| `ctx.lf(argv)` | runs another `lf` command on the same server (unless `argv` has `-s`), e.g. `["harden", "fail2ban"]` |
+| `ctx.lf(argv)` | runs another `lf` command on the same server (unless `argv` names one: `-s`, `--server`), e.g. `["harden", "fail2ban"]` |
 
 - `ctx.data` lives in `~/.config/landfall/plugin-data/<plugin>/<server>.json`. A local command has no server:
   `get()` returns `undefined`, `set()` fails.
