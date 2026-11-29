@@ -260,8 +260,20 @@ export function soleServer(p: Pick<ProjectConfig, "server" | "servers"> | undefi
   return group[0];
 }
 
-/** The server from --server, else the one in ./.landfall.json, else the default. A group needs --server. */
-export const projectServer = (server?: string) => resolveServer(server ?? soleServer(loadProject(process.cwd())));
+/**
+ * The server a project names, when it is one of yours. A cloned repo's .landfall.json could name any host: landfall
+ * never connects there because a file says so. `-s <name>` names it on purpose and is not checked.
+ */
+export function registeredServer(name: string | undefined): string | undefined {
+  if (name && !loadConfig().servers[name])
+    fail(
+      `${PROJECT_FILE} names the server ${name}, which is not one of your servers (lf server ls): \`lf server add ${name}\` first, or pass -s ${name} to use it as it is`,
+    );
+  return name;
+}
+
+/** The server from --server, else the one in ./.landfall.json (one of yours), else the default. A group needs --server. */
+export const projectServer = (server?: string) => resolveServer(server ?? registeredServer(soleServer(loadProject(process.cwd()))));
 
 /** Writes a project's settings; in an environment only what differs from the project goes in its block. */
 export function saveProject(cwd: string, p: ProjectConfig, env = activeEnvironment()) {

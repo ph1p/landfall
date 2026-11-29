@@ -18,7 +18,7 @@ import {
   useServer,
   type Server,
 } from "../../core/lib/config";
-import { loadProject, projectGroup } from "../../core/lib/project";
+import { loadProject, projectGroup, registeredServer } from "../../core/lib/project";
 import { securityNotes } from "../../core/server/security";
 import { checkPrivateIp } from "../../core/traefik/edge";
 import { detectTenant, tenantLogin } from "../../core/tenants/login";
@@ -280,7 +280,7 @@ Without a name: the server of ./.landfall.json (a group's primary), else the def
     const project = name ? undefined : loadProject(process.cwd());
     const group = projectGroup(project);
     if (group.length > 1) info(c.dim(`${project!.name} runs on ${group.join(", ")}: this opens the primary, ${group[0]} (lf ssh <server> for another)`));
-    const { server } = resolveServer(name ?? group[0]);
+    const { server } = resolveServer(name ?? registeredServer(group[0]));
     return sshExec(server, rest);
   },
 });

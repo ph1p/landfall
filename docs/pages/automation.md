@@ -85,6 +85,7 @@ Be explicit. Defaults depend on the current directory and the machine:
 
 - **site** `[name]`: the argument, else `name` from `./.landfall.json`.
 - **server** `-s`: the flag, else `server` from `./.landfall.json`, else the default server (`lf server use`).
+  The server in `./.landfall.json` must be one of yours (`lf server ls`). Another one is refused, also with `-y`: pass `-s` to use it.
 - **environment** `-E staging` (or `$LANDFALL_ENV`): the environment's site instead of the project's.
 
 `-s` takes anything `ssh` takes: an alias from `~/.ssh/config`, a registered server, or `user@host`.

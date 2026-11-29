@@ -14,8 +14,8 @@ fs.mkdirSync(process.env.LANDFALL_CONFIG_DIR);
 vi.mock("../../src/core/site/site", async (orig) => ({ ...(await orig<object>()), readSite: vi.fn(async () => ({ meta: null })) }));
 
 const { CONFIG_PATH, resolveServer } = await import("../../src/core/lib/config");
-const { loadProject, projectFor, projectGroup, soleServer } = await import("../../src/core/lib/project");
-const { groupTarget, serverList, siteTargets } = await import("../../src/cli/target");
+const { loadProject, projectFor, projectGroup, registeredServer, soleServer } = await import("../../src/core/lib/project");
+const { groupTarget, serverList, serverTarget, siteTarget, siteTargets } = await import("../../src/cli/target");
 const { groupViewOf, knownGroups } = await import("../../src/core/views/group");
 
 const servers = {
@@ -103,6 +103,16 @@ describe("-s a,b and the group of this folder", () => {
     expect(siteTargets("x", undefined).servers.map((s) => s.name)).toEqual(["b"]);
     fs.rmSync(join(proj, ".landfall.json"));
     expect(siteTargets("x", undefined).servers.map((s) => s.name)).toEqual(["a"]);
+  });
+
+  test("a project server landfall does not know is refused; -s names it on purpose", () => {
+    project({ server: "evil.example" });
+    expect(() => serverTarget({})).toThrow(/names the server evil\.example, which is not one of your servers.*lf server add evil\.example.*-s evil\.example/);
+    expect(() => siteTarget(undefined, undefined)).toThrow(/not one of your servers/);
+    expect(() => siteTargets(undefined, undefined)).toThrow(/not one of your servers/);
+    expect(serverTarget({ server: "evil.example" })).toMatchObject({ name: "evil.example", server: { host: "evil.example" } });
+    expect(registeredServer("b")).toBe("b");
+    expect(registeredServer(undefined)).toBeUndefined();
   });
 
   test("knownGroups finds groups in project folders and skips the rest", () => {

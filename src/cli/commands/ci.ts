@@ -76,6 +76,9 @@ them, it writes the values to files for you to add. Commit and push the file.`,
     if (p.untracked) warn(`${PROJECT_FILE} is not in git: commit it too, or the job cannot read it`);
     describe(p);
     const names = logins(p).map((l) => l.name);
+    // The job's deploy only goes to servers of its config: one landfall does not know would be refused there.
+    const unknown = names.filter((n) => !p.config.servers[n]);
+    if (unknown.length) fail(`${PROJECT_FILE} deploys to ${unknown.join(", ")}, not one of your servers (lf server ls): lf server add ${unknown[0]} first`);
     const secrets = p.secrets.join(" and ");
     const where = cli ? `set ${secrets} on ${p.repo} (${f.cli})` : `write ${secrets} to files for you to add`;
     if (!(await confirm(`Add a CI ssh key to ${names.join(", ")}, ${where}, and write ${p.file}?`))) return info("nothing changed");

@@ -94,7 +94,7 @@ that can fetch the repository (lf git key).`,
     const project = siteArg ? undefined : loadProject(cwd);
     const name = siteArg ?? project?.name;
     if (!name) fail("which site? run it in a project folder (with -E <env>), or name the site");
-    const { server, name: serverName } = projectServer(o.server ?? project?.server);
+    const { server, name: serverName } = projectServer(o.server);
     const change = o.every !== undefined || o.off || o.branch?.length || o.tag?.length || o.git !== undefined || o.prerelease !== undefined;
     if (o.off && (o.every || o.branch?.length || o.tag?.length || o.git)) fail("--off stops it: give it alone");
 

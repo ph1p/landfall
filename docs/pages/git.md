@@ -146,6 +146,7 @@ lf ci rm                  # stop: remove the CI key and the secrets
 - Tags with a pre-release suffix (`v1.2.0-rc.1`) start no run, unless a tag rule sets `prerelease`.
 - It makes a new ed25519 key for the job. The private key never stays on this computer.
 - It adds the public key to the deploy login on each server the rules name, with `restrict`. `lf undo` removes it.
+- Each of those servers must be one of yours (`lf server ls`): the job deploys only to servers in its config.
 - A rule whose environment runs on [several servers](multi-server.md) adds the key to each of them. The job deploys to the whole group.
 - It reads each server's host keys over ssh. The job checks them strictly.
 - It sets the secrets `LANDFALL_SSH_KEY` and `LANDFALL_KNOWN_HOSTS` with `gh` or `glab`, when one is installed and logged in.

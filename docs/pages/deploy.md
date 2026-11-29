@@ -200,7 +200,9 @@ Release ids use the server's clock, so deploys from skewed machines still sort.
 `lf sites info` shows each release's git commit, branch or tag (`, uncommitted changes` when the tree was dirty), where it came from (`ref`, `server`, `ci`, `auto`) and who deployed it.
 To deploy a branch or tag, or to let a site follow one, see [Git deploys](git.md).
 
-A cloned `.landfall.json` may name a server you do not have (`lf server ls`): deploy asks before sending the project there.
+A cloned `.landfall.json` may name a server you do not have (`lf server ls`). landfall refuses it, in every command, also with `-y`.
+Add it with `lf server add <name>`, or pass `-s <name>` to use it as it is.
+`lf deploy --host <ip>` sets up the server it names, so it passes too.
 A server landfall has not set up is offered `lf setup` first.
 When ssh cannot connect, deploy says why: `cannot connect to <host>: <ssh's last line>`.
 
