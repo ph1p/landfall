@@ -100,11 +100,12 @@ describe("undoRun", () => {
       "\n",
     );
     expect(await undoRun(a, "r1")).toBe(2);
-    // First the journal's trust check, once, then the steps (a step may take the owner out of docker).
-    expect(scripts[0].script.trimEnd().endsWith("journal_trusted || exit 1")).toBe(true);
-    expect(scripts[0].script).not.toMatch(/^undo_step /m);
-    const s = scripts[1].script;
+    // One script: first the journal's trust check, then the steps (a step may take the owner out of docker).
+    expect(scripts).toHaveLength(1);
+    const s = scripts[0].script;
     execFileSync("bash", ["-n"], { input: s });
+    expect(s.indexOf("\njournal_trusted || exit 1\n")).toBeGreaterThan(0);
+    expect(s.indexOf("\njournal_trusted || exit 1\n")).toBeLessThan(s.indexOf("\nundo_step "));
     const calls = s.split("\n").filter((l) => l.startsWith("undo_step "));
     expect(calls.map((l) => l.split(" ")[1])).toEqual(["3", "1"]);
     expect(s).not.toContain(Buffer.from("echo undo-other").toString("base64"));

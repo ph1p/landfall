@@ -216,11 +216,15 @@ export async function undoSteps(s: Server, steps: Step[]) {
     i = j;
   }
   // Before any step: whether the journal just read can be trusted with root (see UNDO_STEP).
+  // Run by the first group itself when it has root: one connection less.
+  const TRUST = "journal_trusted || exit 1";
   const root = groups.find((g) => g.sudo || effectiveSsh(g.login).user === "root");
-  if (root) await runScript(root.login, [PRELUDE, UNDO_STEP, "journal_trusted || exit 1"].join("\n"), { sudo: root.sudo });
+  if (root && root !== groups[0]) await runScript(root.login, [PRELUDE, UNDO_STEP, TRUST].join("\n"), { sudo: root.sudo });
   const used: Server[] = [s];
-  for (const { group, login, sudo } of groups) {
+  for (const g of groups) {
+    const { group, login, sudo } = g;
     const calls = group.map((x) => `undo_step ${x.line} ${shq(Buffer.from(currentUndo(x.undo!)).toString("base64"))}`);
+    if (g === root && g === groups[0]) calls.unshift(TRUST);
     // userdel refuses while landfall is still logged in as that user through a lingering ssh mux. Only then:
     // a fresh session would lose groups (docker) that an earlier undo already took away.
     if (group.some((x) => /userdel|user_del/.test(x.undo!))) await Promise.all(used.map((x) => closeMux(x)));
