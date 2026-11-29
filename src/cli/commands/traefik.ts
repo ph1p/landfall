@@ -28,8 +28,19 @@ import {
 } from "../../core/traefik/traefik";
 import { ctrAddress, findContainer, openTunnel, routerPort } from "../../core/ssh/tunnel";
 import { runScript, shq, sshExec } from "../../core/ssh/ssh";
-import { DEFAULT_TRAEFIK_IMAGE, NETWORK, PRELUDE, PROXY_CTR, PROXY_FILE, ROOT, TRAEFIK_DIR, TUNNEL_PORT, type Proxy } from "../../core/ssh/templates";
-import { DNS_ENV } from "../../core/traefik/compose";
+import {
+  DEFAULT_TRAEFIK_IMAGE,
+  NETWORK,
+  PRELUDE,
+  PROXY_CTR,
+  PROXY_FILE,
+  ROOT,
+  TRAEFIK_DIR,
+  TUNNEL_PORT,
+  TUNNEL_ROUTER,
+  type Proxy,
+} from "../../core/ssh/templates";
+import { DNS_ENV, TUNNEL_AUTH, TUNNEL_PASSWORD, TUNNEL_USER } from "../../core/traefik/compose";
 import { c, confirm, confirmRemoval, fail, info, ok, printJson, readStdin, showDiff, step, table, warn } from "../../core/lib/term";
 import { checkBehind, checkDnsProvider, DNS_PROVIDERS, parseDnsToken } from "../../core/traefik/dns";
 import { freshTenant } from "../../core/tenants/login";
@@ -44,7 +55,8 @@ async function setupTraefik(name: string, server: Server, opts: Parameters<typeo
   if (t.proxy) fail(`${name} already has its own traefik: ${t.detail}. landfall does not reconfigure it (lf traefik use)`);
   if (probe.tenants) {
     if (opts.hostNetwork === false) fail(`${name} has tenants: its Traefik stays on the host network (lf tenant off first)`);
-    opts = { ...opts, hostNetwork: true };
+    // Every local user reaches the tunnel on the host network, tenants too: it asks for a password.
+    opts = { ...opts, hostNetwork: true, tunnelAuth: true };
   }
   // On the host network traefik's tunnel entrypoint binds 127.0.0.1:${TUNNEL_PORT} itself: taken, it would not start.
   if (traefikSettings(server, { hostNetwork: opts.hostNetwork }).hostNetwork) {
@@ -456,13 +468,24 @@ export const traefikRestart = defineCommand({
   },
 });
 
+const tunnelHasAuth = (labels: Record<string, string>) => (labels[`traefik.http.routers.${TUNNEL_ROUTER}.middlewares`] ?? "").split(",").includes(TUNNEL_AUTH);
+
+/** The tunnel's login, on stderr: stdout stays for results. Only the admin's login reads the file. */
+async function printTunnelLogin(server: Server) {
+  const { stdout, code } = await runScript(server, `cat ${TUNNEL_PASSWORD} 2>/dev/null || exit 3`, { capture: true, codes: [3] });
+  const pw = stdout.trim();
+  if (code || !pw) return warn(`the tunnel asks for a login, but ${TUNNEL_PASSWORD} cannot be read`);
+  info(`login: ${c.bold(TUNNEL_USER)}  password ${c.bold(pw)}`);
+}
+
 export const traefikDashboard = defineCommand({
   name: "traefik dashboard",
   tenant: true,
   summary: `Open Traefik's dashboard on localhost through an SSH tunnel.
 
-No domain or password needed: landfall's Traefik serves the dashboard to the server
-itself, and only there. To also serve it on a domain behind a password:
+No domain needed: landfall's Traefik serves the dashboard to the server itself, and
+only there. With tenants on, the tunnel asks for a login: this command prints it.
+To also serve it on a domain behind a password:
 lf traefik setup --dashboard traefik (traefik.<main domain>).
 
 A Traefik of your own works too when it routes the dashboard to a domain: the tunnel
@@ -482,6 +505,7 @@ goes to that entrypoint and sends the domain along (log in with its password).`,
     const also = hosts.length ? `also at ${hosts.map((h) => `https://${h}`).join(", ")} (with its password)` : undefined;
     const port = o.port ? checkInt(o.port, "--port", 1, 65535) : !st.proxy && hasDashboardTunnel(ctr!.labels) ? TUNNEL_PORT : undefined;
     const what = `traefik dashboard of ${name}`;
+    if (port === TUNNEL_PORT && !server.tenant && tunnelHasAuth(ctr!.labels)) await printTunnelLogin(server);
     if (port) return openTunnel(server, ctrAddress(ctr!, NETWORK), port, { local: o.local, lan: o.lan, path: "/dashboard/", what, note: also });
     // No API port: go through the router that serves it on a domain, as that domain.
     const routed = dashboardRouters(ctr!.labels)

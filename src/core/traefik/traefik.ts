@@ -30,7 +30,7 @@ import {
   type Proxy,
   OWN_TRAEFIK,
 } from "../ssh/templates";
-import { TLS_FILE, traefikCompose, DNS_ENV } from "./compose";
+import { TLS_FILE, traefikCompose, DNS_ENV, TUNNEL_AUTH_SH, TUNNEL_USER, tunnelAuthYaml } from "./compose";
 import { askSecret, c, fail, info, ok, secretSources, step, warn } from "../lib/term";
 import { adminLogin } from "../ssh/privilege";
 import { dnsEnvFile, dnsVarsText } from "./dns";
@@ -54,6 +54,8 @@ export interface TraefikInstall {
   dnsEnv?: Record<string, string>;
   /** A load balancer in front (lf traefik behind); null: none. Unset: as remembered. */
   behind?: Server["behind"] | null;
+  /** A password on the dashboard tunnel: the server has tenants, and on the host network every local user reaches it. */
+  tunnelAuth?: boolean;
 }
 
 /** Traefik expects bcrypt as $2y$; bcryptjs emits $2b$ which is the same algorithm. */
@@ -101,15 +103,31 @@ function tenantTraefik(t: Tenant) {
   return { uid: t.uid, port: t.port, trustedIP };
 }
 
-/** The central Traefik's compose file as this machine writes it: on its own network now, and on the host's for tenants. */
+/**
+ * The central Traefik's compose file as this machine writes it: on its own network now (bridge), on the host's
+ * without tenants (open), and on the host's for tenants, with a password on the dashboard tunnel (host).
+ */
 export function centralCompose(server: Server) {
   const t = traefikSettings(server, {});
-  return { bridge: composeOf({ ...t, hostNetwork: false }, server.dashboard), host: composeOf({ ...t, hostNetwork: true }, server.dashboard) };
+  return {
+    bridge: composeOf({ ...t, hostNetwork: false }, server.dashboard),
+    open: composeOf({ ...t, hostNetwork: true }, server.dashboard),
+    host: composeOf({ ...t, hostNetwork: true }, server.dashboard, undefined, true),
+  };
 }
 
 /** The one place that turns settings into the compose file: lf traefik setup and the first tenant write the same. */
-const composeOf = (t: ReturnType<typeof traefikSettings>, dashboard: Server["dashboard"], tenant?: ReturnType<typeof tenantTraefik>) =>
-  traefikCompose({ ...t, dnsProvider: t.dns?.provider, dashboard, tenant });
+const composeOf = (t: ReturnType<typeof traefikSettings>, dashboard: Server["dashboard"], tenant?: ReturnType<typeof tenantTraefik>, tunnelAuth?: boolean) =>
+  traefikCompose({ ...t, dnsProvider: t.dns?.provider, dashboard, tenant, tunnelAuth });
+
+/**
+ * A new password for the dashboard tunnel, as the env of TUNNEL_AUTH_SH: made here, so it never shows in a process
+ * list on the server. The server keeps the one it has, if any.
+ */
+export async function newTunnelAuth() {
+  const pw = randomBytes(18).toString("base64url");
+  return { TUNNEL_PW: pw, TUNNEL_AUTH: tunnelAuthYaml(await htpasswd(TUNNEL_USER, pw)) };
+}
 
 export const describeTraefik = (t: ReturnType<typeof traefikSettings>) =>
   [
@@ -174,7 +192,8 @@ export async function installTraefik(name: string, server: Server, o: TraefikIns
     Object.assign(t, { hostNetwork: false, http3: false });
   }
   if (o.dnsEnv && !t.dns) fail("DNS credentials without a DNS provider");
-  const compose = composeOf(t, dashboard, tenant || undefined);
+  const tunnelAuth = !tenant && !!o.tunnelAuth && t.hostNetwork;
+  const compose = composeOf(t, dashboard, tenant || undefined, tunnelAuth);
   if (t.hostNetwork) await openHostPorts(server, t.http3);
   await runScript(
     server,
@@ -197,7 +216,7 @@ ${
 printf 'LANDFALL_SUBNET=%s\\n' "\${sub:-127.0.0.1/32}" >> .env
 `
     : ""
-}if [ -e docker-compose.yml ]; then
+}${tunnelAuth ? TUNNEL_AUTH_SH : ""}if [ -e docker-compose.yml ]; then
   ${writeFileCmd(".docker-compose.yml.new", compose)}
   # .landfall.sha256: what landfall wrote last. A different file was edited by hand.
   if [ -f .landfall.sha256 ] && ! sha256sum -c --status .landfall.sha256 2>/dev/null && ! cmp -s .docker-compose.yml.new docker-compose.yml && [ -z "${o.force ? "1" : ""}" ]; then
@@ -223,6 +242,7 @@ log "starting traefik"
 traefik_up --remove-orphans --quiet-pull
 sleep 2 # traefik exits shortly after start on a bad config
 ensure_running traefik`,
+    tunnelAuth ? { env: await newTunnelAuth() } : {},
   );
   if (before) {
     const defaultEmail = defaults().email;

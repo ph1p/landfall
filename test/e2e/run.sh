@@ -1691,6 +1691,21 @@ for d in /opt/landfall/sites /opt/landfall/tenants/anna; do
 done
 pass "a tenant cannot run admin commands or read the admin's or another tenant's files"
 
+# The central Traefik's API on 127.0.0.1:8080 lists every router: on the host network every local user reaches it.
+code=$(as ben "curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:8080/api/rawdata" || true)
+[ "$code" = 401 ] || die "a tenant reads the central Traefik's API without a password: $code"
+as ben "head -c1 /opt/landfall/traefik/tunnel.password" >/dev/null 2>&1 && die "ben reads the tunnel's password"
+[ "$(tn stat -c %a /opt/landfall/traefik/tunnel.password)" = 600 ] || die "tunnel.password is not mode 600"
+[ "$(tn stat -c %a /opt/landfall/traefik/dynamic/tunnel-auth.yml)" = 600 ] || die "tunnel-auth.yml is not mode 600"
+code=$(tn sh -c 'printf "user = \"admin:%s\"\n" "$(cat /opt/landfall/traefik/tunnel.password)" | curl -s -o /dev/null -w "%{http_code}" --max-time 5 -K - http://127.0.0.1:8080/api/rawdata')
+[ "$code" = 200 ] || die "the tunnel's password does not open the API: $code"
+pw=$(tn cat /opt/landfall/traefik/tunnel.password)
+lf traefik setup -s tbox -y >"$WORK/tn.log" 2>&1 || { cat "$WORK/tn.log"; die "traefik setup with tenants"; }
+[ "$(tn cat /opt/landfall/traefik/tunnel.password)" = "$pw" ] || die "traefik setup changes the tunnel's password"
+tn grep -q 'tunnel-only,tunnel-auth@file' /opt/landfall/traefik/docker-compose.yml || die "traefik setup drops the tunnel's password"
+[ "$(tn docker inspect -f '{{.HostConfig.NetworkMode}}' traefik)" = host ] || die "traefik setup with tenants leaves the host network"
+pass "with tenants, the dashboard tunnel asks for a password that only the admin reads"
+
 uid=$(tn id -u anna)
 [ "$(tn systemctl show "user-$uid.slice" -p MemoryMax --value)" = 268435456 ] || die "anna's memory limit"
 tdocker ben run -d --name open -p 9876:80 traefik/whoami >/dev/null || die "ben publishes a port"
@@ -1748,7 +1763,10 @@ lf tenant rm anna -s tbox -y >/dev/null 2>&1 || die "tenant rm anna"
 lf tenant off -s tbox -y >"$WORK/tn.log" 2>&1 || { cat "$WORK/tn.log"; die "tenant off"; }
 state >"$WORK/tn-after.txt"
 diff "$WORK/tn-before.txt" "$WORK/tn-after.txt" || die "tenant off leaves the server as before"
+tn test -e /opt/landfall/traefik/tunnel.password && die "tenant off leaves the tunnel's password"
+tn test -e /opt/landfall/traefik/dynamic/tunnel-auth.yml && die "tenant off leaves the tunnel's middleware"
 lf undo -s tbox -y >/dev/null 2>&1 || die "undo tenant off"
+tn test -s /opt/landfall/traefik/tunnel.password || die "undo tenant off brings the tunnel's password back"
 tn test -f /opt/landfall/tenants/state.json || die "undo tenant off brings the state back"
 pass "tenant off waits for the tenants, puts the server back as before, and can be undone"
 out=$(lf tenant off -s tbox -y 2>&1) || { echo "$out"; die "tenant off again"; }

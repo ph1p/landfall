@@ -7,8 +7,8 @@ import { currentRelease, type SiteMeta } from "../site/meta";
 import { mainService, siteHosts } from "../site/routing";
 import { isCidr } from "../site/x-landfall";
 import { runScript, shq, writeFileCmd } from "../ssh/ssh";
-import { DYNAMIC_DIR, OWN_TRAEFIK, PRELUDE, PROXY_FILE, TUNNEL_PORT } from "../ssh/templates";
-import { yamlStr } from "./compose";
+import { DYNAMIC_DIR, OWN_TRAEFIK, PRELUDE, PROXY_FILE, TRAEFIK_DIR, TUNNEL_PORT } from "../ssh/templates";
+import { TUNNEL_AUTH, TUNNEL_PASSWORD, TUNNEL_USER, yamlStr } from "./compose";
 import type { Upstream } from "./traffic-merge";
 
 /**
@@ -173,12 +173,22 @@ export const drained = (st: EdgeState, name: string, drain: boolean): EdgeState 
 
 const SEP = "\n--8<--edge--8<--\n";
 
+/**
+ * Shell that prints the Traefik API URL that follows it, or nothing. A tunnel with a password (tenants on): curl on
+ * the host with the login on stdin, never in argv. No curl there: the status stays unknown.
+ */
+export const TUNNEL_API_GET = `if grep -q ${shq(TUNNEL_AUTH)} ${TRAEFIK_DIR}/docker-compose.yml 2>/dev/null && [ -r ${TUNNEL_PASSWORD} ]; then
+  api_get() { { printf 'user = "${TUNNEL_USER}:'; tr -d '\\n' < ${TUNNEL_PASSWORD}; printf '"\\n'; } | curl -fsS --max-time 5 -K - "$1" 2>/dev/null || true; }
+else api_get() { docker exec traefik wget -qO- "$1" 2>/dev/null || true; }; fi
+api_get`;
+
 /** The edge's file for `site` (its text, "" for none) and, from its Traefik's API, each server's health. */
 export async function readEdge(edge: Server, site: string): Promise<{ text: string; state?: EdgeState; status?: Record<string, string> }> {
   const api = `http://127.0.0.1:${TUNNEL_PORT}/api/http/services/${edgeName(site)}@file`;
   const { stdout } = await runScript(
     edge,
-    `cat ${shq(edgePath(site))} 2>/dev/null || true; printf %s ${shq(SEP)}; docker exec traefik wget -qO- ${shq(api)} 2>/dev/null || true`,
+    `cat ${shq(edgePath(site))} 2>/dev/null || true; printf %s ${shq(SEP)}
+${TUNNEL_API_GET} ${shq(api)}`,
     {
       capture: true,
     },

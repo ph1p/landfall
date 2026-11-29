@@ -142,7 +142,7 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 | `lf traefik dns [<provider>\|off] [--token-stdin] [--json]` | Alone: how Traefik gets certificates. `<provider>`: by DNS challenge through that lego provider; the token from stdin or `$LANDFALL_SECRET_TOKEN`, written to the server only. `off`: back to the HTTP challenge. Undoable. [Traefik](traefik.md#dns-challenge) |
 | `lf traefik behind [<address>...\|off] [--proxy-protocol] [--json]` | Alone: the load balancer Traefik trusts. Addresses: trust their `X-Forwarded-*` headers (and PROXY protocol). `off`: trust no one. Undoable. [Traefik](traefik.md#behind-a-load-balancer) |
 | `lf traefik rm [--certs]` | Removes landfall's Traefik (undoable), or stops using yours. |
-| `lf traefik dashboard [-l local] [--lan] [--port p]` | Dashboard on localhost via SSH tunnel. |
+| `lf traefik dashboard [-l local] [--lan] [--port p]` | Dashboard on localhost via SSH tunnel. With tenants on, it prints the tunnel's login on stderr. |
 | `lf traefik status [--json]` / `logs [-f] [-n 100] [--access]` / `restart` | Container and routes, logs (`--access`: with requests), restart. `lf traefik` = `status`. |
 | `lf redirects [--json]` | Server redirects with DNS and HTTPS state. Alias: `redirect ls`. |
 | `lf redirect add <host> <url> [--temporary] [--no-path]` | Redirects a host to a URL, with no site behind it. Path and query are appended; `--no-path` drops them. `--temporary`: 302/307. Adding a host again changes it. Needs landfall's Traefik. Undoable. |

@@ -1,6 +1,6 @@
 // Traefik's own compose file, and the YAML and label quoting the generated files share.
 import { ACCESS_LOG_FLAGS } from "./traffic-merge";
-import { NETWORK, TUNNEL_PORT, LB_ONLY, TUNNEL_ROUTER } from "../ssh/templates";
+import { DYNAMIC_DIR, NETWORK, TRAEFIK_DIR, TUNNEL_PORT, LB_ONLY, TUNNEL_ROUTER } from "../ssh/templates";
 
 /** Compose interpolates `$` in label values; `$$` is a literal one. */
 export const composeEscape = (s: string) => s.replace(/\$/g, "$$$$");
@@ -25,11 +25,46 @@ export interface TraefikOpts {
   /** A load balancer or proxy in front: Traefik believes these addresses about the client (and their PROXY protocol). */
   behind?: { ips: string[]; proxyProtocol?: boolean };
   /**
-   * An htpasswd line the tunnel entrypoint asks for. On the host network every local user reaches 127.0.0.1:8080,
-   * tenants included, and the API lists every router and domain: with tenants on, the tunnel needs a password.
+   * The tunnel entrypoint asks for the login in TUNNEL_AUTH_FILE. On the host network every local user reaches
+   * 127.0.0.1:8080, tenants included, and the API lists every router and domain: with tenants on, the tunnel needs one.
    */
-  tunnelAuth?: string;
+  tunnelAuth?: boolean;
 }
+
+/** The dashboard tunnel's password in plain text, mode 600: lf traefik dashboard prints it, lf edge reads the API with it. */
+export const TUNNEL_PASSWORD = `${TRAEFIK_DIR}/tunnel.password`;
+/** The tunnel's basic auth middleware (tunnel-auth@file), mode 600: the hash stays out of the container's labels. */
+export const TUNNEL_AUTH_FILE = `${DYNAMIC_DIR}/tunnel-auth.yml`;
+/** The user the tunnel asks for. */
+export const TUNNEL_USER = "admin";
+/** The tunnel router's middlewares carry this when the tunnel asks for a login. */
+export const TUNNEL_AUTH = "tunnel-auth@file";
+
+/** The file provider's config for TUNNEL_AUTH_FILE. */
+export const tunnelAuthYaml = (htpasswd: string) => `# managed by landfall: the dashboard tunnel's login (lf traefik dashboard prints it)
+http:
+  middlewares:
+    tunnel-auth:
+      basicAuth:
+        users:
+          - ${yamlStr(htpasswd)}
+`;
+
+/**
+ * Writes the tunnel's password and its middleware from $TUNNEL_PW and $TUNNEL_AUTH, unless the server has both
+ * already: every admin machine then uses the one password on the server. Both belong to the owner of the Traefik
+ * folder, so the deploy login reads the password when a root script wrote it. Run it before the compose file
+ * changes: lf undo goes backwards and puts the compose file back before it removes the middleware.
+ */
+export const TUNNEL_AUTH_SH = `if [ ! -s ${TUNNEL_PASSWORD} ] || [ ! -s ${TUNNEL_AUTH_FILE} ]; then
+  tu1=$(saved ${TUNNEL_PASSWORD})
+  tu2=$(saved ${TUNNEL_AUTH_FILE})
+  printf '%s\\n' "$TUNNEL_PW" | _put ${TUNNEL_PASSWORD} 600
+  printf '%s' "$TUNNEL_AUTH" | _put ${TUNNEL_AUTH_FILE} 600
+  chown "$(stat -c %u:%g ${TRAEFIK_DIR})" ${TUNNEL_PASSWORD} ${TUNNEL_AUTH_FILE} 2>/dev/null || true
+  record "set a password on traefik's dashboard tunnel" "$tu1; $tu2"
+fi
+`;
 
 /** The file beside Traefik's compose file with the DNS provider's credentials (lf traefik dns), mode 600. */
 export const DNS_ENV = "dns.env";
@@ -45,7 +80,7 @@ tls:
 
 export function traefikCompose(o: TraefikOpts): string {
   const t = o.tenant;
-  if (t) o = { ...o, hostNetwork: false, http3: false, dashboard: undefined, dnsProvider: undefined, behind: undefined };
+  if (t) o = { ...o, hostNetwork: false, http3: false, dashboard: undefined, dnsProvider: undefined, behind: undefined, tunnelAuth: undefined };
   const b = o.behind?.ips.length ? o.behind : undefined;
   const cmd = [
     "--providers.docker=true",
@@ -97,11 +132,10 @@ export function traefikCompose(o: TraefikOpts): string {
     `traefik.http.routers.${TUNNEL_ROUTER}.rule=PathPrefix(\`/\`)`,
     `traefik.http.routers.${TUNNEL_ROUTER}.entrypoints=tunnel`,
     `traefik.http.routers.${TUNNEL_ROUTER}.service=api@internal`,
-    `traefik.http.routers.${TUNNEL_ROUTER}.middlewares=tunnel-only${o.tunnelAuth ? ",tunnel-auth" : ""}`,
+    `traefik.http.routers.${TUNNEL_ROUTER}.middlewares=tunnel-only${o.tunnelAuth ? `,${TUNNEL_AUTH}` : ""}`,
     // A tenant's tunnel comes through a relay container on the network.
     `traefik.http.middlewares.tunnel-only.ipallowlist.sourcerange=127.0.0.1/32,${t ? "${LANDFALL_SUBNET:-127.0.0.1/32}" : "${LANDFALL_GATEWAY:-127.0.0.1}/32"}`,
   );
-  if (o.tunnelAuth) labels.push(`traefik.http.middlewares.tunnel-auth.basicauth.users=${composeEscape(o.tunnelAuth)}`);
   // tls: lb routers listen on port 80 next to the redirect: they answer the balancer and the server itself, others get 403.
   // PROXY protocol hands Traefik the visitor's address, not the balancer's: there (and without lf traefik behind) all pass,
   // and the cloud firewall must keep the others out.

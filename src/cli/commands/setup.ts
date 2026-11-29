@@ -272,7 +272,9 @@ dashboard unless given as flags.`,
     if (traefik?.proxy) {
       if (apply.has("traefik") && traefik.status === "todo") await useProxy(entry, traefik.proxy);
       else ok(traefik.detail);
-    } else if (apply.has("traefik")) await installTraefik(name, entry, tOpts);
+    } else if (apply.has("traefik"))
+      // With tenants, Traefik stays on the host network, its tunnel behind a password (as lf traefik setup does).
+      await installTraefik(name, entry, probe.tenants ? { ...tOpts, hostNetwork: true, tunnelAuth: true } : tOpts);
     else info(c.dim("skipped"));
 
     if (!wantTraefik && !traefik?.proxy && !probe.values.traefik_container) {

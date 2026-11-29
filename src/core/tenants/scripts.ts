@@ -1,6 +1,7 @@
 // The scripts that change tenants: add, domains, limits, rights, stop/start, off and purge. Each returns a Job for asRoot.
 import { shq } from "../lib/quote";
 import { NETWORK, PRELUDE, ROOT, SITES, TENANTS, TENANTS_STATE as STATE_FILE, TRAEFIK_DIR } from "../ssh/templates";
+import { TUNNEL_AUTH, TUNNEL_AUTH_FILE, TUNNEL_AUTH_SH, TUNNEL_PASSWORD } from "../traefik/compose";
 import { cleanRights, rightsText, type Rights } from "./policy";
 import { checkLimits, routeYaml, tenantJson, type Job, type Limits, type TenantFile, type TenantsState } from "./tenants";
 
@@ -181,16 +182,20 @@ if [ ! -f ${STATE_FILE} ]; then
     done
   fi
 
-  if [ "$ST_HN" = false ]; then
-    log "central Traefik: to the host network (a short outage)"
+  # Already on the host network as lf traefik setup wrote it: only the tunnel's password is new.
+  if [ "$ST_HN" = false ] || printf '%s' "$TRAEFIK_OPEN" | cmp -s - ${COMPOSE}; then
+    log "central Traefik: to the host network, a password on its dashboard tunnel (a short outage)"
+    ${TUNNEL_AUTH_SH}
     cp -p ${COMPOSE} ${COMPOSE_BEFORE}
     [ ! -f ${TRAEFIK_DIR}/.landfall.sha256 ] || cp -p ${TRAEFIK_DIR}/.landfall.sha256 ${COMPOSE_BEFORE}.sha256
     undo="$(saved ${COMPOSE}); $(saved ${TRAEFIK_DIR}/.landfall.sha256); traefik_up --force-recreate"
     printf '%s' "$TRAEFIK_HOST" > ${COMPOSE}
     [ ! -f ${TRAEFIK_DIR}/.landfall.sha256 ] || (cd ${TRAEFIK_DIR} && sha256sum docker-compose.yml > .landfall.sha256)
     traefik_up --force-recreate
-    record "central Traefik on the host network" "$undo"
+    record "central Traefik on the host network, its dashboard tunnel behind a password" "$undo"
     ST_SUM=$(sha256sum ${COMPOSE} | cut -d' ' -f1)
+  elif ! grep -q '${TUNNEL_AUTH}' ${COMPOSE}; then
+    log "${COMPOSE} is not what lf traefik setup writes from this machine's settings: tenants reach its dashboard tunnel until lf traefik setup puts a password on it"
   fi
   ST_DONE=true
   write_state
@@ -266,9 +271,11 @@ export interface AddTenant {
   limits: Limits;
   /** "ufw", or the provider firewall in front of the server. */
   firewall: string;
-  /** The central Traefik's compose file as it is now and on the host network (centralCompose). */
-  /** The central compose file now and for the host network; only the first tenant needs it. */
-  traefik?: { bridge: string; host: string };
+  /**
+   * The central Traefik's compose file (centralCompose) on its own network, on the host's, and on the host's with a
+   * password on the dashboard tunnel, plus that password (newTunnelAuth). Only the first tenant needs them.
+   */
+  traefik?: { bridge: string; open: string; host: string; auth: { TUNNEL_PW: string; TUNNEL_AUTH: string } };
 }
 
 const limitProps = (l: Limits) =>
@@ -298,6 +305,9 @@ export function addScript(t: AddTenant) {
     OFF: offShell(t.user),
     TRAEFIK_BRIDGE: t.traefik?.bridge ?? "",
     TRAEFIK_HOST: t.traefik?.host ?? "",
+    TRAEFIK_OPEN: t.traefik?.open ?? "",
+    TUNNEL_PW: t.traefik?.auth.TUNNEL_PW ?? "",
+    TUNNEL_AUTH: t.traefik?.auth.TUNNEL_AUTH ?? "",
   });
 }
 
@@ -480,14 +490,20 @@ for r in $UFW; do
   ufw --force delete allow "$r" >/dev/null || log "could not delete the ufw rule allow $r"
   record "ufw delete allow $r" "ufw allow $r >/dev/null"
 done
-if [ "$HOST_NET" = false ] && [ -f ${COMPOSE_BEFORE} ]; then
+if [ -f ${COMPOSE_BEFORE} ]; then
   [ "$(sha256sum ${COMPOSE} | cut -d' ' -f1)" = "$SUM" ] || log "${COMPOSE} changed since the first tenant; it goes back all the same"
   undo="$(saved ${COMPOSE}); $(saved ${TRAEFIK_DIR}/.landfall.sha256); $(saved ${COMPOSE_BEFORE}); $(saved ${COMPOSE_BEFORE}.sha256); traefik_up --force-recreate"
   cp -p ${COMPOSE_BEFORE} ${COMPOSE}
   [ ! -f ${COMPOSE_BEFORE}.sha256 ] || cp -p ${COMPOSE_BEFORE}.sha256 ${TRAEFIK_DIR}/.landfall.sha256
   traefik_up --force-recreate
   rm -f ${COMPOSE_BEFORE} ${COMPOSE_BEFORE}.sha256
-  record "central Traefik back on its own network" "$undo"
+  record "central Traefik back as before the first tenant" "$undo"
+fi
+# The tunnel's password goes with the tenants, unless the compose file still asks for it.
+if ! grep -q '${TUNNEL_AUTH}' ${COMPOSE} 2>/dev/null && { [ -e ${TUNNEL_PASSWORD} ] || [ -e ${TUNNEL_AUTH_FILE} ]; }; then
+  undo="$(saved ${TUNNEL_PASSWORD}); $(saved ${TUNNEL_AUTH_FILE})"
+  rm -f ${TUNNEL_PASSWORD} ${TUNNEL_AUTH_FILE}
+  record "removed the password of traefik's dashboard tunnel" "$undo"
 fi
 undo="chmod 0751 ${ROOT};"
 printf '%s\n' "$MODES" | while read -r m n; do [ -z "$n" ] || [ ! -e ${ROOT}/"$n" ] || chmod "$m" ${ROOT}/"$n"; done
@@ -539,7 +555,6 @@ export function offScript(st: TenantsState, was: string, o: { rmTenants?: boolea
     RM_PACKAGES: o.removePackages ? "1" : "0",
     // Servers that had their first tenant before kept "allow 80/tcp".
     UFW: st.ufw.map((r) => r.replace(/^allow /, "")).join(" "),
-    HOST_NET: String(st.traefikHostNetwork),
     SUM: st.composeWritten ?? "",
     MODES: Object.entries(st.modes ?? {})
       .map(([n, m]) => `${m} ${n}`)

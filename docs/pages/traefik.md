@@ -54,6 +54,10 @@ lf redirect rm old.example.com                             # asks first; lf undo
 
 - Traefik serves the dashboard on port 8080 to the server only (loopback and the `web` network's gateway). It is never published.
 - A Traefik set up before this needs `lf traefik setup` once.
+- With [tenants](tenants.md) on, Traefik runs on the host network, and every user on the server reaches port 8080. The tunnel then asks for a login.
+  - The user is `admin`. The password is generated once and kept in `/opt/landfall/traefik/tunnel.password` (mode 600).
+  - `lf traefik dashboard` prints the login on stderr. Tenants never see it.
+  - `lf traefik setup` keeps the password. `lf tenant off` removes it.
 - `--dashboard <domain>` also serves it on a domain behind a login.
 - The password is generated and printed once. `--dashboard-password` sets your own, `--dashboard-user` the user (default `admin`).
 

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, test, vi } from "vitest";
@@ -10,17 +10,26 @@ process.env.LANDFALL_CONFIG_DIR = dir;
 process.env.LANDFALL_SSH_CONFIG = join(dir, "ssh_config");
 
 const scripts: string[] = [];
+const envs: Record<string, unknown>[] = [];
 vi.mock("../../src/core/ssh/ssh", async (orig) => ({
   ...(await orig<typeof import("../../src/core/ssh/ssh")>()),
-  runScript: async (_s: unknown, script: string) => {
+  runScript: async (_s: unknown, script: string, o?: { env?: Record<string, unknown> }) => {
     scripts.push(script);
+    envs.push(o?.env ?? {});
     return { code: 0, stdout: "", stderr: "" };
   },
 }));
-const { installTraefik } = await import("../../src/core/traefik/traefik");
+// The host network checks ufw as root first: no login here.
+vi.mock("../../src/core/ssh/privilege", async (orig) => ({
+  ...(await orig<typeof import("../../src/core/ssh/privilege")>()),
+  adminLogin: async () => {
+    throw new Error("no root in tests");
+  },
+}));
+const { centralCompose, installTraefik, newTunnelAuth } = await import("../../src/core/traefik/traefik");
 const { checkBehind, dnsEnvFile, parseDnsToken } = await import("../../src/core/traefik/dns");
 const { PRELUDE } = await import("../../src/core/ssh/templates");
-const { traefikCompose } = await import("../../src/core/traefik/compose");
+const { traefikCompose, TUNNEL_AUTH_SH, tunnelAuthYaml } = await import("../../src/core/traefik/compose");
 const { analyze } = await import("../../src/core/site/analyze");
 const { routeLabels } = await import("../../src/core/site/traefik-labels");
 
@@ -34,6 +43,7 @@ const records = (s: string) =>
 
 beforeEach(() => {
   scripts.length = 0;
+  envs.length = 0;
 });
 
 describe("parseDnsToken", () => {
@@ -91,17 +101,32 @@ describe("traefikCompose", () => {
     expect(y).toMatch(/env_file:\n\s+- \.\/dns\.env/);
   });
 
-  test("the tunnel asks for a password only when given one; without, the file is as before", () => {
+  test("the tunnel asks for a password only when told to; the hash stays out of the labels", () => {
     const base = { image: "traefik:v3.6", staging: false, hostNetwork: true };
     const plain = traefikCompose(base);
     expect(plain).toContain('"traefik.http.routers.dashboard-tunnel.middlewares=tunnel-only"');
     expect(plain).not.toContain("tunnel-auth");
-    expect(traefikCompose({ ...base, tunnelAuth: undefined })).toBe(plain);
-    const locked = traefikCompose({ ...base, tunnelAuth: "lf:$apr1$x$y" });
-    expect(locked).toContain('"traefik.http.routers.dashboard-tunnel.middlewares=tunnel-only,tunnel-auth"');
-    // $ doubled: compose would read it as a variable.
-    expect(locked).toContain('"traefik.http.middlewares.tunnel-auth.basicauth.users=lf:$$apr1$$x$$y"');
-    expect(locked.replace(",tunnel-auth", "").replace(/\n.*tunnel-auth.*/, "")).toBe(plain);
+    expect(traefikCompose({ ...base, tunnelAuth: false })).toBe(plain);
+    const locked = traefikCompose({ ...base, tunnelAuth: true });
+    expect(locked).toContain('"traefik.http.routers.dashboard-tunnel.middlewares=tunnel-only,tunnel-auth@file"');
+    expect(locked).not.toContain("basicauth");
+    expect(locked.replace(",tunnel-auth@file", "")).toBe(plain);
+  });
+
+  test("bridge and tenant composes never ask for the tunnel's password", () => {
+    const tenant = { image: "traefik:v3.6", staging: false, tenant: { uid: 1001, port: 20000, trustedIP: "10.0.2.100" } };
+    expect(traefikCompose({ ...tenant, tunnelAuth: true })).toBe(traefikCompose(tenant));
+    const c = centralCompose({ host: "vps", dashboard: { host: "t.example.com", user: "admin", htpasswd: "admin:$2y$x" } } as any);
+    expect(c.bridge).not.toContain("tunnel-auth");
+    expect(c.open).not.toContain("tunnel-auth");
+    expect(c.host).toContain("tunnel-only,tunnel-auth@file");
+    expect(c.host.replace(",tunnel-auth@file", "")).toBe(c.open);
+  });
+
+  test("the tunnel's middleware file holds the htpasswd line as a YAML string", () => {
+    const y = tunnelAuthYaml("admin:$2y$10$abc");
+    expect(y).toContain('basicAuth:\n        users:\n          - "admin:$2y$10$abc"');
+    expect(y).toContain("    tunnel-auth:");
   });
 
   test("HTTP challenge by default, no env file", () => {
@@ -142,6 +167,61 @@ describe("installTraefik with DNS credentials", () => {
     expect(r[at]).toContain("CF_DNS_API_TOKEN=…");
     for (const l of r) expect(l).not.toContain(SECRET);
     expect(s).toContain("dns.env");
+  });
+
+  test("the tunnel's password: new files only, before the compose file, never in the script", async () => {
+    await installTraefik("box", { host: "example.com", hostNetwork: true } as any, { dashboardUser: "admin", tunnelAuth: true });
+    const at = envs.findIndex((e) => e.TUNNEL_PW);
+    const s = scripts[at];
+    const { TUNNEL_PW, TUNNEL_AUTH } = envs[at] as Record<string, string>;
+    parses(s);
+    expect(TUNNEL_PW).toMatch(/^[\w-]{24}$/);
+    expect(TUNNEL_AUTH).toContain('- "admin:$2y$10$');
+    expect(s).not.toContain(TUNNEL_PW);
+    expect(s).not.toContain(TUNNEL_AUTH.split("- ")[1].trim());
+    expect(s).toContain(TUNNEL_AUTH_SH);
+    // The compose file travels base64-encoded.
+    const files = [...s.matchAll(/printf %s '([A-Za-z0-9+/=]+)' \| base64 -d/g)].map((m) => Buffer.from(m[1], "base64").toString());
+    expect(files.some((f) => f.includes("tunnel-only,tunnel-auth@file"))).toBe(true);
+    for (const f of files) expect(f).not.toContain(TUNNEL_PW);
+    const r = records(s);
+    const auth = r.findIndex((l) => l.includes("password on traefik's dashboard tunnel"));
+    expect(auth).toBeGreaterThan(-1);
+    // lf undo goes backwards: the compose file back first, then the middleware it names goes.
+    expect(auth).toBeLessThan(r.findIndex((l) => l.includes("traefik (")));
+    for (const l of r) expect(l).not.toContain(TUNNEL_PW);
+    expect(TUNNEL_AUTH_SH).toContain("if [ ! -s /opt/landfall/traefik/tunnel.password ] || [ ! -s /opt/landfall/traefik/dynamic/tunnel-auth.yml ]");
+    expect(TUNNEL_AUTH_SH).toContain("_put /opt/landfall/traefik/tunnel.password 600");
+    expect(TUNNEL_AUTH_SH).toContain("_put /opt/landfall/traefik/dynamic/tunnel-auth.yml 600");
+  });
+
+  test("no password on the tunnel on the bridge, for a tenant, or unasked", async () => {
+    await installTraefik("box", { host: "example.com" } as any, { dashboardUser: "admin", tunnelAuth: true });
+    await installTraefik("box", { host: "example.com", hostNetwork: true } as any, { dashboardUser: "admin" });
+    for (const s of scripts) expect(s).not.toContain("tunnel-auth");
+    for (const e of envs) expect(e.TUNNEL_PW).toBeUndefined();
+  });
+
+  test("lf edge reads the API with the tunnel's login on curl's stdin, never in its argv", async () => {
+    const { TUNNEL_API_GET } = await import("../../src/core/traefik/edge");
+    const d = mkdtempSync(join(tmpdir(), "lf-api-"));
+    const bin = join(d, "bin");
+    execFileSync("mkdir", ["-p", bin, join(d, "traefik")]);
+    // A fake curl: prints its argv, then the config it read on stdin.
+    writeFileSync(join(bin, "curl"), '#!/bin/bash\necho "argv: $*"; cat\n', { mode: 0o755 });
+    writeFileSync(join(bin, "docker"), '#!/bin/bash\necho "docker: $*"\n', { mode: 0o755 });
+    const sh = `set -euo pipefail\n${TUNNEL_API_GET.replaceAll("/opt/landfall/traefik", join(d, "traefik"))} http://127.0.0.1:8080/api/x`;
+    const run = () => execFileSync("bash", ["-c", sh], { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+    expect(run()).toBe("docker: exec traefik wget -qO- http://127.0.0.1:8080/api/x\n");
+    writeFileSync(join(d, "traefik", "docker-compose.yml"), "middlewares=tunnel-only,tunnel-auth@file\n");
+    writeFileSync(join(d, "traefik", "tunnel.password"), "pw-Abc_123\n");
+    expect(run()).toBe('argv: -fsS --max-time 5 -K - http://127.0.0.1:8080/api/x\nuser = "admin:pw-Abc_123"\n');
+  });
+
+  test("a new tunnel password each time, a bcrypt line for it", async () => {
+    const [a, b] = [await newTunnelAuth(), await newTunnelAuth()];
+    expect(a.TUNNEL_PW).not.toBe(b.TUNNEL_PW);
+    expect(a.TUNNEL_AUTH).not.toContain(a.TUNNEL_PW);
   });
 
   test("a tenant cannot set them", async () => {

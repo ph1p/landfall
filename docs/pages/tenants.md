@@ -124,6 +124,9 @@ The first `lf tenant add` on a server prepares it. It shows this and asks first.
 6. With ufw, allows 80/tcp, 443/tcp and 443/udp explicitly.
 7. Writes your Traefik's compose file for the host network and recreates it. **Your sites are offline for a few seconds.**
    The old compose file is kept as `/opt/landfall/tenants/traefik-compose.before.yml`.
+   Traefik's dashboard tunnel on `127.0.0.1:8080` now asks for a login, because every user on the server reaches it.
+   The password is in `/opt/landfall/traefik/tunnel.password` (mode 600). `lf traefik dashboard` prints it.
+   This also happens when your Traefik is already on the host network.
 
 Every tenant after that only creates its own user, Docker and route. Your sites are not touched.
 
@@ -293,7 +296,7 @@ lf tenant off -s vps --purge                 # delete everything tenants left on
 ```
 
 `tenant off` reverses the first tenant's changes from `state.json`, newest first: the ufw rules it added, your
-Traefik's network (a short outage again), the modes under `/opt/landfall`, the AppArmor profile and the systemd
+Traefik's network (a short outage again), the dashboard tunnel's password, the modes under `/opt/landfall`, the AppArmor profile and the systemd
 drop-in. It keeps the packages unless you pass `--remove-packages`.
 
 - It refuses while tenants are active: `lf tenant rm` them first, or pass `--rm-tenants`.
@@ -314,7 +317,10 @@ drop-in. It keeps the packages unless you pass `--remove-packages`.
 
 While tenants are on:
 
-- `lf traefik setup` keeps your Traefik on the host network. `--no-host-network` fails until `lf tenant off`.
+- `lf traefik setup` keeps your Traefik on the host network and the password on its dashboard tunnel. `--no-host-network` fails until `lf tenant off`.
+- `lf setup` does the same.
+- Servers that got tenants before the tunnel had a password need `lf traefik setup` once. Until then, tenants can read
+  Traefik's API on `127.0.0.1:8080`, with every router and domain.
 - `lf traefik use` fails: tenants need landfall's Traefik.
 - `lf firewall disable` fails, because the tenants' ports would be open to everyone. `--force` turns it off all the same.
 - `lf server uninstall` fails. Run `lf tenant off --purge` first.
@@ -333,6 +339,7 @@ What keeps tenants apart:
 - The firewall keeps every other port closed from outside, except the ports you open with `lf tenant rights`.
 - A tenant has no sudo. Root work fails with `error: this needs root; ask the admin of vps`.
 - Each tenant's routes cover only its own domains. Its Traefik never sees another tenant's TLS keys.
+- Your Traefik's API and dashboard on `127.0.0.1:8080` ask for a password that only root and your deploy login can read.
 - Every tenant change on the server holds one lock, and writes only over the state it read. A concurrent change fails
   with `changed meanwhile; run the command again`.
 

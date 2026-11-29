@@ -314,7 +314,7 @@ const scripts = {
     port: 20000,
     limits: { memory: "2G" },
     firewall: "ufw",
-    traefik: { bridge: "bridge\n", host: "host\n" },
+    traefik: { bridge: "bridge\n", open: "open\n", host: "host\n", auth: { TUNNEL_PW: "synthetic-tunnel-pw", TUNNEL_AUTH: "synthetic-tunnel-auth" } },
   }),
   domains: T.domainsScript(anna2, was, ["anna.dev", "*.anna.dev"]),
   limits: T.limitsScript(anna2, was, { cpu: "150%", memory: "none" }),
@@ -407,7 +407,6 @@ describe("tenant scripts", () => {
     const { env } = scripts.off;
     expect(env).toMatchObject({
       UFW: "80/tcp",
-      HOST_NET: "false",
       MODES: "755 sites",
       ROOT_MODE: "755",
       AA: "true",
@@ -566,7 +565,30 @@ test("the first tenant checks the central compose file before any change, then w
   expect(check).toBeGreaterThan(-1);
   expect(check).toBeLessThan(s.indexOf("write_state\n"));
   expect(s).toContain(`printf '%s' "$TRAEFIK_HOST" > /opt/landfall/traefik/docker-compose.yml`);
-  expect(scripts.add.env).toMatchObject({ TRAEFIK_BRIDGE: "bridge\n", TRAEFIK_HOST: "host\n" });
+  expect(scripts.add.env).toMatchObject({ TRAEFIK_BRIDGE: "bridge\n", TRAEFIK_HOST: "host\n", TRAEFIK_OPEN: "open\n" });
+});
+
+test("the first tenant puts a password on the dashboard tunnel before the compose file changes, from env only", () => {
+  const s = scripts.add.script;
+  expect(scripts.add.env).toMatchObject({ TUNNEL_PW: "synthetic-tunnel-pw", TUNNEL_AUTH: "synthetic-tunnel-auth" });
+  expect(s).not.toContain("synthetic-tunnel");
+  // Also when Traefik is on the host network already, as lf traefik setup wrote it.
+  expect(s).toContain(`if [ "$ST_HN" = false ] || printf '%s' "$TRAEFIK_OPEN" | cmp -s - /opt/landfall/traefik/docker-compose.yml; then`);
+  const auth = s.indexOf(`record "set a password on traefik's dashboard tunnel"`);
+  expect(auth).toBeGreaterThan(s.indexOf("write_state\n"));
+  expect(auth).toBeLessThan(s.indexOf(`printf '%s' "$TRAEFIK_HOST" >`));
+  expect(s).toContain("printf '%s\\n' \"$TUNNEL_PW\" | _put /opt/landfall/traefik/tunnel.password 600");
+});
+
+test("tenants off puts the compose file back, then removes the tunnel's password", () => {
+  const s = scripts.off.script;
+  expect(s).not.toContain("HOST_NET");
+  expect(s).toContain("if [ -f /opt/landfall/tenants/traefik-compose.before.yml ]; then");
+  const back = s.indexOf(`record "central Traefik back as before the first tenant"`);
+  const rm = s.indexOf(`record "removed the password of traefik's dashboard tunnel"`);
+  expect(back).toBeGreaterThan(-1);
+  expect(rm).toBeGreaterThan(back);
+  expect(s).toContain("grep -q 'tunnel-auth@file' /opt/landfall/traefik/docker-compose.yml");
 });
 
 test("a tenant's open ports close when it is removed and open again when it is restored", () => {
