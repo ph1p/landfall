@@ -875,6 +875,15 @@ expect gitauto.test / "auto two"
 { lf autodeploy gitauto -s box --json | has '"result": "deployed"'; } || die "autodeploy --json shows the deploy"
 { srv cat /opt/landfall/sites/gitauto/site.json | has -E '"source": *"auto"'; } || { lf sites info gitauto -s box --json | has '"source": "auto"'; } || die "the release says auto"
 pass "autodeploy deploys a new commit of its branch"
+# A second commit, with no lf in between: the script follows the release it deployed itself.
+asdeploy 'echo "auto two b" > /srv/auto-work/index.html' && push twob
+lf autodeploy gitauto -s box --now >"$WORK/auto.log" 2>&1 || { cat "$WORK/auto.log"; die "a second autodeploy in a row"; }
+expect gitauto.test / "auto two b"
+{ lf autodeploy gitauto -s box --json | has '"result": "deployed"'; } || { lf autodeploy gitauto -s box --json; die "the second autodeploy deployed"; }
+# Its undo goes back to the release the first one deployed.
+lf undo -s box -y >/dev/null 2>&1 || die "undo the second autodeploy"
+expect gitauto.test / "auto two"
+pass "autodeploy deploys twice in a row, and lf undo goes back one"
 lf rollback gitauto -s box -y >/dev/null 2>&1 || die "rollback gitauto"
 expect gitauto.test / "auto one"
 lf autodeploy gitauto -s box --now >/dev/null 2>&1 || die "autodeploy after rollback"

@@ -1,8 +1,16 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { SiteMeta } from "../../src/core/site/meta";
 import { fail } from "../../src/core/lib/fail";
 import { OWN_PROXY } from "../../src/core/ssh/templates";
+
+// lf config --keep is read from here, never from the real ~/.config/landfall.
+const cfgDir = fs.mkdtempSync(join(tmpdir(), "lf-autodeploy-"));
+process.env.LANDFALL_CONFIG_DIR = cfgDir;
+process.env.LANDFALL_SSH_CONFIG = join(cfgDir, "ssh");
 
 // The shell landfall would run on the server, captured instead of sent.
 const scripts: string[] = [];
@@ -100,6 +108,53 @@ describe("script", () => {
     parses(line);
     expect(line).toContain("autodeploy.sh");
   });
+  test("the release it deploys over is read on every run, not written into the script", () => {
+    const s = ad.autodeployScript(site(), OWN_PROXY);
+    expect(s).toContain('PREV=""');
+    expect(s).not.toMatch(/^(PREV|BASE)='/m);
+    expect(s).toContain("for k in ID AT COMMIT SHA REF RUN PREV BASE PCOMMIT; do");
+    // Undo goes back to the release that ran, whichever run of the script it was.
+    expect(s).toContain('.current = "@@PREV@@"');
+    expect(s).not.toContain("releases/2'");
+  });
+  test("keeps what lf deploy kept, else 5", () => {
+    const five = ad.autodeployScript(site(), OWN_PROXY);
+    expect(five).toContain("select(.key >= 5 and");
+    const three = ad.autodeployScript(site({ autodeploy: { ...site().autodeploy!, keep: 3 } }), OWN_PROXY);
+    parses(three);
+    expect(three).toContain("select(.key >= 3 and");
+    expect(three).toContain("(keeping 3)");
+  });
+  // The check main() runs before it fetches, on a site.json as a run of the script leaves it.
+  const guard = (meta: SiteMeta, link = meta.current) => {
+    const s = ad.autodeployScript(site(), OWN_PROXY).split("\n");
+    const from = s.findIndex((l) => l.startsWith("  PREV=$(jq"));
+    const to = s.findIndex((l, i) => i > from && l === "  fi");
+    const d = fs.mkdtempSync(join(tmpdir(), "lf-guard-"));
+    fs.writeFileSync(join(d, "site.json"), JSON.stringify(meta));
+    fs.mkdirSync(join(d, "releases", link), { recursive: true });
+    fs.symlinkSync(`releases/${link}`, join(d, "current"));
+    const sh = [s.find((l) => l.startsWith("SHAPE=")), "NAME=shop-test", "f() {", ...s.slice(from, to + 1), '  echo "$PREV $BASE $PCOMMIT"', "}", "f"];
+    return spawnSync("bash", ["-c", sh.join("\n")], { cwd: d, encoding: "utf8" });
+  };
+  const auto = (id: string, sha: string) => ({
+    ...release(id),
+    at: "2026-01-02T00:00:00.000Z",
+    by: "autodeploy",
+    landfall: "9.9.9",
+    git: { commit: sha.slice(0, 12), sha, branch: "main", source: "auto" as const },
+  });
+  test.skipIf(spawnSync("jq", ["--version"]).status !== 0)("a second run follows the release the first one deployed", () => {
+    const sha = "f".repeat(40);
+    const r = guard(site({ releases: [release("1"), release("2"), auto("3", sha)], current: "3" }));
+    expect(r.stderr).toBe("");
+    expect(r.stdout.trim()).toBe(`3 ${sha} ${sha.slice(0, 12)}`);
+    // Another shape (a service more) is what lf deploy wrote since: the script waits to be written again.
+    const other = { ...auto("3", sha), services: [...release("3").services, { name: "worker", networks: ["default"] }] };
+    expect(guard(site({ releases: [release("2"), other], current: "3" })).stderr).toContain("changed since autodeploy.sh was written");
+    // current points elsewhere than site.json says.
+    expect(guard(site({ releases: [release("2"), auto("3", sha)], current: "3" }), "2").stderr).toContain("changed since");
+  });
   test("no setting, no lines", () => {
     expect(ad.autodeployLines(site({ autodeploy: undefined }), OWN_PROXY)).toEqual([]);
   });
@@ -179,6 +234,27 @@ describe("setAutodeploy", () => {
   test("a failing build leaves the lock", async () => {
     read(site());
     await expect(ad.setAutodeploy(server, "shop-test", false, () => fail("how often? --every 5m (1m–59m or 1h–23h)"))).rejects.toThrow(/how often/);
-    expect(scripts.at(-1)).toMatch(/^rm -rf .*\.shop-test\.deploying'$/);
+    // The lock goes, but only while it is still this run's.
+    expect(scripts.at(-1)).toMatch(
+      /^! \[ "\$\(cat '.*\.shop-test\.deploying\/owner' 2>\/dev\/null\)" = '[0-9a-f-]{36}' \] \|\| rm -rf .*\.shop-test\.deploying'$/,
+    );
+  });
+  test("a new setting keeps the keep it had", async () => {
+    read(site({ autodeploy: { ...site().autodeploy!, keep: 3 } }));
+    const r = await ad.setAutodeploy(server, "shop-test", false, (m) => ({ setting: { ...m.autodeploy!, keep: undefined, every: "1h" }, what: "w" }));
+    expect(r?.autodeploy).toMatchObject({ every: "1h", keep: 3 });
+    expect(ad.autodeployScript(r!, OWN_PROXY)).toContain("select(.key >= 3 and");
+  });
+});
+
+describe("keep", () => {
+  test("a deploy's keep is what autodeploy.sh keeps; a change leaves it", async () => {
+    const m = site();
+    await applySite(server, m, OWN_PROXY, { prev: site({ current: "1" }), what: "deploy", prune: true, keep: 7 });
+    expect(m.autodeploy?.keep).toBe(7);
+    expect(ad.autodeployScript(m, OWN_PROXY)).toContain("(keeping 7)");
+    const c = site();
+    await applySite(server, c, OWN_PROXY, { prev: site({ current: "1" }), what: "domains", keep: 2 });
+    expect(c.autodeploy?.keep).toBeUndefined();
   });
 });

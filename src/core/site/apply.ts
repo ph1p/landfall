@@ -82,6 +82,8 @@ export async function applySite(s: Server, meta: SiteMeta, proxy: Proxy, o: Appl
   const kept = sorted.filter((r, i) => i < keep || r.id === meta.current || r.id === o.prev?.current);
   const pruned = sorted.filter((r) => !kept.includes(r));
   meta.releases = kept;
+  // A deploy's keep (--keep, lf config --keep) is what autodeploy.sh keeps too: it runs with no local config to ask.
+  if (o.prune && meta.autodeploy && Number.isInteger(o.keep)) meta.autodeploy = { ...meta.autodeploy, keep };
 
   const dir = siteDir(meta.name);
   const lines = [PRELUDE];

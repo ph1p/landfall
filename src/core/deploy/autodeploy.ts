@@ -10,13 +10,13 @@ import { shq } from "../lib/quote";
 import { globRe } from "./refs";
 import { CRON_RUNNING, cronChange, cronMinute } from "../server/cron";
 import { dropRelease } from "../site/releases";
-import { noSite, parseSiteMeta, siteDir, withSite } from "../site/site";
+import { cronLockLines, noSite, parseSiteMeta, siteDir, siteLock, UNLOCK_OURS, withSite } from "../site/site";
 import { plainWrite, siteLines, switchJournal } from "../site/switch";
-import { DEFAULT_KEEP, type Server } from "../lib/config";
+import { DEFAULT_KEEP, defaults, type Server } from "../lib/config";
 import { ensureTools } from "../ssh/privilege";
 import { fetchLines, gitEnv, parseGitUrl } from "./remote-git";
 import { REMOTE_PATH, runScript, UPDATE, writeFileCmd } from "../ssh/ssh";
-import { PRELUDE, SITES, type Proxy } from "../ssh/templates";
+import { PRELUDE, type Proxy } from "../ssh/templates";
 import { LATEST_MIGRATION } from "../ssh/migrations";
 import { VERSION } from "../lib/version";
 
@@ -96,10 +96,17 @@ function autoRelease(meta: SiteMeta, cur: Release): Release {
   };
 }
 
+/** What each deploy of a commit changes in a release; the rest (its shape) is what autodeploy.sh's deploy lines fit. */
+const PER_COMMIT = ["id", "at", "by", "landfall", "git", "run"];
+const shape = (r: Release) => Object.fromEntries(Object.entries(r).filter(([k]) => !PER_COMMIT.includes(k)));
+
 /**
  * sites/<name>/autodeploy.sh for meta as it is now. The deploy lines are siteLines' own, with placeholders the script
  * fills in; a commit that changes the compose files, the environment's layer, package.json or .landfall.json is not
  * deployed (those lines assume the services that run now), only logged.
+ * The release it deploys over is the one that runs, read from site.json on every run (@@PREV@@, @@BASE@@,
+ * @@PCOMMIT@@): its own releases follow each other without lf writing the script again. A running release whose
+ * shape is not meta's current one's stops it, until lf writes the script again.
  */
 export function autodeployScript(meta: SiteMeta, proxy: Proxy): string {
   // autodeployLines checked autodeployBlocker: a current release from a git commit.
@@ -111,8 +118,11 @@ export function autodeployScript(meta: SiteMeta, proxy: Proxy): string {
   const tags = !!a.rule.tag?.length;
   const globs = (tags ? a.rule.tag : a.rule.branch) ?? [];
   const rel = autoRelease(meta, cur);
+  // The release that runs when the script does: meta's current one, or one the script deployed after it.
+  const prev: Release = { ...cur, id: "@@PREV@@", git: { ...cur.git!, commit: "@@PCOMMIT@@", sha: "@@BASE@@" } };
+  const keep = Math.max(a.keep ?? DEFAULT_KEEP, 1);
   const skip = skipper({});
-  const vars = { ...hookVars(name, { release: rel, prev: cur }), LANDFALL_DEPLOYMENT_ID: "@@RUN@@" };
+  const vars = { ...hookVars(name, { release: rel, prev }), LANDFALL_DEPLOYMENT_ID: "@@RUN@@" };
   const hooks = {
     release: serverCall(cur.hooks, "release", skip, vars),
     verify: serverCall(cur.hooks, "verify", skip, vars),
@@ -121,13 +131,13 @@ export function autodeployScript(meta: SiteMeta, proxy: Proxy): string {
   const builds = cur.services.filter((s) => s.build).map((s) => s.name.toLowerCase());
 
   // Undo (lf undo): the release that ran before, as it ran, and the auto release gone.
-  const back: SiteMeta = { ...meta, releases: [cur], current: cur.id };
+  const back: SiteMeta = { ...meta, releases: [prev], current: prev.id };
   const undo = [
     `[ -d ${shq(dir)} ] || { log ${shq(`${name} was removed since, nothing to put back`)}; exit 0; }`,
-    `[ -d ${shq(`${dir}/releases/${cur.id}`)} ] || { log ${shq(`release ${cur.id} of ${name} was removed since, nothing to go back to`)}; exit 0; }`,
+    `[ -d ${shq(`${dir}/releases/${prev.id}`)} ] || { log ${shq(`release ${prev.id} of ${name} was removed since, nothing to go back to`)}; exit 0; }`,
     ...siteLines(back, proxy, {
       write: plainWrite,
-      json: [`jq ${shq(`.current = "${cur.id}" | .releases |= map(select(.id != "@@ID@@"))`)} site.json | _put site.json`],
+      json: [`jq ${shq(`.current = "${prev.id}" | .releases |= map(select(.id != "@@ID@@"))`)} site.json | _put site.json`],
     }),
     ...dropRelease(meta, rel),
   ].join("\n");
@@ -159,9 +169,11 @@ export function autodeployScript(meta: SiteMeta, proxy: Proxy): string {
     `D=${shq(dir)}`,
     `NAME=${shq(name)}`,
     `SUB=${shq(a.dir)}`,
-    `BASE=${shq(cur.git!.sha!)}`,
-    `PREV=${shq(cur.id)}`,
-    `LOCK=${shq(`${SITES}/.${name}.deploying`)}`,
+    `SHAPE=${shq(JSON.stringify(shape(cur)))}`,
+    `PREV=""`,
+    `BASE=""`,
+    `PCOMMIT=""`,
+    `LOCK=${shq(siteLock(name))}`,
     `ID=""`,
     `CAND=""`,
     `REF=""`,
@@ -171,7 +183,7 @@ export function autodeployScript(meta: SiteMeta, proxy: Proxy): string {
     // autodeploy.sha: "<sha> <result> <time> <ref>", the last commit it looked at; it never looks at one twice.
     `seen() { printf '%s %s %s %s\\n' "$CAND" "$1" "$(date -u +%FT%TZ)" "$REF" | _put "$D/autodeploy.sha"; }`,
     "cleanup() {",
-    `  rm -rf "$LOCK"`,
+    `  ${UNLOCK_OURS}`,
     // A release that never made it into site.json (failed before the switch, or put back): its files and images go.
     `  if [ -n "$ID" ] && [ -d "$D/releases/$ID" ] && ! jq -e --arg id "$ID" 'any(.releases[]; .id == $id)' "$D/site.json" >/dev/null 2>&1; then`,
     `    rmf "$D/releases/$ID"`,
@@ -179,13 +191,21 @@ export function autodeployScript(meta: SiteMeta, proxy: Proxy): string {
     "  fi",
     "}",
     "main() {",
-    // A deploy or change of the site runs: the next run looks again. Never takes over a lock.
-    `  mkdir "$LOCK" 2>/dev/null || return 0`,
-    `  printf 'autodeploy\\n' >"$LOCK/by"`,
+    // A deploy or change of the site runs: the next run looks again. The script never takes a lock over; lf takes
+    // over one left behind once it is an hour old and its holder is gone.
+    ...cronLockLines("autodeploy").map((l) => `  ${l}`),
     "  trap cleanup EXIT",
     `  cd "$D"`,
     `  [ -f site.json ] && [ -e current ] || { echo "$NAME has no release to follow" >&2; return 1; }`,
-    `  [ "$(basename "$(readlink current)")" = "$PREV" ] || { echo "$NAME changed since autodeploy.sh was written: lf autodeploy -E ${a.env || "<env>"} writes it again" >&2; return 1; }`,
+    // The release that runs: meta's current one, or one this script deployed after it (the same shape).
+    `  PREV=$(jq -r '.current // ""' site.json)`,
+    `  BASE=$(jq -r '.current as $c | .releases[] | select(.id == $c) | .git.sha // ""' site.json)`,
+    `  PCOMMIT=$(jq -r '.current as $c | .releases[] | select(.id == $c) | .git.commit // ""' site.json)`,
+    `  if [ -z "$PREV" ] || [ "$(basename "$(readlink current)")" != "$PREV" ] || [ -z "$BASE" ] || [ -z "$PCOMMIT" ] || [[ "$PREV$BASE$PCOMMIT" == *[!A-Za-z0-9._-]* ]] ||`,
+    `    ! jq -e --arg c "$PREV" --argjson s "$SHAPE" ${shq(`any(.releases[]; .id == $c and (del(${PER_COMMIT.map((k) => `.${k}`).join(", ")}) == $s))`)} site.json >/dev/null; then`,
+    `    echo "$NAME changed since autodeploy.sh was written: lf autodeploy -E ${a.env || "<env>"} writes it again" >&2`,
+    "    return 1",
+    "  fi",
     ...gitEnv(g)
       .split("\n")
       .map((l) => `  ${l}`),
@@ -196,10 +216,9 @@ export function autodeployScript(meta: SiteMeta, proxy: Proxy): string {
     `  case "$REF" in *[!A-Za-z0-9._/+-]*) log "skipping $REF: lf deploys only names of letters, digits and ._/+-"; return 0 ;; esac`,
     `  CAND=$(git --git-dir="$M" rev-parse --verify -q "refs/${tags ? "tags" : "heads"}/$REF^{commit}")`,
     `  [ "$CAND" != "$(cut -d' ' -f1 autodeploy.sha 2>/dev/null || true)" ] || return 0`,
-    `  NOW=$(jq -r '.current as $c | .releases[] | select(.id == $c) | .git.sha // ""' site.json)`,
-    `  if [ "$CAND" = "$NOW" ]; then seen running; return 0; fi`,
+    `  if [ "$CAND" = "$BASE" ]; then seen running; return 0; fi`,
     ...(tags
-      ? [`  if git --git-dir="$M" merge-base --is-ancestor "$CAND" "$NOW" 2>/dev/null; then log "$REF is older than what runs"; seen older; return 0; fi`]
+      ? [`  if git --git-dir="$M" merge-base --is-ancestor "$CAND" "$BASE" 2>/dev/null; then log "$REF is older than what runs"; seen older; return 0; fi`]
       : []),
     // The deploy lines assume the services that run now: a commit that changes them needs lf deploy.
     `  if ! git --git-dir="$M" cat-file -e "$BASE^{commit}" 2>/dev/null || ! git --git-dir="$M" diff --quiet "$BASE" "$CAND" -- ${watched.map((f) => shq(prefix + f)).join(" ")}; then`,
@@ -226,13 +245,13 @@ export function autodeployScript(meta: SiteMeta, proxy: Proxy): string {
     `  rm -rf "releases/$ID/.env"; ln -sfn ../../.env "releases/$ID/.env"`,
     "  seen deploying",
     `  t=$T`,
-    `  for k in ID AT COMMIT SHA REF RUN; do t=\${t//@@$k@@/"\${!k}"}; done`,
+    `  for k in ID AT COMMIT SHA REF RUN PREV BASE PCOMMIT; do t=\${t//@@$k@@/"\${!k}"}; done`,
     `  eval "$t"`,
-    // Like lf deploy: the newest ${DEFAULT_KEEP}, the one that ran before kept for undo.
-    `  old=$(jq -r --arg id "$ID" --arg prev "$PREV" '.releases | sort_by(.id) | reverse | to_entries[] | select(.key >= ${DEFAULT_KEEP} and .value.id != $id and .value.id != $prev) | "\\(.value.id) \\([.value.services[]? | select(.build) | .name | ascii_downcase] | join(" "))"' site.json)`,
+    // Like lf deploy: the newest `keep` (what lf deploy kept), the one that ran before kept for undo.
+    `  old=$(jq -r --arg id "$ID" --arg prev "$PREV" '.releases | sort_by(.id) | reverse | to_entries[] | select(.key >= ${keep} and .value.id != $id and .value.id != $prev) | "\\(.value.id) \\([.value.services[]? | select(.build) | .name | ascii_downcase] | join(" "))"' site.json)`,
     `  while read -r id svcs; do`,
     `    case "$id" in ""|*[!0-9]*) continue ;; esac`,
-    `    log "removing old release $id of $NAME (keeping ${DEFAULT_KEEP})"`,
+    `    log "removing old release $id of $NAME (keeping ${keep})"`,
     `    for s in $svcs; do docker image rm "$NAME-$s:$id" >/dev/null 2>&1 || true; done`,
     `    rmf "releases/$id"`,
     `    jq --arg id "$id" '.releases |= map(select(.id != $id))' site.json | _put site.json`,
@@ -321,7 +340,7 @@ export function autodeployView(site: string, server: string, meta: SiteMeta | un
     site,
     server,
     enabled: !!a,
-    ...(a && { env: a.env, every: a.every, rule: a.rule, url: safeRemote(a.url), dir: a.dir }),
+    ...(a && { env: a.env, every: a.every, rule: a.rule, url: safeRemote(a.url), dir: a.dir, keep: a.keep ?? DEFAULT_KEEP }),
     ...status,
   };
 }
@@ -350,10 +369,13 @@ export async function setAutodeploy(
   if (on) await ensureTools(s, [{ cmd: "git" }, { cmd: "jq" }], "for auto-deploy");
   // build() sees the site as read under the lock; nothing to change returns undefined.
   return withSite(s, name, { deployed: "deploy" }, async ({ meta, proxy }) => {
+    const had = meta.autodeploy;
     const change = build(meta);
     if (!change) return undefined;
     const { setting, what } = change;
-    meta.autodeploy = setting;
+    // The releases it keeps: what it kept so far (the last lf deploy's --keep), else lf config --keep.
+    const keep = setting && (setting.keep ?? had?.keep ?? defaults().keep);
+    meta.autodeploy = setting && (keep !== undefined ? { ...setting, keep } : setting);
     const why = setting && autodeployBlocker(meta);
     if (why) fail(why);
     meta.updatedAt = new Date().toISOString();

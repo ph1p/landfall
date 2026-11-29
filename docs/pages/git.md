@@ -222,9 +222,11 @@ lf autodeploy shop-test -s web --every 1h --branch main   # a site by name, outs
 - Turning it on fetches once, so a repository the server cannot read is refused right away. It installs `jq` and git if needed, the same way.
 - The script remembers the last commit it saw. After `lf rollback` or a manual deploy, it waits for a new commit; it does not deploy back over yours.
 - A deploy, rollback, `lf scale` or `lf weight` rewrites the script, so it always matches the running site.
+- Each run deploys over the release that runs, read from `site.json`. Several auto-deploys in a row need no `lf` in between.
 - It skips a run while another deploy of the site runs.
 - A release made this way shows the source *auto-deploy* and is deployed by `autodeploy`. `lf undo` puts back the release before it.
-- It keeps the newest 5 releases, plus the one that ran before.
+- It keeps as many releases as the last `lf deploy` kept (`--keep`), plus the one that ran before.
+  Before the first deploy with `--keep`, it keeps what `lf config --keep` says, else 5.
 - The log is `/opt/landfall/sites/<name>/autodeploy.log`. It keeps the last 200 lines.
 - `lf undo` of turning it on or off restores the setting, the script and the cron line.
 

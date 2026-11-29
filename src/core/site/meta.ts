@@ -144,6 +144,8 @@ export interface AutodeploySetting {
   url: string;
   /** The project's folder in the repository; "" for its root. */
   dir: string;
+  /** Releases it keeps, like lf deploy's --keep: what the last lf deploy kept, else lf config --keep; 5 when neither says. */
+  keep?: number;
 }
 
 export interface AutoscaleRule {
