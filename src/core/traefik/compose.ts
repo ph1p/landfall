@@ -136,6 +136,9 @@ export function traefikCompose(o: TraefikOpts): string {
     // A tenant's tunnel comes through a relay container on the network.
     `traefik.http.middlewares.tunnel-only.ipallowlist.sourcerange=127.0.0.1/32,${t ? "${LANDFALL_SUBNET:-127.0.0.1/32}" : "${LANDFALL_GATEWAY:-127.0.0.1}/32"}`,
   );
+  // On the host network the container publishes no port: without a service of its own, the docker provider fails
+  // ("port is missing") and drops every router of this container, the tunnel's too. This one is never routed to.
+  if (o.hostNetwork) labels.push(`traefik.http.services.${TUNNEL_ROUTER}.loadbalancer.server.port=${TUNNEL_PORT}`);
   // tls: lb routers listen on port 80 next to the redirect: they answer the balancer and the server itself, others get 403.
   // PROXY protocol hands Traefik the visitor's address, not the balancer's: there (and without lf traefik behind) all pass,
   // and the cloud firewall must keep the others out.

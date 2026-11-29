@@ -425,7 +425,11 @@ describe("templates", () => {
     expect(y).toContain("routers.dashboard-tunnel.service=api@internal");
     expect(y).toContain("ipallowlist.sourcerange=127.0.0.1/32,${LANDFALL_GATEWAY:-127.0.0.1}/32");
     expect(y).not.toContain("routers.dashboard.rule");
-    expect(traefikCompose({ image: "traefik:v3.6", staging: false, hostNetwork: true })).toContain("--entrypoints.tunnel.address=127.0.0.1:8080");
+    const host = traefikCompose({ image: "traefik:v3.6", staging: false, hostNetwork: true });
+    expect(host).toContain("--entrypoints.tunnel.address=127.0.0.1:8080");
+    // No published port on the host network: without a service label the docker provider drops the tunnel router.
+    expect(host).toContain("services.dashboard-tunnel.loadbalancer.server.port=8080");
+    expect(y).not.toContain("loadbalancer.server.port");
   });
 
   test("dashboard detection reads the routers that serve api@internal", () => {
