@@ -374,8 +374,7 @@ export async function setAutodeploy(
     if (!change) return undefined;
     const { setting, what } = change;
     // The releases it keeps: what it kept so far (the last lf deploy's --keep), else lf config --keep.
-    const keep = setting && (setting.keep ?? had?.keep ?? defaults().keep);
-    meta.autodeploy = setting && (keep !== undefined ? { ...setting, keep } : setting);
+    meta.autodeploy = setting && { ...setting, keep: setting.keep ?? had?.keep ?? defaults().keep };
     const why = setting && autodeployBlocker(meta);
     if (why) fail(why);
     meta.updatedAt = new Date().toISOString();

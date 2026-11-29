@@ -124,7 +124,7 @@ export function startJob(
   let size = 0;
   const add = (l: string) => {
     job.lines.push(l);
-    size = trimOutput(job, size + l.length + 1);
+    size += l.length + 1;
   };
   const reader = () => {
     let rest = "";
@@ -144,9 +144,13 @@ export function startJob(
           }
           add(clip(p.slice(p.lastIndexOf("\r", p.length - 2) + 1).replace(/\r$/, "")));
         }
+        // Once per chunk: a chunk of many short lines would otherwise splice the front once per line.
+        size = trimOutput(job, size);
         changed();
       },
-      flush: () => rest && add(clip(rest)),
+      flush: () => {
+        if (rest) (add(clip(rest)), (size = trimOutput(job, size)));
+      },
     };
   };
   const out = reader();

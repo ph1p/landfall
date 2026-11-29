@@ -36,7 +36,7 @@ function forget(w: WebJob) {
   setTimeout(drop, RETRY_MS).unref();
 }
 
-const GONE = "the password is no longer kept (10 minutes after the job ended): run the command again";
+const GONE = `the password is no longer kept (${RETRY_MS / 60_000} minutes after the job ended): run the command again`;
 
 /** The CLI supplies its parser policy; the UI server never imports CLI implementation modules. */
 export interface JobArgsPolicy {
