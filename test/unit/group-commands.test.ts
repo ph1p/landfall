@@ -23,7 +23,7 @@ const { CliError } = await import("../../src/core/lib/term");
 const { aheadOfPrimary, syncPlan, synced } = await import("../../src/cli/commands/sync");
 const { latestGroupRun } = await import("../../src/cli/commands/history");
 const { ciServers } = await import("../../src/core/deploy/ci");
-const { groupMeta, partOfGroup } = await import("../../src/cli/commands/deploy/index");
+const { groupMeta, partOfGroup } = await import("../../src/cli/commands/deploy/group");
 const { commands } = await import("../../src/cli/registry");
 const { autoscaleGroupRows, scale } = await import("../../src/cli/commands/scale");
 

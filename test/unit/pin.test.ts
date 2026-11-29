@@ -13,7 +13,7 @@ const { analyze } = await import("../../src/core/site/analyze");
 const { overrideYaml } = await import("../../src/core/site/override");
 const { groupVolumes } = await import("../../src/core/site/compose-config");
 const { autoscaleBlocker } = await import("../../src/core/site/autoscale");
-const { movedPins, pinGroup } = await import("../../src/cli/commands/deploy/index");
+const { movedPins, pinGroup } = await import("../../src/cli/commands/deploy/group");
 
 const DIR = "/opt/landfall/sites/shop/releases/1";
 const config = (x: object, more: object = {}) => ({
