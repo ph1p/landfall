@@ -1,7 +1,7 @@
 import { defineCommand, serverOpt } from "../cmd";
 import { groupMember, groupTarget, serverTarget } from "../target";
 import { readEach } from "../group";
-import { resolveServer, type Server } from "../../core/lib/config";
+import { checkInt, resolveServer, type Server } from "../../core/lib/config";
 import { type ServerRef } from "../../core/lib/config";
 import { parseRule, type Rule } from "../../core/server/inventory";
 import { findRun, laterConflicts, pending, readJournal, removedUsers, stillNeeded, undoSteps, type Run, type Step } from "../../core/ssh/journal";
@@ -64,11 +64,12 @@ export const historyLog = defineCommand({
     json: { type: "boolean", desc: "machine-readable output" },
   },
   async run(_, o) {
+    const n = checkInt(o.n, "-n", 1);
     const group = groupTarget(o.server);
-    if (group) return groupHistory(group, Number(o.n) || 20, !!o.json);
+    if (group) return groupHistory(group, n, !!o.json);
     const { name, server } = serverTarget(o);
-    if (o.json) return printJson(await historyView(server, Number(o.n) || 20));
-    const [runs, peers] = await Promise.all([readJournal(server).then((x) => x.reverse().slice(0, Number(o.n) || 20)), peerRuns(name)]);
+    if (o.json) return printJson(await historyView(server, n));
+    const [runs, peers] = await Promise.all([readJournal(server).then((x) => x.reverse().slice(0, n)), peerRuns(name)]);
     if (!runs.length) return info(`nothing in ${paths(server).journal} on ${name} yet`);
     for (const r of runs) {
       const on = peers.get(r.id);

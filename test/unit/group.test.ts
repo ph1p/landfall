@@ -126,6 +126,11 @@ describe("-s a,b and the group of this folder", () => {
     expect(namedServer(undefined, {}).name).toBe("b");
   });
 
+  test("lf history -n takes a whole number, not anything that falls back to 20", async () => {
+    const { historyLog } = await import("../../src/cli/commands/history");
+    for (const n of ["abc", "0", "2.5"]) await expect(historyLog.run([], { n }, [])).rejects.toThrow(/-n must be a whole number from 1 up/);
+  });
+
   test("knownGroups finds groups in project folders and skips the rest", () => {
     project({ servers: ["a", "b"] });
     const other = fs.mkdtempSync(join(dir, "other-"));
