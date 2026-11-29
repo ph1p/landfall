@@ -79,5 +79,6 @@ describe("private job input", () => {
     const normal = run(["auth", "blog", "--password-stdin"], "");
     expect(normal.status).toBe(1);
     expect(normal.stderr).not.toContain("dashboard");
-  });
+    // Two runs of the CLI from source: slower than the default 5s when the whole suite runs in parallel.
+  }, 30_000);
 });

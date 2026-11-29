@@ -156,18 +156,15 @@ describe("ui server http", () => {
           res.on("data", (x) => (text += x));
           res.on("end", () => done({ status: res.statusCode!, text }));
         });
-        // The server closes the connection once it answered: a write after that may fail.
-        c.on("error", (e) => !answered && fail(e));
+        // The server closes the connection once it answered: a late write may fail while the answer is on its way.
+        c.on("error", (e) => setTimeout(() => !answered && fail(e), 200));
         write(c);
       });
-    // No content-length: node sends it chunked. Chunk by chunk, until the server answers.
-    const big = await answer(async (c) => {
-      const chunk = "x".repeat(64 * 1024);
-      for (let i = 0; i < 20 && !answered; i++) {
-        c.write(chunk);
-        await new Promise((r) => setTimeout(r, 5));
-      }
-      if (!answered) c.end();
+    // No content-length: node sends it chunked. One byte past the limit, the last chunk and the end in one write,
+    // so the server has read everything when it closes (unread bytes would reset the connection).
+    const big = await answer((c) => {
+      c.write("x".repeat(1024 ** 2));
+      c.end("y");
     });
     expect(big.status).toBe(413);
     expect(big.text).toContain("request too large");
