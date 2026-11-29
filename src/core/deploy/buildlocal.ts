@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
-import { dirname, isAbsolute, join, relative } from "node:path";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import type { Server } from "../lib/config";
 import type { ServerRef } from "../lib/config";
 import { builtImage } from "../site/meta";
@@ -39,7 +39,8 @@ export function localBuilds(
 ): LocalBuild[] {
   const here = (p: string, service: string) => {
     const r = relative(o.serverDir, p);
-    if (r.startsWith("..") || isAbsolute(r)) fail(`${service} builds from ${p}, outside the project: --build-local cannot send that`);
+    // ".." or "../x" is outside; a folder named "..x" is not.
+    if (r === ".." || r.startsWith(`..${sep}`) || isAbsolute(r)) fail(`${service} builds from ${p}, outside the project: --build-local cannot send that`);
     if (o.generated[r] === undefined) return join(o.localDir, r);
     const f = join(o.tmp, r);
     fs.mkdirSync(dirname(f), { recursive: true });

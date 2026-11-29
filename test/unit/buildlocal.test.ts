@@ -44,6 +44,9 @@ describe("--build-local", () => {
 
   test("a build outside the project, from git, or with build secrets stays on the server", () => {
     expect(() => localBuilds({ services: { a: { build: { context: "/srv/other" } } } }, { ...at, tmp: tmp() })).toThrow(/outside the project/);
+    // A folder whose name starts with ".." is still inside.
+    const [b] = localBuilds({ services: { a: { build: { context: `${at.serverDir}/..web` } } } }, { ...at, tmp: tmp() });
+    expect(b.context).toBe("/work/blog/..web");
     expect(() => localBuilds({ services: { a: { build: { context: "https://github.com/x/y.git" } } } }, { ...at, tmp: tmp() })).toThrow(
       /leave out --build-local/,
     );

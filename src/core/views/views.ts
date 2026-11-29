@@ -88,7 +88,6 @@ export async function historyBrief(server: Server, n = 200) {
   return (await historyView(server, n)).map((r) => ({ ...r, steps: r.steps.map(({ undo, ...x }) => ({ ...x, undo: !!undo })) }));
 }
 
-/** `lf update --json` (list only). */
 /** lf scan --json [--no-others]: known vulnerabilities in the images it runs. Only downloads Trivy when asked to install it. */
 export async function scanView(server: Server, others = true, install = false) {
   if (!install && !trivyThere(await trivyState(server))) fail(`${TRIVY_ASK} Install it first.`);

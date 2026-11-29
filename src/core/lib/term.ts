@@ -162,8 +162,7 @@ export function openUrl(url: string) {
     .unref();
 }
 
-/** A line diff of a file landfall rewrites, changed lines with one line of context. */
-/** The lines that differ, with one line of context, on stdout (or `out`). */
+/** A line diff of a file landfall rewrites: the lines that differ, with one line of context, on stdout (or `out`). */
 export function showDiff(file: string, before: string, after: string, out: (s: string) => void = console.log) {
   const a = before.split("\n");
   const b = after.split("\n");
