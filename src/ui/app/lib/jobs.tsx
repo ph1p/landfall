@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import { S, http, render, errorMessage } from "./store";
 import type { Report } from "./types";
 import { invalidate, refreshState } from "./api";
+import { follow, keepJob, type Follow } from "./job-stream";
 import { toast, say } from "../ui/toast";
 import { confirmDlg, dialog, portError, type Field } from "../ui/dialog";
 import { Badge, Btn, BtnGroup, Spin, cx } from "../ui/kit";
@@ -33,6 +34,12 @@ export interface Job {
   es?: EventSource;
   /** Set while the panel shows this job: new lines go straight into its output. */
   onLines?: () => void;
+  /** Failed tries to follow it again since its stream dropped. */
+  tries?: number;
+  /** lf ui does not answer: the page keeps trying. */
+  offline?: boolean;
+  /** Why the page stopped following it and does not know how it ended. */
+  lost?: string;
 }
 export interface RunOpts {
   server?: string;
@@ -61,7 +68,7 @@ export async function run(argv: string[], o: RunOpts = {}) {
     return toast(errorMessage(e));
   }
   const j: Job = { info, lines: [], base: 0, after: o.after, actions: [] };
-  S.jobs.set(info.id, j);
+  keepJob(j);
   S.job = info.id;
   stream(j);
   render();
@@ -69,45 +76,17 @@ export async function run(argv: string[], o: RunOpts = {}) {
   say(`Running lf ${info.argv.join(" ")}`);
 }
 
-/** As many lines as the server keeps of a job: a long one must not grow the page without end. */
-const MAX_LINES = 5000;
-
-export function stream(j: Job) {
-  // `from` counts the job's lines from its start, the ones the server cut included.
-  const es = new EventSource(`/api/jobs/${j.info.id}/events?from=${j.base + j.lines.length}`);
-  j.es = es;
-  es.onmessage = (e) => {
-    const { from, lines, report } = JSON.parse(e.data);
-    if (report) j.report = report;
-    const at = from - j.base;
-    if (at < 0 || at > j.lines.length) ((j.lines = []), (j.base = from));
-    else j.lines.length = at;
-    for (const l of lines) j.lines.push(l);
-    if (j.lines.length > MAX_LINES) j.base += j.lines.splice(0, j.lines.length - MAX_LINES).length;
+/** What the panel does with a job's news. */
+const panel: Follow = {
+  lines(j) {
     j.onLines?.();
     // A tunnel's address shows in the lists once it is up.
     if (isTunnel(j.info) && !j.url && (j.url = tunnelUrl(j))) render();
-  };
-  es.addEventListener("done", (e) => {
-    es.close();
-    j.info = JSON.parse((e as MessageEvent).data);
-    j.report = j.info.report;
-    finished(j);
-  });
-  // Dropped connection while it still runs: pick up where it left off.
-  es.onerror = () => {
-    es.close();
-    setTimeout(() => resume(j), 1000);
-  };
-}
+  },
+  done: (j) => finished(j),
+};
 
-function resume(j: Job) {
-  if (j.info.code !== undefined) return;
-  http(`/api/jobs/${j.info.id}`).then(
-    () => stream(j),
-    (e) => ((e as { status?: number }).status === 404 ? ((j.info = { ...j.info, code: null }), render()) : setTimeout(() => resume(j), 1000)),
-  );
-}
+export const stream = (j: Job) => follow(j, panel);
 
 function finished(j: Job) {
   const { info } = j;
@@ -192,7 +171,7 @@ export function resumeJobs(list: JobInfo[]) {
   const old: Job[] = [];
   for (const info of list.slice().reverse()) {
     const j: Job = { info, lines: [], base: 0, actions: [] };
-    S.jobs.set(info.id, j);
+    keepJob(j);
     if (info.code === undefined) stream(j);
     else old.push(j);
   }
@@ -429,8 +408,10 @@ export function JobPanel() {
   const running = info.code === undefined;
   const status = running ? (
     <>
-      <Spin /> running
+      <Spin /> {j.offline ? "lf ui not reachable: trying again…" : "running"}
     </>
+  ) : j.lost ? (
+    <span className="text-warn">{j.lost}</span>
   ) : info.code === null ? (
     <span className="text-dim">stopped</span>
   ) : info.code === 0 ? (

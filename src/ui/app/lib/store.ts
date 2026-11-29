@@ -70,7 +70,7 @@ export const useStore = () => useSyncExternalStore(subscribe, () => version);
 
 export async function http<T = unknown>(path: string, body?: unknown): Promise<T> {
   const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  if (r.status === 401) throw new Error("This browser is not logged in. Open the link `lf ui` printed.");
+  if (r.status === 401) throw Object.assign(new Error("This browser is not logged in. Open the link `lf ui` printed."), { status: 401 });
   const data = await r.json().catch(() => ({ error: `${r.status} ${r.statusText}` }));
   if (!r.ok) throw Object.assign(new Error(data.error || r.statusText), { status: r.status });
   return data;
