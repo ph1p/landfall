@@ -21,8 +21,8 @@ import {
 import { loadProject, projectGroup } from "../../core/lib/project";
 import { securityNotes } from "../../core/server/security";
 import { checkPrivateIp } from "../../core/traefik/edge";
-import { detectTenant, tenantLogin } from "../../core/server/tenant";
-import { readTenants } from "../../core/server/tenants";
+import { detectTenant, tenantLogin } from "../../core/tenants/login";
+import { readTenants } from "../../core/tenants/tenants";
 import { canLogin, runScript, shq, sshExec } from "../../core/ssh/ssh";
 import { effectiveSsh, hasManagedBlock, removeHostBlock, sshAliases, SSH_CONFIG } from "../../core/ssh/sshconfig";
 import { plural, pct } from "../../core/lib/format";

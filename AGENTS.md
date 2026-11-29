@@ -44,6 +44,7 @@ runs on Node 22.4+, so do not use runtime APIs newer than that in `src/core` or 
 | `src/core/lib/` | building blocks with no domain: config, terminal output, `fail`, quoting, formatting, jobs |
 | `src/core/ssh/` | reaching a server: ssh, ssh config, sudo/login, tunnels, remote shell templates, journal, migrations |
 | `src/core/server/` | one server as a whole: facts, system, security, firewall, users, updates, stats, prune, inventory |
+| `src/core/tenants/` | tenant logins: who is one (`login.ts`), their rights and invites (`policy.ts`), the state (`tenants.ts`), the scripts that change them (`scripts.ts`) |
 | `src/core/site/` | one site on a server: compose analysis, releases, site status, hooks, volumes, domains |
 | `src/core/deploy/` | getting code to a server: sources, git, local builds, framework detection, CI, autodeploy |
 | `src/core/traefik/` | the proxy: Traefik config, traffic and access logs, redirects, strict TLS |

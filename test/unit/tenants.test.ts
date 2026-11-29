@@ -199,7 +199,7 @@ describe("tenant commands", () => {
   });
 
   test("a tenant login is refused the rest", async () => {
-    const { tenantRefusal } = await import("../../src/core/server/tenant-policy");
+    const { tenantRefusal } = await import("../../src/core/tenants/policy");
     expect(tenantRefusal("vps", anna, "firewall enable")).toBe("lf firewall enable is for the admin of vps; anna is a tenant there");
     expect(tenantRefusal("vps", { host: "vps" }, "firewall enable")).toBeUndefined();
     expect(tenantRefusal("vps", anna, undefined)).toBeUndefined();
@@ -208,7 +208,7 @@ describe("tenant commands", () => {
 
 describe("what the admin gives a tenant", () => {
   test("a public port is above 1024 and not one of the tenants' Traefik", async () => {
-    const { publicPortError } = await import("../../src/core/server/tenant-policy");
+    const { publicPortError } = await import("../../src/core/tenants/policy");
     expect(publicPortError("25565/tcp")).toBeUndefined();
     expect(publicPortError("53/udp")).toContain("1024 to 65535");
     expect(publicPortError("20005/tcp")).toContain("local ports");
@@ -216,7 +216,7 @@ describe("what the admin gives a tenant", () => {
   });
 
   test("the invite logs in, starts Traefik, points DNS and deploys", async () => {
-    const { tenantInvite } = await import("../../src/core/server/tenant-policy");
+    const { tenantInvite } = await import("../../src/core/tenants/policy");
     const t = tenantInvite({
       user: "anna",
       host: "203.0.113.7",
@@ -244,7 +244,7 @@ describe("what the admin gives a tenant", () => {
   });
 });
 
-const { detectTenant } = await import("../../src/core/server/tenant");
+const { detectTenant } = await import("../../src/core/tenants/login");
 
 describe("server add finds the tenant", () => {
   const as = async (out: string) => {
@@ -267,7 +267,7 @@ describe("server add finds the tenant", () => {
   });
 
   test("its domains come from the server, not the local config", async () => {
-    const { mineLine, mineOf, tenantLogin } = await import("../../src/core/server/tenant");
+    const { mineLine, mineOf, tenantLogin } = await import("../../src/core/tenants/login");
     expect(mineLine({ host: "vps" })).toBe("");
     expect(mineLine(anna)).toContain('/opt/landfall/tenants/"$(id -un)".json');
     expect(mineOf('x\nMINE\t{"domains":["a.dev",3]}\n')).toEqual(["a.dev"]);
@@ -282,12 +282,12 @@ describe("server add finds the tenant", () => {
   });
 });
 
-const T = await import("../../src/core/server/tenants");
+const T = { ...(await import("../../src/core/tenants/tenants")), ...(await import("../../src/core/tenants/scripts")) };
 const { PRELUDE } = await import("../../src/core/ssh/templates");
 const { spawnSync } = await vi.importActual<typeof import("node:child_process")>("node:child_process");
 const bashOk = (script: string) => spawnSync("bash", ["-n"], { input: script, encoding: "utf8" });
 
-const anna2: import("../../src/core/server/tenants").TenantFile = {
+const anna2: import("../../src/core/tenants/tenants").TenantFile = {
   user: "anna",
   uid: 1001,
   port: 20000,
@@ -296,7 +296,7 @@ const anna2: import("../../src/core/server/tenants").TenantFile = {
   limits: { memory: "2G" },
 };
 const was = T.tenantJson(anna2);
-const st: import("../../src/core/server/tenants").TenantsState = {
+const st: import("../../src/core/tenants/tenants").TenantsState = {
   enabled: "x",
   rootMode: "755",
   modes: { sites: "755" },

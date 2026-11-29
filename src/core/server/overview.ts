@@ -7,7 +7,7 @@ import { scaleView, scales, type ScaleRow } from "../site/scale";
 import { runScript, shq } from "../ssh/ssh";
 import { ctrPs, PROXY_CTR, PROXY_FILE, SITES, TRAEFIK_DIR, TUNNEL_ROUTER } from "../ssh/templates";
 import { warn } from "../lib/term";
-import { mineLine, mineOf } from "./tenant";
+import { mineLine, mineOf } from "../tenants/login";
 import { REDIRECTS_STATE, redirectsStateOf, type RedirectsState } from "../traefik/server-redirects";
 import { traefikStateOf, type TraefikState } from "../traefik/traefik";
 import { parseEdge, type EdgeState } from "../traefik/edge";

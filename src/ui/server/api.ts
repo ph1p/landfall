@@ -21,7 +21,7 @@ import { volumes } from "../../core/site/volumes";
 import { USER_NAME } from "../../core/server/users";
 import { trivyState } from "../../core/server/scan";
 import { registries } from "../../core/server/registries";
-import { tenantsView } from "../../core/server/tenants";
+import { tenantsView } from "../../core/tenants/tenants";
 import {
   configView,
   defaultsView,

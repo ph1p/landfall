@@ -9,7 +9,7 @@ import { BUILTIN } from "../plugins";
 import { JOB_INPUT, readJobInput } from "../core/lib/job-input";
 import { exitWithParent } from "../core/lib/job";
 import { journal, setSudoPassword } from "../core/ssh/ssh";
-import { adminOnly } from "../core/server/tenant-policy";
+import { adminOnly } from "../core/tenants/policy";
 import { askSecret, c, CliError, report, setAssumeYes } from "../core/lib/term";
 import { refreshUpdate, updateCheckOff, updateNotice } from "../core/lib/self-update";
 import { VERSION } from "../core/lib/version";

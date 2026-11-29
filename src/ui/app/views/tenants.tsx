@@ -7,7 +7,7 @@ import { MenuBtn } from "../ui/menu";
 import { closeDialog, confirmDlg, DBTNS, DFORM, dialog, DTEXT, DTITLE, domainOk, keyError, openDialog, userNameError, words, type Values } from "../ui/dialog";
 import { bytes } from "../../../core/lib/format";
 import { copy, toast } from "../ui/toast";
-import { LIMIT_RULES, publicPortError, rightsText, tenantInvite } from "../../../core/server/tenant-policy";
+import { LIMIT_RULES, publicPortError, rightsText, tenantInvite } from "../../../core/tenants/policy";
 
 // Every change is an lf tenant command: the page checks what the CLI would refuse, the CLI decides.
 

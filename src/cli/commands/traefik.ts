@@ -32,7 +32,7 @@ import { DEFAULT_TRAEFIK_IMAGE, NETWORK, PRELUDE, PROXY_CTR, PROXY_FILE, ROOT, T
 import { DNS_ENV } from "../../core/traefik/compose";
 import { c, confirm, confirmRemoval, fail, info, ok, printJson, readStdin, showDiff, step, table, warn } from "../../core/lib/term";
 import { checkBehind, checkDnsProvider, DNS_PROVIDERS, parseDnsToken } from "../../core/traefik/dns";
-import { freshTenant } from "../../core/server/tenant";
+import { freshTenant } from "../../core/tenants/login";
 
 /** lf traefik setup: install or reconfigure landfall's Traefik, after the checks that keep it from breaking the server. */
 async function setupTraefik(name: string, server: Server, opts: Parameters<typeof installTraefik>[2]) {

@@ -5,7 +5,7 @@ import { onStop } from "../lib/job";
 import { runScript, shq } from "../ssh/ssh";
 import { OWN_PROXY, parseProxy, PROXY_FILE, SITES, TRAEFIK_DIR, type Proxy } from "../ssh/templates";
 import { fail, warn } from "../lib/term";
-import { mineLine, mineOf } from "../server/tenant";
+import { mineLine, mineOf } from "../tenants/login";
 
 export const siteDir = (name: string) => `${SITES}/${name}`;
 

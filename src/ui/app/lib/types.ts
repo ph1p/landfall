@@ -9,7 +9,7 @@ import type { ServerNetworkView } from "../../../core/server/network";
 import type { Advice } from "../../../core/server/security";
 import type { JobInfo } from "./jobs";
 import type { volumes } from "../../../core/site/volumes";
-import type { tenantsView } from "../../../core/server/tenants";
+import type { tenantsView } from "../../../core/tenants/tenants";
 
 type View<F extends (...args: any) => any> = Awaited<ReturnType<F>>;
 

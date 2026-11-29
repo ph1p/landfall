@@ -5,7 +5,7 @@ import type { Overview } from "../../src/core/server/overview";
 const { claimDomains } = await import("../../src/core/site/claim");
 const { traefikCompose } = await import("../../src/core/traefik/compose");
 const { relayScript } = await import("../../src/core/ssh/tunnel");
-const { routeYaml } = await import("../../src/core/server/tenants");
+const { routeYaml } = await import("../../src/core/tenants/tenants");
 const { covers } = await import("../../src/core/lib/domain-match");
 
 const bashOk = (script: string) => execFileSync("bash", ["-n"], { input: script });

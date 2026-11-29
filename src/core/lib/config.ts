@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from "node:util";
 import { expandHost } from "../traefik/redirects";
 
 import { fail } from "./term";
-import { tenantRefusal } from "../server/tenant-policy";
+import { tenantRefusal } from "../tenants/policy";
 
 /**
  * A server is anything `ssh` can reach. `host` may be an alias from ~/.ssh/config

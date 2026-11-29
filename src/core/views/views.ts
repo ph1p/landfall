@@ -27,7 +27,7 @@ import { effectiveSsh, findHostBlock, sameMachineLogins, SSH_CONFIG } from "../s
 import { DYNAMIC_DIR, JOURNAL, PROXY_FILE, ROOT, SITES, SSHD_CONF, SSHD_OPTIONS_CONF, SYSCTL_CONF, TRAEFIK_DIR } from "../ssh/templates";
 import { errorMessage, fail } from "../lib/term";
 import { listUsers } from "../server/users";
-import { detectTenant } from "../server/tenant";
+import { detectTenant } from "../tenants/login";
 import { readRedirects } from "../traefik/server-redirects";
 import { engineNotes, engineStatus, imageStatus, pkgStatus } from "../server/updates";
 
