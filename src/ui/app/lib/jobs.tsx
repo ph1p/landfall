@@ -83,7 +83,7 @@ const panel: Follow = {
     // A tunnel's address shows in the lists once it is up.
     if (isTunnel(j.info) && !j.url && (j.url = tunnelUrl(j))) render();
   },
-  done: (j) => finished(j),
+  done: finished,
 };
 
 export const stream = (j: Job) => follow(j, panel);
