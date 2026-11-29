@@ -86,7 +86,7 @@ Traefik gets a Let's Encrypt certificate for each domain. Let's Encrypt has to s
 | HTTP challenge (default) | asks the server on port 80 | one server per domain |
 | DNS challenge | reads a TXT record Traefik sets through your DNS provider's API | several servers for one domain, or port 80 is closed |
 | behind a load balancer | the balancer has the certificate and ends TLS | a cloud load balancer in front of the servers |
-| an edge | one landfall server gets the certificate by HTTP challenge and balances to the others | your own balancer in front of a [group](multi-server.md#an-edge-in-front) |
+| an edge | one landfall server gets the certificate by HTTP challenge and balances to the others | your own balancer in front of a [group](edge.md) |
 
 ### DNS challenge
 

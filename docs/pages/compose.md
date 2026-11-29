@@ -128,7 +128,7 @@ x-landfall:
   expose: [5432]
 ```
 
-See [Several servers](multi-server.md#run-a-service-on-the-primary-only).
+See [Deploy to a group](group-deploy.md#run-a-service-on-the-primary-only).
 
 ### TLS at a load balancer
 
@@ -149,7 +149,7 @@ x-landfall:
 
 See [Traefik: Certificates](traefik.md#certificates).
 
-Behind an edge, `drain: <seconds>` sets how long a group deploy waits for a server's open requests ([Several servers](multi-server.md#deploys-behind-an-edge)).
+Behind an edge, `drain: <seconds>` sets how long a group deploy waits for a server's open requests ([An edge in front](edge.md#deploys-behind-an-edge)).
 
 ## A compose.yaml without `x-landfall`
 
@@ -178,7 +178,7 @@ Named volumes keep your data across deploys and rollbacks.
 - `lf sites rm` keeps them, so a redeploy finds the data. `--volumes` deletes them, each backed up first; `lf undo` brings them back.
 - `lf volume` backs them up and copies them to and from your machine ([Volumes and backups](volumes.md)).
 - Each deploy gets a new release folder, so a writable bind mount like `./data` is refused: use a named volume. Read-only `./dist:…:ro` is fine.
-- A deploy to several servers refuses named volumes: each server would keep its own copy. Mark a volume that may start empty on each server with `x-landfall: { local: true }` ([Several servers](multi-server.md#what-a-group-deploy-refuses)).
+- A deploy to several servers refuses named volumes: each server would keep its own copy. Mark a volume that may start empty on each server with `x-landfall: { local: true }` ([Deploy to a group](group-deploy.md#what-a-group-deploy-refuses)).
 
 ## Images, variables and labels
 

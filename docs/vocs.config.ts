@@ -27,10 +27,20 @@ export default defineConfig({
         { text: "Day-to-day", link: "/sites" },
         { text: "Compose sites", link: "/compose" },
         { text: "Scaling and load balancing", link: "/scaling" },
-        { text: "Several servers", link: "/multi-server" },
         { text: "Lifecycle hooks", link: "/hooks" },
         { text: "Volumes and backups", link: "/volumes" },
         { text: "Git deploys", link: "/git" },
+      ],
+    },
+    {
+      text: "Several servers",
+      items: [
+        { text: "Overview", link: "/multi-server" },
+        { text: "Deploy to a group", link: "/group-deploy" },
+        { text: "Sync and drift", link: "/group-sync" },
+        { text: "An edge in front", link: "/edge" },
+        { text: "A private network", link: "/private-network" },
+        { text: "Groups in the web UI", link: "/group-ui" },
       ],
     },
     {

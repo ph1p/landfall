@@ -13,7 +13,7 @@
 | `Docker on … does not answer` / `permission denied … docker.sock` | Login user may not use Docker: `sudo usermod -aG docker <user>`, or let setup create the deploy user. landfall logs in anew itself |
 | certificate warning in the browser | You used `--staging`: `lf setup <name> --no-staging` |
 | no certificate at all | DNS must point at the server, 80/443 must be open. See `lf traefik logs` |
-| certificates fail on some servers of a group | Only the server DNS points at passes the HTTP challenge: `lf traefik dns <provider> --token-stdin` on each ([Several servers](multi-server.md#certificates)) |
+| certificates fail on some servers of a group | Only the server DNS points at passes the HTTP challenge: `lf traefik dns <provider> --token-stdin` on each ([Deploy to a group](group-deploy.md#certificates)) |
 | TLS handshake fails | No site serves the domain (`lf domains --add …`), or its certificate is not issued yet: `lf traefik logs` |
 | `… was edited by hand` (traefik setup) | Move your change to `dynamic/` or flags, or `lf traefik setup --force` |
 | site container keeps restarting | `lf logs`; check `--port` / `x-landfall.port` and env |

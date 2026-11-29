@@ -11,7 +11,7 @@ The web UI is a front end for the CLI. Each action runs a plain `lf` command as 
 | ----------- | -------- |
 | Overview    | `lf server list --check`, recent deploys, `lf config` (defaults, where landfall puts things) |
 | Pipeline    | one entry per project with git rules (`#git/<folder>`): `lf refs`, `deploy --tag`/`--ref`, `promote`, `git track`, `ci init`/`ci rm`, `autodeploy`. See [Git deploys](git.md#in-the-web-ui) |
-| Groups      | one entry per site that runs on several servers (`#group/<site>`): `lf sites info -s <servers>`, `deploy -s <servers>`, `sync`, `restart`, `rollback`, `stop`, `start`, `check`, `edge`. See [Several servers](multi-server.md#in-the-web-ui) |
+| Groups      | one entry per site that runs on several servers (`#group/<site>`): `lf sites info -s <servers>`, `deploy -s <servers>`, `sync`, `restart`, `rollback`, `stop`, `start`, `check`, `edge`. See [Groups in the web UI](group-ui.md) |
 | Map         | every server and what runs on it, as connected nodes; adds a server, a site or a domain, and deploys a dropped project (see below) |
 | Server menu | `lf server info`, `server use`, `reboot`, `server rm`, `server uninstall` |
 | Sites       | `lf ls`, `sites info`, `deploy`, `rollback`, `release rm`, `logs`, `restart`/`stop`/`start`, `env`, `secret`, `domains`, `auth`, `tunnel`, `scale`, `weight`, `sites rm`. A site's menu runs `lf check <site>`, `lf stats <site>`, and opens its traffic |
