@@ -27,5 +27,5 @@
 | `required variable … is missing` / `compose.yaml needs …` | Set it on the server: `lf env KEY=…` or `lf deploy -e KEY=…` |
 | `… blocks ssh port 22 … (--force to do it anyway)` | `lf firewall allow 22/tcp` first, or force if you have another way in |
 | `… Pass -y to confirm (no terminal to ask)` | Add `-y` |
-| `local config is locked: …` | Another writer has 5 seconds to finish. If no landfall writer is active, remove only the reported abandoned `.lock` directory. Never delete the config directory |
+| `local config is locked: …` | Another writer has 5 seconds to finish. A lock whose writer is gone, or that is over 10 minutes old, is taken over on its own. Otherwise, if no landfall writer is active, remove only the reported `.lock` directory. Never delete the config directory |
 | `local configuration … changed during this command` | Another command changed the same settings. Review local config, then retry. Finished remote work was not reverted |

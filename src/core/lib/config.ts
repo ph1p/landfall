@@ -6,7 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { expandHost } from "../traefik/redirects";
 
-import { fail } from "./term";
+import { fail, warn } from "./term";
 import { tenantRefusal } from "../tenants/policy";
 
 /**
@@ -132,8 +132,45 @@ export function writeAtomic(file: string, data: string, mode?: number) {
   const st = fs.statSync(file, { throwIfNoEntry: false });
   const real = st ? fs.realpathSync(file) : file;
   const tmp = `${real}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, data, { mode: st ? st.mode & 0o777 : (mode ?? 0o644) });
-  fs.renameSync(tmp, real);
+  try {
+    // On disk before the rename: a crash right after it leaves the new file, not an empty one.
+    const fd = fs.openSync(tmp, "w", st ? st.mode & 0o777 : (mode ?? 0o644));
+    try {
+      fs.writeFileSync(fd, data);
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.renameSync(tmp, real);
+  } catch (e) {
+    // A full disk or a failed rename leaves no stray temp file beside the config.
+    fs.rmSync(tmp, { force: true });
+    throw e;
+  }
+}
+
+/** Minutes after which a config lock is taken over whoever holds it: a config change takes milliseconds. */
+export const CONFIG_LOCK_STALE_MIN = 10;
+
+/** Why the config lock is left over from a writer that is gone, or undefined while it may still be held. */
+export function staleConfigLock(lock: string, now = Date.now()): string | undefined {
+  let owner: { pid?: unknown; at?: unknown } = {};
+  try {
+    owner = JSON.parse(fs.readFileSync(join(lock, "owner.json"), "utf8"));
+  } catch {}
+  if (Number.isInteger(owner.pid) && (owner.pid as number) > 0) {
+    try {
+      process.kill(owner.pid as number, 0);
+    } catch (e: any) {
+      // EPERM: it runs, as another user.
+      if (e.code === "ESRCH") return `its writer (pid ${owner.pid}) is gone`;
+    }
+  }
+  // No owner.json yet: the writer took the lock a moment ago, or died right then; the folder's age says which.
+  const at = typeof owner.at === "string" ? Date.parse(owner.at) : NaN;
+  const since = Number.isNaN(at) ? fs.statSync(lock, { throwIfNoEntry: false })?.mtimeMs : at;
+  if (since !== undefined && now - since > CONFIG_LOCK_STALE_MIN * 60_000) return `it is over ${CONFIG_LOCK_STALE_MIN} minutes old`;
+  return undefined;
 }
 
 /** Serialize the entire read-modify-write, not just the final rename. Never await in the mutator. */
@@ -142,15 +179,30 @@ export async function updateConfig(mutate: (cfg: Config) => unknown, timeout = 5
   const real = fs.existsSync(CONFIG_PATH) ? fs.realpathSync(CONFIG_PATH) : join(fs.realpathSync(dirname(CONFIG_PATH)), basename(CONFIG_PATH));
   const lock = real + ".lock";
   const owner = JSON.stringify({ id: randomUUID(), pid: process.pid, at: new Date().toISOString() });
-  const until = Date.now() + timeout;
+  let until = Date.now() + timeout;
+  let tookOver = false;
   for (;;) {
     try {
       fs.mkdirSync(lock, { mode: 0o700 });
       break;
     } catch (e: any) {
       if (e.code !== "EEXIST") throw e;
-      if (Date.now() >= until)
-        fail(`local config is locked: ${lock}. Check that no landfall writer is active before removing an abandoned lock; config was not saved.`);
+      if (Date.now() >= until) {
+        const why = !tookOver && staleConfigLock(lock);
+        if (!why) fail(`local config is locked: ${lock}. Check that no landfall writer is active before removing an abandoned lock; config was not saved.`);
+        // Moved aside first: of two writers that both found it stale, only one moves it, and neither removes a new lock.
+        const aside = `${lock}.stale.${randomUUID()}`;
+        try {
+          fs.renameSync(lock, aside);
+          fs.rmSync(aside, { recursive: true, force: true });
+          warn(`took over the local config lock: ${why}`);
+        } catch (e: any) {
+          if (e.code !== "ENOENT") throw e;
+        }
+        tookOver = true;
+        until = Date.now() + timeout;
+        continue;
+      }
       await delay(25);
     }
   }

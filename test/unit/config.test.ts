@@ -98,13 +98,51 @@ describe("global config transactions", () => {
     expect(fs.existsSync(CONFIG_PATH + ".lock")).toBe(false);
   });
 
-  test("an abandoned lock fails closed without age takeover", async () => {
+  test("a held lock fails closed; one whose writer is gone, or that is over 10 minutes old, is taken over", async () => {
+    const lock = CONFIG_PATH + ".lock";
+    const held = (owner?: object, mtime?: number) => {
+      fs.rmSync(lock, { recursive: true, force: true });
+      fs.mkdirSync(lock);
+      if (owner) fs.writeFileSync(join(lock, "owner.json"), JSON.stringify(owner));
+      if (mtime !== undefined) fs.utimesSync(lock, mtime, mtime);
+    };
+    const now = new Date().toISOString();
     write({ servers: {} });
-    fs.mkdirSync(CONFIG_PATH + ".lock");
-    fs.utimesSync(CONFIG_PATH + ".lock", 1, 1);
+    // A live writer (this process), and a lock taken a moment ago with no owner.json yet: refused.
+    held({ id: "x", pid: process.pid, at: now });
     await expect(updateConfig(() => {}, 30)).rejects.toThrow("Check that no landfall writer is active");
-    expect(fs.existsSync(CONFIG_PATH + ".lock")).toBe(true);
+    expect(fs.existsSync(lock)).toBe(true);
+    held();
+    await expect(updateConfig(() => {}, 30)).rejects.toThrow("Check that no landfall writer is active");
     expect(loadConfig()).toEqual({ servers: {} });
+    // Its writer's pid is gone.
+    held({ id: "x", pid: 2 ** 22 + 7, at: now });
+    await updateConfig((c) => void (c.default = "a"), 30);
+    expect(loadConfig().default).toBe("a");
+    expect(fs.existsSync(lock)).toBe(false);
+    // Over 10 minutes old: by owner.json, or by the folder when it has none.
+    held({ id: "x", pid: process.pid, at: new Date(Date.now() - 11 * 60_000).toISOString() });
+    await updateConfig((c) => void (c.default = "b"), 30);
+    held(undefined, 1);
+    await updateConfig((c) => void (c.default = "c"), 30);
+    expect(loadConfig().default).toBe("c");
+    expect(fs.readdirSync(dir).filter((f) => f.includes(".lock"))).toEqual([]);
+  });
+
+  test("a failed write leaves the config and no temp file", async () => {
+    write({ servers: {} });
+    // A folder where the config's temp file would go: the write fails.
+    const tmp = `${fs.realpathSync(CONFIG_PATH)}.${process.pid}.tmp`;
+    fs.mkdirSync(tmp);
+    await expect(updateConfig((c) => void (c.default = "x"))).rejects.toThrow();
+    fs.rmdirSync(tmp);
+    const rename = vi.spyOn(fs, "renameSync").mockImplementationOnce(() => {
+      throw Object.assign(new Error("EXDEV"), { code: "EXDEV" });
+    });
+    await expect(updateConfig((c) => void (c.default = "x"))).rejects.toThrow("EXDEV");
+    rename.mockRestore();
+    expect(loadConfig()).toEqual({ servers: {} });
+    expect(fs.readdirSync(dir).filter((f) => f.endsWith(".tmp") || f.includes(".lock"))).toEqual([]);
   });
 
   test("does not release another owner's replacement lock", async () => {
