@@ -27,4 +27,5 @@ The full list is in [Scripts, CI and AI agents](automation.md#what-cannot-be-und
 - Apart from that login, undo changes only the server. Local `~/.config/landfall` and `.landfall.json` stay as they are.
 - Overwritten files are backed up as `.<name>.landfall-<run>-<n>`; the newest 10 per file are kept.
 - Two undos on one server wait for each other. A step already undone is skipped.
+- Undo runs nothing as root while someone who cannot become root could write the journal. That means `/opt/landfall` or `journal.log` is a symlink, or is owned or writable by a user outside root, docker, sudo, wheel and admin.
 - On a group, `lf history` lists every server's runs and `lf undo <run id>` reverts a run on every server that has it ([Several servers](multi-server.md#history-and-undo)).

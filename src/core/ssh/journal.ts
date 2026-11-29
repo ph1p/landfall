@@ -137,8 +137,31 @@ export async function loginFor(s: Server, user: string): Promise<{ login: Server
   return fail(`undoing this needs root: ${me} has no passwordless sudo, and no root or admin key login works; ${ROOT_HINT}`);
 }
 
-const UNDO_STEP = String.raw`
+/**
+ * Undo shells are eval'd as root, but the journal belongs to whoever owns ROOT. That is fine while only
+ * root-equivalent users (root, docker, sudo, wheel, admin) can write it; anyone else could plant a root command.
+ */
+export const UNDO_STEP = String.raw`
+_root_like() { # _root_like <user|group> <user|group>: root, or a member of a group that can become root anyway
+  [ "$1" = root ] && return 0
+  case " $2 " in *" root "*|*" docker "*|*" sudo "*|*" wheel "*|*" admin "*) return 0 ;; esac
+  return 1
+}
+journal_trusted() {
+  [ "$(id -u)" = 0 ] || return 0
+  for _p in ${ROOT} ${JOURNAL}; do
+    [ -e "$_p" ] || continue
+    [ ! -L "$_p" ] || { echo "$_p is a symlink: lf undo runs nothing from it as root" >&2; return 1; }
+    _o=$(stat -c %U "$_p"); _g=$(stat -c %G "$_p"); _m=$(stat -c %a "$_p")
+    if ! _root_like "$_o" "$(id -nG "$_o" 2>/dev/null)" || [ $((8#$_m & 2)) != 0 ] \
+      || { [ $((8#$_m & 16)) != 0 ] && ! _root_like "$_g" "$_g"; }; then
+      echo "$_p can be written by $_o (owner) or group $_g (mode $_m), who cannot become root: lf undo runs nothing from it as root. Check its lines, then give it to root or to a member of docker or sudo, without group or other write" >&2
+      return 1
+    fi
+  done
+}
 undo_step() { # undo_step <line> <undo shell, base64>
+  journal_trusted || exit 1
   # Two undos at once must not both revert a step: the second waits here, then finds it done.
   [ -e ${ROOT}/.undo.lock ] || touch ${ROOT}/.undo.lock 2>/dev/null || true
   if [ -r ${ROOT}/.undo.lock ] && command -v flock >/dev/null 2>&1; then exec 9<${ROOT}/.undo.lock; flock 9; fi
