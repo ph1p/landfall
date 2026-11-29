@@ -272,7 +272,8 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
         return (conn = { server: group[0].server, serverName: group[0].name });
       }
       // A cloned repo's .landfall.json could name any host: never send it the source unasked. -s or --host names it.
-      const named = soleServer(project, "lf deploy");
+      // -s names one server, also one of a group (--partial): the project's server is read only without it.
+      const named = o.server ? undefined : soleServer(project, "lf deploy");
       let { name: serverName, server } = resolveServer(o.server ?? (o.host ? named : registeredServer(named)));
       if (o.host && !o.server && !project.server && !loadConfig().default) fail("--host needs --server <name> for the new server");
       const state = o.host ? "bare" : await setUpState(server);
