@@ -162,6 +162,11 @@ journal_trusted() {
     fi
   done
 }
+# Journals from before key_add/key_drop: their authorized_keys undo wrote into the user's home as root. As the owner now.
+_legacy_key() { # _legacy_key add|drop <authorized_keys> <key line>
+  _u=$(stat -c %U -- "$(dirname -- "$(dirname -- "$2")")") || return 1
+  "key_$1" "$_u" "$3"
+}
 undo_step() { # undo_step <line> <undo shell, base64>
   # Two undos at once must not both revert a step: the second waits here, then finds it done.
   [ -e ${ROOT}/.undo.lock ] || touch ${ROOT}/.undo.lock 2>/dev/null || true
@@ -180,6 +185,17 @@ undo_step() { # undo_step <line> <undo shell, base64>
 }`;
 
 /** Reverts steps newest first, each as the user that made it; stops at the first that fails. */
+/** An undo line of an older journal, as it runs today: root no longer writes a user's authorized_keys (_legacy_key). */
+export function currentUndo(undo: string): string {
+  // printf %q words: a key's spaces come escaped.
+  const word = String.raw`((?:\\.|[^\s\\])+)`;
+  const keys = String.raw`(\S+/\.ssh/authorized_keys)`;
+  const add = undo.match(new RegExp(String.raw`^printf '%s\\n' ${word} \| \$SUDO tee -a ${keys} >/dev/null$`));
+  if (add) return `_legacy_key add ${add[2]} ${add[1]}`;
+  const drop = undo.match(new RegExp(String.raw`^drop_line ${keys} ${word}$`));
+  return drop ? `_legacy_key drop ${drop[1]} ${drop[2]}` : undo;
+}
+
 export async function undoSteps(s: Server, steps: Step[]) {
   const todo = steps.filter((x) => x.undo && !x.undone).sort((a, b) => b.line - a.line);
   const groups: { group: Step[]; login: Server; sudo?: boolean }[] = [];
@@ -204,7 +220,7 @@ export async function undoSteps(s: Server, steps: Step[]) {
   if (root) await runScript(root.login, [PRELUDE, UNDO_STEP, "journal_trusted || exit 1"].join("\n"), { sudo: root.sudo });
   const used: Server[] = [s];
   for (const { group, login, sudo } of groups) {
-    const calls = group.map((x) => `undo_step ${x.line} ${shq(Buffer.from(x.undo!).toString("base64"))}`);
+    const calls = group.map((x) => `undo_step ${x.line} ${shq(Buffer.from(currentUndo(x.undo!)).toString("base64"))}`);
     // userdel refuses while landfall is still logged in as that user through a lingering ssh mux. Only then:
     // a fresh session would lose groups (docker) that an earlier undo already took away.
     if (group.some((x) => /userdel|user_del/.test(x.undo!))) await Promise.all(used.map((x) => closeMux(x)));

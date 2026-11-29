@@ -39,3 +39,24 @@ test("lf undo runs nothing as root from a journal that someone who cannot become
   expect(trusted("deploy eve 775", "deploy deploy 644")).toMatch(/group eve/);
   expect(trusted("deploy deploy 755", "deploy deploy 644", { link: true })).toMatch(/symlink/);
 });
+
+test("an older journal's authorized_keys undo runs as the home's owner, not as root", async () => {
+  const { currentUndo } = await import("../../src/core/ssh/journal");
+  // The lines addKey and removeKey recorded before key_add/key_drop, as bash wrote them.
+  const old = (kind: string) =>
+    spawnSync("bash", ["-c", kind], {
+      env: { ...process.env, KEY: "ssh-ed25519 AAAAC3Nz anna@laptop", f: "/home/anna/.ssh/authorized_keys" },
+    }).stdout.toString();
+  const readd = old(`printf '%s' "printf '%s\\n' $(printf %q "$KEY") | \\$SUDO tee -a $(printf %q "$f") >/dev/null"`);
+  const drop = old(`printf '%s' "drop_line $(printf %q "$f") $(printf %q "$KEY")"`);
+  expect(readd).toContain("| $SUDO tee -a /home/anna/.ssh/authorized_keys");
+  const run = (undo: string) =>
+    spawnSync("bash", [
+      "-c",
+      `stat() { echo anna; }\nkey_add() { echo "add $1 [$2]"; }\nkey_drop() { echo "drop $1 [$2]"; }\n${UNDO_STEP}\n${currentUndo(undo)}`,
+    ]).stdout.toString();
+  expect(run(readd)).toBe("add anna [ssh-ed25519 AAAAC3Nz anna@laptop]\n");
+  expect(run(drop)).toBe("drop anna [ssh-ed25519 AAAAC3Nz anna@laptop]\n");
+  // Anything else runs as it was recorded.
+  expect(currentUndo("drop_line /etc/hosts 1.2.3.4\\ x")).toBe("drop_line /etc/hosts 1.2.3.4\\ x");
+});
