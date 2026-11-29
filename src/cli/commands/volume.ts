@@ -66,12 +66,13 @@ export const volumeList = defineCommand({
     ]);
     // Deployed before sites kept them in their folder: the next deploy moves them there.
     const inDocker = vols.filter((v) => !v.dir).map((v) => v.key);
-    if (vols.length > inDocker.length) console.error(c.dim(`\nfiles in ${siteDir(site)}/volumes/<volume>`));
-    if (inDocker.length) console.error(c.dim(`${vols.length > inDocker.length ? "" : "\n"}in Docker's own storage: ${inDocker.join(", ")}`));
-    console.error(c.dim(`\nscheduled backups: ${schedule ?? "none (lf volume backup --schedule daily)"}`));
+    if (vols.length > inDocker.length) console.log(c.dim(`\nfiles in ${siteDir(site)}/volumes/<volume>`));
+    if (inDocker.length) console.log(c.dim(`${vols.length > inDocker.length ? "" : "\n"}in Docker's own storage: ${inDocker.join(", ")}`));
+    // Where the files live, the schedule and its last run are facts about the site: stdout, as the table.
+    console.log(c.dim(`\nscheduled backups: ${schedule ?? "none (lf volume backup --schedule daily)"}`));
     if (lastRun?.failed.length)
       warn(`the last scheduled backup (${ago(lastRun.time)}) failed for ${lastRun.failed.join(", ")}: see ${siteDir(site)}/backups/backup.log`);
-    else if (lastRun) console.error(c.dim(`last run ${ago(lastRun.time)}: ok`));
+    else if (lastRun) console.log(c.dim(`last run ${ago(lastRun.time)}: ok`));
     if (backups.length) {
       console.log(`\n${c.dim(`backups in ${siteDir(site)}/backups:`)}`);
       table(backups.map((b) => [b.file, bytes(b.size), c.dim(ago(b.time))]));
