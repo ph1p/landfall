@@ -127,7 +127,7 @@ describe("no terminal to ask", () => {
     await expect(askSecret("Password for anna:", secretSources("password"))).rejects.toThrow(
       'missing value for "Password for anna:" (no TTY; --password-stdin or $LANDFALL_SECRET_PASSWORD)',
     );
-    await expect(askSecret("value:")).rejects.toThrow("(no TTY; pass it as a flag)");
+    await expect(askSecret("value:")).rejects.toThrow("(no TTY; see --help for its -stdin option)");
   });
 
   test("a file that exists is not overwritten without -y; a new one needs no question", async () => {

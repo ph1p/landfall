@@ -129,7 +129,7 @@ export { ago } from "./ago";
 export const secretSources = (option: string) => `--${option}-stdin or $LANDFALL_SECRET_${option.toUpperCase().replace(/-/g, "_")}`;
 
 /** Like ask, but nothing is echoed. `how` says how to give the value without a terminal (secretSources). */
-export async function askSecret(question: string, how = "pass it as a flag"): Promise<string> {
+export async function askSecret(question: string, how = "see --help for its -stdin option"): Promise<string> {
   if (assumeYes || !process.stdin.isTTY) fail(`missing value for "${question}" (no TTY; ${how})`);
   process.stderr.write(`${c.blue("?")} ${question} `);
   const stdin = process.stdin;
