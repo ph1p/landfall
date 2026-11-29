@@ -122,6 +122,10 @@ describe("the server's side", () => {
     expect(s).toMatch(/record "authorized key \$MARK/);
     expect(s).toMatch(/record "removed the CI key \$MARK/);
     expect(s).toContain("@@hostkeys");
+    // Written as the key's owner, never through root's tee.
+    expect(s).toMatch(/key_add "\$KEY_USER" "\$KEY"/);
+    expect(s).toMatch(/key_drop "\$KEY_USER" "\$line"/);
+    expect(s.slice(s.lastIndexOf("home=$(home_of"))).not.toMatch(/\$SUDO tee/);
     expect(s).not.toMatch(/BEGIN OPENSSH|ssh-ed25519 AAAA/);
   });
 

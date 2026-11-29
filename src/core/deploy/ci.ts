@@ -311,20 +311,17 @@ export function ciKeyScript(): string {
     String.raw`
 home=$(home_of "$KEY_USER")
 [ -n "$home" ] || { log "no user $KEY_USER"; exit 1; }
-f="$home/.ssh/authorized_keys"
-old=$($SUDO grep -F -- " $MARK" "$f" 2>/dev/null || true)
+# Read and written as $KEY_USER (key_add, key_drop): a symlink in their home cannot point root at another file.
+old=$(as_owner "$KEY_USER" "$_KEY_SH"'grep -F -- " $2" "$f" 2>/dev/null || true' "$home" "$MARK")
 while IFS= read -r line; do
   case "$line" in *" $MARK") ;; *) continue ;; esac
   [ "$line" != "$KEY" ] || continue
-  drop_line "$f" "$line"
-  record "removed the CI key $MARK of $KEY_USER" "printf '%s\n' $(printf %q "$line") | \$SUDO tee -a $(printf %q "$f") >/dev/null"
+  key_drop "$KEY_USER" "$line"
+  record "removed the CI key $MARK of $KEY_USER" "key_add $(printf %q "$KEY_USER") $(printf %q "$line")"
 done <<<"$old"
-if [ -n "$KEY" ] && ! $SUDO grep -qxF -- "$KEY" "$f" 2>/dev/null; then
-  $SUDO mkdir -p "$home/.ssh"; $SUDO chmod 700 "$home/.ssh"
-  printf '%s\n' "$KEY" | $SUDO tee -a "$f" >/dev/null
-  g=$(id -gn "$KEY_USER" 2>/dev/null || echo "$KEY_USER")
-  $SUDO chown "$KEY_USER:$g" "$home/.ssh" "$f"; $SUDO chmod 600 "$f"
-  record "authorized key $MARK for $KEY_USER" "drop_line $(printf %q "$f") $(printf %q "$KEY")"
+if [ -n "$KEY" ]; then
+  key_add "$KEY_USER" "$KEY"
+  [ "$KEY_NEW" = 0 ] || record "authorized key $MARK for $KEY_USER" "key_drop $(printf %q "$KEY_USER") $(printf %q "$KEY")"
 fi
 echo @@hostkeys
 cat /etc/ssh/ssh_host_*_key.pub 2>/dev/null || true
