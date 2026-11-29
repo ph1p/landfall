@@ -146,22 +146,28 @@ describe("ui server http", () => {
     const s = createServer(listener((r) => bodyJson(r).then(json, (e) => failure(e))));
     await new Promise<void>((ok) => s.listen(0, "127.0.0.1", ok));
     const at = (s.address() as AddressInfo).port;
+    let answered = false;
     const answer = (write: (c: ReturnType<typeof request>) => void) =>
       new Promise<{ status: number; text: string }>((done, fail) => {
+        answered = false;
         const c = request({ host: "127.0.0.1", port: at, path: "/api/jobs", method: "POST" }, (res) => {
+          answered = true;
           let text = "";
           res.on("data", (x) => (text += x));
           res.on("end", () => done({ status: res.statusCode!, text }));
         });
         // The server closes the connection once it answered: a write after that may fail.
-        c.on("error", fail);
+        c.on("error", (e) => !answered && fail(e));
         write(c);
       });
-    // No content-length: node sends it chunked.
-    const big = await answer((c) => {
+    // No content-length: node sends it chunked. Chunk by chunk, until the server answers.
+    const big = await answer(async (c) => {
       const chunk = "x".repeat(64 * 1024);
-      for (let i = 0; i < 20; i++) c.write(chunk);
-      c.end();
+      for (let i = 0; i < 20 && !answered; i++) {
+        c.write(chunk);
+        await new Promise((r) => setTimeout(r, 5));
+      }
+      if (!answered) c.end();
     });
     expect(big.status).toBe(413);
     expect(big.text).toContain("request too large");

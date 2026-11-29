@@ -13,6 +13,13 @@ import { stopJobs, type JobArgsPolicy } from "./jobs";
 /** Server reads still running, by path and query. */
 const reads = new Map<string, Promise<Response>>();
 
+/** The same read asked again while it runs (a poll, a second tab): one ssh run answers both, each with its own copy. */
+export function sharedRead(key: string, answer: () => Promise<Response>): Promise<Response> {
+  let read = reads.get(key);
+  if (!read) reads.set(key, (read = answer().finally(() => reads.delete(key))));
+  return read.then((r) => r.clone());
+}
+
 /** webUi's port when none is given; taken by something else, the next free one after it. */
 const DEFAULT_PORT = 4777;
 
@@ -35,11 +42,7 @@ export async function webUi(o: { port?: number; open: boolean; args: JobArgsPoli
     if (url.pathname.startsWith("/api/")) {
       const answer = () => api(req, url.pathname.slice(5).split("/").filter(Boolean).map(decodeURIComponent), o.args).catch((e) => failure(e));
       if (req.method !== "GET" || !url.pathname.startsWith("/api/servers/")) return answer();
-      // The same read asked again while it runs (a poll, a second tab): one ssh run answers both.
-      const key = url.pathname + url.search;
-      let read = reads.get(key);
-      if (!read) reads.set(key, (read = answer().finally(() => reads.delete(key))));
-      return (await read).clone();
+      return sharedRead(url.pathname + url.search, answer);
     }
     return new Response("not found", { status: 404 });
   };
