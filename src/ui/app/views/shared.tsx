@@ -8,6 +8,7 @@ import { Star as StarIcon } from "lucide-react";
 import { bytes as size, duration, ms, pct } from "../../../core/lib/format";
 import { isUp, statusKind } from "../../../core/site/status";
 import { stampSummary } from "../../../core/lib/version";
+import { count } from "./traffic/chart";
 import { providerDialog } from "./flows/server-dialogs";
 
 export { bytes as size, pct } from "../../../core/lib/format";
@@ -206,8 +207,6 @@ export const sections = (n: string): typeof SECTIONS => {
   }
   return out;
 };
-
-const count = (v: number) => v.toLocaleString();
 
 /** A traffic summary's cells: requests, 4xx, 5xx, p50, p95 and bytes sent. */
 export function TrafficCells({ x }: { x: Summary }) {

@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { REPORT, secretEnv } from "./term";
 import { encodeJobInput, JOB_INPUT } from "./job-input";
+import { MAX_LINES } from "./job-limits";
 
 /** How to start this landfall again: node with the same flags (tsx loader in dev) and entry script. */
 const self = (): string[] => [process.execPath, ...process.execArgv, process.argv[1]];
@@ -69,7 +70,6 @@ export function exitWithParent() {
   }, 1000).unref();
 }
 
-const MAX_LINES = 5000;
 const MAX_LINE = 10_000;
 /** Characters of output a job keeps in all: 5000 long lines would be 50 MB, for each of up to 50 jobs. */
 const MAX_OUTPUT = 2 * 1024 ** 2;

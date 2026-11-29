@@ -321,13 +321,13 @@ async function shared<T>(s: Server, run: () => Promise<T>): Promise<T> {
 // polling web UI never lets happen. So a script first compares its groups with the user's, before it changes anything.
 const STALE = "landfall:stale";
 const STALE_CODE = 213;
-/** `say`: with the marker on stderr, where landfall reads stderr; else it would only show on the user's screen. */
 /**
  * bash -s reads the script from stdin as it runs, so a command in it that reads stdin (ssh, docker exec, read)
  * would eat the rest of the script. One { } group is parsed whole before it runs, and its stdin is /dev/null.
  */
 export const stdinSafe = (body: string, head = "") => `${head}\n{\n${body}\n} </dev/null\n`;
 
+/** `say`: with the marker on stderr, where landfall reads stderr; else it would only show on the user's screen. */
 const staleCheck = (say: boolean) =>
   `if [ "$(id -u)" -ne 0 ]; then _have=" $(id -G) "; for _g in $(id -G "$(id -un)" 2>/dev/null || true); do case "$_have" in *" $_g "*) ;; *) ${say ? `echo ${STALE} >&2; ` : ""}exit ${STALE_CODE} ;; esac; done; unset _have _g; fi`;
 

@@ -1,4 +1,5 @@
 import { startJob, type Job } from "../../core/lib/job";
+import { MAX_JOBS } from "../../core/lib/job-limits";
 import { newRunId } from "../../core/ssh/ssh";
 import { bodyJson, failure, json } from "./http";
 import { jobCwd } from "./local";
@@ -43,7 +44,6 @@ export interface JobArgsPolicy {
   mask(argv: string[]): string[];
 }
 
-const MAX_JOBS = 50;
 /** Jobs running at once: each is a process with its own ssh connections. */
 const MAX_RUNNING = 20;
 const jobs = new Map<string, WebJob>();

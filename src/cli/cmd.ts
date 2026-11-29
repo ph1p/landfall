@@ -155,11 +155,17 @@ export function tokenize(cmd: Command, argv: string[]) {
   return { ...parsed, rest };
 }
 
+/** The options that read stdin: --*-stdin, and --dotenv -. */
+export const stdinReaders = (values: Record<string, unknown>) => [
+  ...Object.keys(values).filter((k) => k.endsWith("-stdin") && values[k] === true),
+  ...(values.dotenv === "-" ? ["dotenv -"] : []),
+];
+
 export function parse(cmd: Command, argv: string[]) {
   try {
     const { values, positionals, rest } = tokenize(cmd, argv);
     // stdin can be read once: two options that read it would see the same text.
-    const stdin = [...Object.keys(values).filter((k) => k.endsWith("-stdin") && values[k] === true), ...(values.dotenv === "-" ? ["dotenv -"] : [])];
+    const stdin = stdinReaders(values);
     if (stdin.length > 1) throw new Error(`--${stdin.join(" and --")} both read stdin: give one of them, the other as a file or a flag`);
     return { values: values as Record<string, any>, positionals, rest };
   } catch (e: any) {
@@ -195,14 +201,13 @@ export const maskFlag = (name: string, v: string, hidden = "…") => (secretFlag
 
 /** The command as the server journal shows it: flags too, but never values that may be secrets. */
 export function journalCmd(cmd: Pick<Command, "name" | "options">, positionals: string[], values: Record<string, unknown>): string {
-  const mask = (v: string) => maskArg(v);
   const flags = Object.entries(values).flatMap(([k, v]): string[] => {
     if (k === "server" || k === "yes" || k === "help" || k === "environment" || v === undefined || v === cmd.options?.[k]?.default) return [];
     if (v === false) return [`--no-${k}`];
     if (v === true) return [`--${k}`];
     return (Array.isArray(v) ? v : [v]).map((x) => `--${k} ${maskFlag(k, String(x))}`);
   });
-  return [cmd.name, ...positionals.map(mask), ...flags].join(" ");
+  return [cmd.name, ...positionals.map((v) => maskArg(v)), ...flags].join(" ");
 }
 
 /** --follow/--tail, shared by `logs` and `traefik logs`. */

@@ -1,4 +1,4 @@
-import { maskArg, maskFlag, tokenize } from "./cmd";
+import { maskArg, maskFlag, stdinReaders, tokenize } from "./cmd";
 import { find } from "./registry";
 import { CliError } from "../core/lib/term";
 
@@ -17,7 +17,7 @@ function jobArgs(argv: string[]) {
 /** The envelope owns stdin. A local dotenv filename still works; direct terminal stdin is unchanged. */
 export function validateJobArgs(argv: string[]) {
   const { parsed } = jobArgs(argv);
-  if (parsed.values.dotenv === "-" || Object.keys(parsed.values).some((k) => k.endsWith("-stdin") && parsed.values[k] === true)) {
+  if (stdinReaders(parsed.values).length) {
     throw new CliError("dashboard jobs cannot read command stdin; use a dotenv filename or the dashboard's password/value fields");
   }
 }

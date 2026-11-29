@@ -1,12 +1,10 @@
 import { S, http, render } from "./store";
 import type { Job, JobInfo } from "./jobs";
+import { MAX_JOBS, MAX_LINES } from "../../../core/lib/job-limits";
+
+export { MAX_LINES };
 
 // ---- following a job's output: the transport under the job panel ---------
-
-/** As many lines as the server keeps of a job: a long one must not grow the page without end. */
-export const MAX_LINES = 5000;
-/** As many jobs as the server keeps (MAX_JOBS in src/ui/server/jobs.ts): older ones are gone there too. */
-export const MAX_JOBS = 50;
 
 /** Put an event's lines in place: `from` counts the job's lines from its start, the ones the server cut included. */
 export function addLines(j: Pick<Job, "lines" | "base">, from: number, lines: string[]) {
