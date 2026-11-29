@@ -25,6 +25,7 @@ Setup shows its changes and asks once (`-y` skips this). It checks key login **b
 - dnf, yum, zypper: Docker and rsync. Their base repositories have no ufw or fail2ban.
 - fail2ban: apt only, where ssh passwords stay on (`--no-harden`); with keys only there is nothing to guess. Add it later with `lf harden fail2ban`.
 - AWS, Google Cloud, Azure, Oracle Cloud, Alibaba Cloud: no ufw (see [Cloud providers](#cloud-providers)).
+- Where the system has no compose plugin, setup downloads the newest one from Docker's GitHub releases. It checks the file against the release's `.sha256` and stops on a mismatch.
 
 #### Deploy without setting up first
 

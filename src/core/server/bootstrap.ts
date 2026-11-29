@@ -45,8 +45,22 @@ export const COMPOSE_INSTALL = String.raw`
 compose_install() {
   arch=$(uname -m); case "$arch" in armv7l) arch=armv7 ;; armv6l) arch=armv6 ;; esac
   f=${COMPOSE_PLUGIN}
+  command -v sha256sum >/dev/null || command -v shasum >/dev/null || { log "neither sha256sum nor shasum is installed: cannot check the docker compose download"; return 1; }
+  # The tag first, so the binary and its checksum come from the same release.
+  rel=https://github.com/docker/compose/releases
+  tag=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$rel/latest") || return 1
+  tag=$(basename "$tag")
+  case "$tag" in v[0-9]*) ;; *) log "could not tell the latest docker compose release ($tag)"; return 1 ;; esac
+  url="$rel/download/$tag/docker-compose-linux-$arch"
+  want=$(curl -fsSL "$url.sha256" | awk '{ print $1 }') || return 1
   $SUDO mkdir -p "$(dirname $f)" || return 1
-  $SUDO curl -fsSL -o $f.new "https://github.com/docker/compose/releases/latest/download/docker-compose-linux-$arch" || { $SUDO rm -f $f.new; return 1; }
+  $SUDO curl -fsSL -o $f.new "$url" || { $SUDO rm -f $f.new; return 1; }
+  have=$({ sha256sum $f.new 2>/dev/null || shasum -a 256 $f.new; } | awk '{ print $1 }')
+  if [ -z "$want" ] || [ "$have" != "$want" ]; then
+    $SUDO rm -f $f.new
+    log "docker compose $tag: the download does not match its published sha256 (want $want, got $have)"
+    return 1
+  fi
   $SUDO chmod 755 $f.new
   # A dot name: docker reads every docker-* file there as a plugin, and lists the backup as a broken one.
   b="$(dirname $f)/.docker-compose.landfall-$LANDFALL_RUN"
@@ -127,6 +141,8 @@ if ! command -v docker >/dev/null 2>&1; then
     dnf:rocky|dnf:almalinux|dnf:ol|dnf:centos) $SUDO dnf -y -q install dnf-plugins-core >/dev/null \
       && $SUDO dnf config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo >/dev/null \
       && $SUDO dnf -y install docker-ce docker-ce-cli containerd.io docker-compose-plugin >&2 ;;
+    # Docker publishes no checksum for this script: trust rests on TLS to get.docker.com. The packages it
+    # installs come from Docker's repo and are checked against its GPG key by the package manager.
     *) curl -fsSL https://get.docker.com | $SUDO sh >&2 ;;
   esac
   # Docker's script installs with apt-get itself and leaves its .debs in the cache.
