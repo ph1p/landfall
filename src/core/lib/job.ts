@@ -1,5 +1,4 @@
 import { spawn } from "node:child_process";
-import { askpassEnv } from "../ssh/login";
 import { REPORT } from "./term";
 import { encodeJobInput, JOB_INPUT } from "./job-input";
 
@@ -12,7 +11,7 @@ export const secretEnv = (flag: string) => `LANDFALL_SECRET_${flag.toUpperCase()
 export interface Job {
   argv: string[];
   lines: string[];
-  /** Lines cut from the front to stay under MAX_LINES: lines[0] is line number `dropped`. */
+  /** Lines cut from the front to stay under MAX_LINES and MAX_OUTPUT: lines[0] is line number `dropped`. */
   dropped: number;
   /** Exit code once finished; null if it was stopped. */
   code?: number | null;
@@ -73,7 +72,21 @@ export function exitWithParent() {
 
 const MAX_LINES = 5000;
 const MAX_LINE = 10_000;
+/** Characters of output a job keeps in all: 5000 long lines would be 50 MB, for each of up to 50 jobs. */
+const MAX_OUTPUT = 2 * 1024 ** 2;
 const clip = (l: string) => (l.length > MAX_LINE ? l.slice(0, MAX_LINE) + "…" : l);
+
+/**
+ * Cut lines from the front of `job.lines` until at most `max.lines` lines of at most `max.chars` characters
+ * in all are left (the last line always stays), counting them in `dropped`. `size`: the characters lines
+ * holds now, one more per line; returns it after the cut.
+ */
+export function trimOutput(job: Pick<Job, "lines" | "dropped">, size: number, max = { lines: MAX_LINES, chars: MAX_OUTPUT }): number {
+  let cut = 0;
+  while (cut < job.lines.length - 1 && (job.lines.length - cut > max.lines || size > max.chars)) size -= job.lines[cut++].length + 1;
+  if (cut) job.dropped += job.lines.splice(0, cut).length;
+  return size;
+}
 
 /**
  * Run `lf <argv>` as a child with piped output and no terminal, so it never
@@ -86,9 +99,9 @@ export function startJob(
 ): Job {
   const input = encodeJobInput(argv, opts.sudoPassword);
   const env: Record<string, string | undefined> = { ...process.env, NO_COLOR: "1", LANDFALL_REPORT: "1", LANDFALL_PARENT: String(process.pid), ...opts.env };
-  if (opts.password) {
-    Object.assign(env, askpassEnv(opts.password));
-  }
+  // Only the password, where loginPassword reads it: the job sets up SSH_ASKPASS for the one ssh-copy-id that
+  // needs it (ensureKeyLogin), so no other ssh it runs is forced through the askpass helper.
+  if (opts.password) env.LANDFALL_PASSWORD = opts.password;
   // Own process group, so stopping it also stops the ssh it started (e.g. `logs -f`).
   const child = spawn(self()[0], [...self().slice(1), JOB_INPUT], { stdio: ["pipe", "pipe", "pipe"], env, cwd: opts.cwd, detached: true });
   child.stdin?.on("error", () => {}).end(input);
@@ -108,6 +121,12 @@ export function startJob(
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const changed = () => (timer ??= setTimeout(() => ((timer = undefined), onChange()), 50));
+  // Characters job.lines holds, one more per line (trimOutput).
+  let size = 0;
+  const add = (l: string) => {
+    job.lines.push(l);
+    size = trimOutput(job, size + l.length + 1);
+  };
   const reader = () => {
     let rest = "";
     return {
@@ -124,12 +143,11 @@ export function startJob(
             } catch {}
             continue;
           }
-          job.lines.push(clip(p.slice(p.lastIndexOf("\r", p.length - 2) + 1).replace(/\r$/, "")));
+          add(clip(p.slice(p.lastIndexOf("\r", p.length - 2) + 1).replace(/\r$/, "")));
         }
-        if (job.lines.length > MAX_LINES) job.dropped += job.lines.splice(0, job.lines.length - MAX_LINES).length;
         changed();
       },
-      flush: () => rest && job.lines.push(clip(rest)),
+      flush: () => rest && add(clip(rest)),
     };
   };
   const out = reader();
@@ -137,7 +155,7 @@ export function startJob(
   child.stdout!.setEncoding("utf8").on("data", out.push);
   child.stderr!.setEncoding("utf8").on("data", err.push);
   child.on("error", (e) => {
-    job.lines.push(`error: ${e.message}`);
+    add(`error: ${e.message}`);
     job.code = 1;
     onChange();
   });

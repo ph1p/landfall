@@ -107,6 +107,8 @@ On a server where you are a [tenant](tenants.md), the web UI shows only what a t
 - **Local only:** listens on `127.0.0.1`, refuses a foreign `Host` or `Origin`.
 - **Port:** a second `lf ui` only opens the page. If port 4777 is taken, it uses the next free one; an explicit `--port` fails instead.
 - **Limits:** at most 20 commands run at once.
+- **Output:** each command keeps its last 5000 lines, at most about 2 MB. Older lines are dropped.
+- **Passwords:** a failed command keeps the passwords it ran with for 10 minutes, for **Do it anyway (--force)** or **Give the sudo password**. A command that succeeds or is stopped forgets them at once.
 - **Arguments:** go to the `lf` subprocess through a private, lossless stdin envelope, never its command line. Command text masks passwords and env/secret values; command output can still contain sensitive data.
 - **stdin:** UI jobs cannot read command stdin (`--dotenv -` / `--password-stdin`). Use a dotenv filename or the UI's password/value fields. Terminal commands keep their stdin options.
 - **sudo password:** when sudo needs a password (what `-K` asks for in a terminal), the job offers **Give the sudo password**. It reruns the command with the password in the stdin envelope, for that run only: not stored, not in the command line.
