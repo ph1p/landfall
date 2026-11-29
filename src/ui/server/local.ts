@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { configDir, expandHome } from "../../core/lib/config";
+import { CliError } from "../../core/lib/term";
 import { detectProject } from "../../core/deploy/projects";
 
 /** A folder on this machine, its subfolders, and what `lf deploy` would make of it. */
@@ -56,10 +57,10 @@ export function pruneUploads() {
 export async function receiveUpload(form: FormData) {
   pruneUploads();
   const files = form.getAll("file").filter((f): f is File => f instanceof File);
-  if (!files.length) throw new Error("no files in the upload");
+  if (!files.length) throw new CliError("no files in the upload");
   // One path per file, in order: any other count would put files under each other's names.
   const paths = form.getAll("path").map(String);
-  if (paths.length && paths.length !== files.length) throw new Error("the upload's paths do not match its files");
+  if (paths.length && paths.length !== files.length) throw new CliError("the upload's paths do not match its files");
   const root = fs.mkdtempSync(join(UPLOADS, "u-"));
   try {
     return await unpack(root, files, paths);
@@ -88,12 +89,12 @@ async function unpack(root: string, files: File[], paths: string[]) {
     // unzip and tar both refuse entries that climb out with ../, but a link could still point
     // anywhere (and a later entry be written through it): archives with links are refused.
     const zip = /\.zip$/i.test(file);
-    if (hasLinks(file, zip)) throw new Error(`${files[0].name} contains symlinks or hard links: upload the folder instead`);
-    if (unpackedSize(file, zip) > MAX_UNPACKED) throw new Error(`${files[0].name} unpacks to more than ${MAX_UNPACKED / 1024 ** 3} GB`);
+    if (hasLinks(file, zip)) throw new CliError(`${files[0].name} contains symlinks or hard links: upload the folder instead`);
+    if (unpackedSize(file, zip) > MAX_UNPACKED) throw new CliError(`${files[0].name} unpacks to more than ${MAX_UNPACKED / 1024 ** 3} GB`);
     const r = zip ? spawnSync("unzip", ["-q", file, "-d", out]) : spawnSync("tar", ["-xf", file, "-C", out]);
     if (r.error || r.status !== 0) {
       const t = zip ? spawnSync("tar", ["-xf", file, "-C", out]) : r;
-      if (t.error || t.status !== 0) throw new Error(`could not unpack ${files[0].name}`);
+      if (t.error || t.status !== 0) throw new CliError(`could not unpack ${files[0].name}`);
     }
     fs.rmSync(file);
     dropLinks(out);
@@ -117,7 +118,7 @@ function hasLinks(file: string, zip: boolean): boolean {
   };
   // macOS tar (bsdtar) lists zips too; Linux has zipinfo.
   const out = zip ? (list("zipinfo", [file]) ?? list("tar", ["-tvf", file])) : list("tar", ["-tvf", file]);
-  if (out === undefined) throw new Error(`could not read ${file.split("/").pop()}`);
+  if (out === undefined) throw new CliError(`could not read ${file.split("/").pop()}`);
   return out.split("\n").some((l) => /^[lh]/.test(l) || / link to /.test(l));
 }
 
@@ -131,7 +132,7 @@ function unpackedSize(file: string, zip: boolean): number {
     return r.error || r.status !== 0 ? undefined : Number(r.stdout.trim());
   };
   const n = zip ? count('unzip -p "$1"') || count('tar -xOf "$1"') : count('tar -xOf "$1"');
-  if (n === undefined || Number.isNaN(n)) throw new Error(`could not read ${file.split("/").pop()}`);
+  if (n === undefined || Number.isNaN(n)) throw new CliError(`could not read ${file.split("/").pop()}`);
   return n;
 }
 
@@ -158,6 +159,6 @@ function countFiles(dir: string): number {
 /** A job's working folder: an existing absolute directory. */
 export function jobCwd(cwd: unknown): string | undefined {
   if (cwd === undefined || cwd === null || cwd === "") return undefined;
-  if (typeof cwd !== "string" || !isAbsolute(cwd) || !isDir(cwd)) throw new Error("cwd must be an existing folder");
+  if (typeof cwd !== "string" || !isAbsolute(cwd) || !isDir(cwd)) throw new CliError("cwd must be an existing folder");
   return cwd;
 }

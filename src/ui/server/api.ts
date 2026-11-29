@@ -2,6 +2,7 @@ import { serverNetworks } from "../../core/server/network";
 import { pluginContext, pluginNamed, pluginsView } from "../../core/plugins/plugins";
 import { panelView } from "../../core/plugins/plugin-api";
 import { updateCommand, VERSION } from "../../core/lib/version";
+import { CliError } from "../../core/lib/term";
 import { DOMAIN, LOGIN_NAME, MIN_PASSWORD, loadConfig, resolveServer, type Server } from "../../core/lib/config";
 import { loadProject, tenantIn } from "../../core/lib/project";
 import { ENV_NAME } from "../../core/site/env-vars";
@@ -259,7 +260,7 @@ export async function api(req: Request, path: string[], policy: JobArgsPolicy): 
   // envs adds what runs in each environment (lf refs --json), which reads the servers and takes longer: the pipeline's one request.
   if (what === "git" && method === "GET") {
     const cwd = jobCwd(q.get("path") ?? "");
-    if (!cwd) throw new Error("path is required");
+    if (!cwd) throw new CliError("path is required");
     const g = await gitView(cwd);
     if (name === "envs") return json({ ...g, envs: (await refsView(cwd, undefined, g)).envs });
     return json(g);
@@ -267,13 +268,13 @@ export async function api(req: Request, path: string[], policy: JobArgsPolicy): 
   // What lf ci init would write and set (lf ci init --dry-run --json): the CI wizard's preview.
   if (what === "ci" && method === "GET") {
     const cwd = jobCwd(q.get("path") ?? "");
-    if (!cwd) throw new Error("path is required");
+    if (!cwd) throw new CliError("path is required");
     return json(await ciView(cwd, q.get("forge") || undefined));
   }
   // What lf exposure check would report: risky files the upload would send, published compose ports. The deploy dialog shows it.
   if (what === "exposure" && method === "GET") {
     const cwd = jobCwd(q.get("path") ?? "");
-    if (!cwd) throw new Error("path is required");
+    if (!cwd) throw new CliError("path is required");
     return json(await checkProject(cwd));
   }
   if (what === "image-folder" && method === "POST") return json({ path: emptyFolder() });

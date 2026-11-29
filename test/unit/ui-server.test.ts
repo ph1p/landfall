@@ -2,13 +2,16 @@ import { createServer, request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { guard } from "../../src/ui/server/auth";
-import { bodyLimit, listener } from "../../src/ui/server/http";
+import { bodyJson, bodyLimit, failure, json, listener } from "../../src/ui/server/http";
 
 const SECRET = "s".repeat(48);
 const req = (path: string, headers: Record<string, string> = {}, method = "GET") =>
   new Request(`http://127.0.0.1:4777${path}`, { method, headers: { host: "127.0.0.1:4777", ...headers } });
 /** The cookie the login link sets. */
-const login = () => guard(req(`/login?t=${SECRET}`), SECRET)!.headers.get("set-cookie")!.split(";")[0];
+const login = () =>
+  guard(req(`/login?t=${SECRET}`), SECRET)!
+    .headers.get("set-cookie")!
+    .split(";")[0];
 let loggedIn: { cookie: string };
 
 describe("ui server guard", () => {
@@ -56,7 +59,9 @@ describe("ui server guard", () => {
     vi.resetModules();
     const fresh = (await import("../../src/ui/server/auth")).guard;
     expect(fresh(req("/", { cookie }), SECRET)?.status).toBe(401);
-    const again = fresh(req(`/login?t=${SECRET}`), SECRET)!.headers.get("set-cookie")!.split(";")[0];
+    const again = fresh(req(`/login?t=${SECRET}`), SECRET)!
+      .headers.get("set-cookie")!
+      .split(";")[0];
     expect(fresh(req("/", { cookie: again }), SECRET)).toBeUndefined();
   });
 
@@ -135,6 +140,35 @@ describe("ui server http", () => {
   test("a body past the limit is refused up front", async () => {
     const r = await send("/api/upload/../jobs", "x", { "content-length": 2 * 1024 ** 2 });
     expect(r.status).toBe(413);
+  });
+
+  test("a chunked body past the limit is refused as too large; one that is not JSON as a bad request", async () => {
+    const s = createServer(listener((r) => bodyJson(r).then(json, (e) => failure(e))));
+    await new Promise<void>((ok) => s.listen(0, "127.0.0.1", ok));
+    const at = (s.address() as AddressInfo).port;
+    const answer = (write: (c: ReturnType<typeof request>) => void) =>
+      new Promise<{ status: number; text: string }>((done, fail) => {
+        const c = request({ host: "127.0.0.1", port: at, path: "/api/jobs", method: "POST" }, (res) => {
+          let text = "";
+          res.on("data", (x) => (text += x));
+          res.on("end", () => done({ status: res.statusCode!, text }));
+        });
+        // The server closes the connection once it answered: a write after that may fail.
+        c.on("error", fail);
+        write(c);
+      });
+    // No content-length: node sends it chunked.
+    const big = await answer((c) => {
+      const chunk = "x".repeat(64 * 1024);
+      for (let i = 0; i < 20; i++) c.write(chunk);
+      c.end();
+    });
+    expect(big.status).toBe(413);
+    expect(big.text).toContain("request too large");
+    const bad = await answer((c) => c.end("{nope"));
+    expect(bad.status).toBe(400);
+    expect(bad.text).toContain("not JSON");
+    s.close();
   });
 });
 
