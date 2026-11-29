@@ -5,23 +5,8 @@
 import fs from "node:fs";
 import { join } from "node:path";
 import { firewallState } from "../server/firewall";
-import {
-  CONFIG_PATH,
-  configDir,
-  DEFAULT_KEEP,
-  expandHome,
-  gitRules,
-  isTunnelOnly,
-  loadConfig,
-  projectFor,
-  readProjectFiles,
-  PROJECT_FILE,
-  resolveServer,
-  projectGroup,
-  tildify,
-  type ProjectConfig,
-  type Server,
-} from "../lib/config";
+import { CONFIG_PATH, configDir, DEFAULT_KEEP, expandHome, isTunnelOnly, loadConfig, resolveServer, tildify, type Server } from "../lib/config";
+import { gitRules, projectFor, readProjectFiles, PROJECT_FILE, projectGroup, type ProjectConfig } from "../lib/project";
 import { currentRelease, type ReleaseGit } from "../site/meta";
 import { git, inCheckout, listRefs, repoInfo, type RepoInfo } from "../deploy/git";
 import { loadProjects } from "../deploy/remembered";

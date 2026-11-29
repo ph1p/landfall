@@ -1,6 +1,6 @@
 import { posix } from "node:path";
 import { defineCommand, serverOpt } from "../cmd";
-import { activeEnvironment, loadProject, projectServer } from "../../core/lib/config";
+import { activeEnvironment, loadProject, projectServer } from "../../core/lib/project";
 import { ago } from "../../core/lib/ago";
 import {
   autodeployBlocker,

@@ -1,4 +1,6 @@
-import { checkGroup, loadProject, projectGroup, projectServer, resolveServer, type ProjectConfig, type ServerRef, tenantIn } from "../core/lib/config";
+import { resolveServer } from "../core/lib/config";
+import { checkGroup, loadProject, projectGroup, projectServer, type ProjectConfig, tenantIn } from "../core/lib/project";
+import { type ServerRef } from "../core/lib/config";
 import { fail } from "../core/lib/term";
 
 /** The server of -s, else the one in ./.landfall.json, else the default server. */

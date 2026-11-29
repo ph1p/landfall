@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { defineCommand, serverOpt } from "../cmd";
-import { checkInt, loadProject } from "../../core/lib/config";
+import { checkInt } from "../../core/lib/config";
+import { loadProject } from "../../core/lib/project";
 import { adoptCompose, volumeName } from "../../core/site/compose-edit";
 import { currentRelease } from "../../core/site/meta";
 import { EJECT_FILE, localCompose, OVERRIDE_FILES } from "../../core/site/compose-config";

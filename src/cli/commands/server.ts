@@ -12,14 +12,13 @@ import {
   mainDomain,
   withPrimary,
   resolveServer,
-  loadProject,
-  projectGroup,
   updateConfig,
   patchServer,
   tildify,
   useServer,
   type Server,
 } from "../../core/lib/config";
+import { loadProject, projectGroup } from "../../core/lib/project";
 import { securityNotes } from "../../core/server/security";
 import { checkPrivateIp } from "../../core/traefik/edge";
 import { detectTenant, tenantLogin } from "../../core/server/tenant";

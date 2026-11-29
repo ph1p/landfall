@@ -13,7 +13,8 @@ fs.mkdirSync(process.env.LANDFALL_CONFIG_DIR);
 // lf refs reads each environment's site: no server answers here, so none has one yet.
 vi.mock("../../src/core/site/site", async (orig) => ({ ...(await orig<object>()), readSite: vi.fn(async () => ({ meta: null })) }));
 
-const { CONFIG_PATH, loadProject, projectFor, projectGroup, resolveServer, soleServer } = await import("../../src/core/lib/config");
+const { CONFIG_PATH, resolveServer } = await import("../../src/core/lib/config");
+const { loadProject, projectFor, projectGroup, soleServer } = await import("../../src/core/lib/project");
 const { groupTarget, serverList, siteTargets } = await import("../../src/cli/target");
 const { groupViewOf, knownGroups } = await import("../../src/core/views/group");
 

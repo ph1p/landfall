@@ -1,7 +1,9 @@
 // lf sync: bring the servers of a group in line with the primary after drift (a --partial deploy, a change made with
 // -s <one server>, a server that was down). It copies what the primary runs, it does not deploy anything new.
 import { defineCommand, serverOpt } from "../cmd";
-import { loadProject, type Server, type ServerRef } from "../../core/lib/config";
+import { type Server } from "../../core/lib/config";
+import { loadProject } from "../../core/lib/project";
+import { type ServerRef } from "../../core/lib/config";
 import { c, confirm, fail, info, ok, step, warn } from "../../core/lib/term";
 import { plural } from "../../core/lib/format";
 import { journal, runScript, shq } from "../../core/ssh/ssh";

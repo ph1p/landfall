@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import type { Release } from "./meta";
 import { mainService } from "./routing";
-import { packageJson, PROJECT_FILE, readPackage, type ProjectConfig } from "../lib/config";
+import { packageJson, PROJECT_FILE, readPackage, type ProjectConfig } from "../lib/project";
 import { usesBun } from "../deploy/frameworks";
 import { HOOKS, hookSource, SERVER_HOOKS, type Hook, type LocalHook, type ServerHook } from "./hook-names";
 import { packageManager } from "../deploy/node";

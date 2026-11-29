@@ -1,5 +1,7 @@
 import { defineCommand, serverOpt, splitAssignments } from "../cmd";
-import { checkInt, loadProject, PROJECT_FILE, projectEdge, projectGroup, resolveServer, saveProject, type ServerRef } from "../../core/lib/config";
+import { checkInt, resolveServer } from "../../core/lib/config";
+import { loadProject, PROJECT_FILE, projectEdge, projectGroup, saveProject } from "../../core/lib/project";
+import { type ServerRef } from "../../core/lib/config";
 import { c, confirm, confirmRisky, fail, info, ok, printJson, table, warn } from "../../core/lib/term";
 import { isPublic4 } from "../../core/server/facts";
 import { lookupDns } from "../../core/site/claim";

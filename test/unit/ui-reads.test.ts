@@ -10,6 +10,9 @@ const servers: Record<string, Server> = {
 vi.mock("../../src/core/lib/config", async (orig) => ({
   ...(await orig<typeof import("../../src/core/lib/config")>()),
   resolveServer: (name: string) => ({ name, server: servers[name] }),
+}));
+vi.mock("../../src/core/lib/project", async (orig) => ({
+  ...(await orig<typeof import("../../src/core/lib/project")>()),
   tenantIn: (names: string[]) => names.find((n) => servers[n]?.tenant),
 }));
 vi.mock("../../src/core/views/views", async (orig) => ({

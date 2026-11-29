@@ -1,5 +1,6 @@
 import { defineCommand, removal, serverOpt } from "../cmd";
-import { expandDomain, loadProject, saveProject } from "../../core/lib/config";
+import { expandDomain } from "../../core/lib/config";
+import { loadProject, saveProject } from "../../core/lib/project";
 import { updateProjectDomains, withRedirects } from "../../core/deploy/remembered";
 import { currentRelease, type SiteMeta } from "../../core/site/meta";
 import { findRoute, siteDomains, siteMain, siteRedirects, subDomains } from "../../core/site/routing";

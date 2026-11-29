@@ -1,7 +1,8 @@
 // A command on a site that runs on several servers (.landfall.json's servers, or -s a,b): the command itself works on
 // one server, and this runs it on each one in turn. One process is one run id, so `lf undo <run id>` reverts the whole
 // change on every server, and a failure reverts what this run changed on the servers before it.
-import { loadProject, type ServerRef } from "../core/lib/config";
+import { loadProject } from "../core/lib/project";
+import { type ServerRef } from "../core/lib/config";
 import { c, CliError, confirmRemoval, errorMessage, fail, info, step, ok, warn } from "../core/lib/term";
 import { plural } from "../core/lib/format";
 import { journal } from "../core/ssh/ssh";

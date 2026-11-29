@@ -2,7 +2,8 @@
 // The job's file is built here from .landfall.json; the key and the secrets are the CLI's part.
 import fs from "node:fs";
 import { join, relative } from "node:path";
-import { activeEnvironment, gitRules, loadConfig, loadProject, PROJECT_FILE, projectGroup, resolveServer, soleServer, type Server } from "../lib/config";
+import { loadConfig, resolveServer, type Server } from "../lib/config";
+import { activeEnvironment, gitRules, loadProject, PROJECT_FILE, projectGroup, soleServer } from "../lib/project";
 import { FORGES, loggedIn } from "./forge";
 import { git, repoInfo } from "./git";
 import { detectForge, globRe, hasRule, list, type Forge, type RefRule } from "./refs";

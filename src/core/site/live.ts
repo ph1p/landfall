@@ -1,5 +1,6 @@
 import { parse as parseYaml } from "yaml";
-import type { Server, ServerRef } from "../lib/config";
+import type { Server } from "../lib/config";
+import type { ServerRef } from "../lib/config";
 import { SECRETS_DIR } from "./meta";
 import { noSite, siteDir } from "./site";
 import { runScript, shq, sshExec, sshLines } from "../ssh/ssh";

@@ -2,25 +2,18 @@ import fs from "node:fs";
 import { basename, join, relative } from "node:path";
 import { defineCommand, serverOpt } from "../../cmd";
 import { deploySource, pickEnvironmentForRef, type Connect } from "../../../core/deploy/source";
+import { checkInt, DEFAULT_KEEP, defaults, DOMAIN, expandDomain, isTunnelOnly, loadConfig, resolveServer } from "../../../core/lib/config";
 import {
   activeEnvironment,
-  checkInt,
-  DEFAULT_KEEP,
-  defaults,
-  DOMAIN,
   envSiteName,
-  expandDomain,
-  isTunnelOnly,
-  loadConfig,
   loadProject,
   PROJECT_FILE,
   projectEdge,
   projectSources,
-  resolveServer,
   soleServer,
   saveProject,
   type ProjectConfig,
-} from "../../../core/lib/config";
+} from "../../../core/lib/project";
 import { autoBase } from "../../../core/lib/domain-match";
 import { analyze, WEB_PORTS } from "../../../core/site/analyze";
 import { builtImage, currentRelease, type Release, type SiteMeta } from "../../../core/site/meta";

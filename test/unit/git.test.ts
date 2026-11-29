@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { gitTrack } from "../../src/cli/commands/git";
 import { deploySource as source, pickEnvironmentForRef, type SourceOpts } from "../../src/core/deploy/source";
-import { gitRules, loadProject } from "../../src/core/lib/config";
+import { gitRules, loadProject } from "../../src/core/lib/project";
 import { exportRef, installCommand, listRefs, repoInfo, resolveRef } from "../../src/core/deploy/git";
 import { loadProjects } from "../../src/core/deploy/remembered";
 import { gitView, projectsView, refsView } from "../../src/core/views/views";

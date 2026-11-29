@@ -1,7 +1,8 @@
 import { defineCommand, serverOpt } from "../cmd";
 import { groupMember, groupTarget, serverTarget } from "../target";
 import { readEach } from "../group";
-import { resolveServer, type Server, type ServerRef } from "../../core/lib/config";
+import { resolveServer, type Server } from "../../core/lib/config";
+import { type ServerRef } from "../../core/lib/config";
 import { parseRule, type Rule } from "../../core/server/inventory";
 import { findRun, laterConflicts, pending, readJournal, removedUsers, stillNeeded, undoSteps, type Run, type Step } from "../../core/ssh/journal";
 import { switchLogin } from "../../core/ssh/login";

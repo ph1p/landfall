@@ -1,5 +1,5 @@
 import { defineCommand, runWith } from "../cmd";
-import { activeEnvironment, gitRules, PROJECT_FILE } from "../../core/lib/config";
+import { activeEnvironment, gitRules, PROJECT_FILE } from "../../core/lib/project";
 import { ago } from "../../core/lib/ago";
 import { listRefs, resolveRef } from "../../core/deploy/git";
 import { allows, gitParts, namesAt, newestTag, ruleText } from "../../core/deploy/refs";

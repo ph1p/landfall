@@ -9,18 +9,8 @@ import { detectStaticDir } from "../../src/core/deploy/projects";
 import { withRedirects } from "../../src/core/deploy/remembered";
 import { slug } from "../../src/core/lib/slug";
 import { compile, matches, parseIgnore, uploadList, uploadListSync, uploadSize } from "../../src/core/deploy/ignore";
-import {
-  baseDomain,
-  checkImage,
-  checkInt,
-  environmentOf,
-  expandDomain,
-  guessDomains,
-  loadProject,
-  projectSources,
-  saveProject,
-  withPrimary,
-} from "../../src/core/lib/config";
+import { baseDomain, checkImage, checkInt, expandDomain, guessDomains, withPrimary } from "../../src/core/lib/config";
+import { environmentOf, loadProject, projectSources, saveProject } from "../../src/core/lib/project";
 import { dotenvLines, envEntries, envView, maskedEnv, mergeEnv, parseEnvPairs } from "../../src/core/site/dotenv";
 import { externals } from "../../src/core/server/overview";
 import { envComposeFile } from "../../src/core/site/compose-config";

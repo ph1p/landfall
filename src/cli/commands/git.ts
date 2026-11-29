@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineCommand, serverOpt } from "../cmd";
 import { serverTarget } from "../target";
-import { activeEnvironment, ENV_NAME, gitRules, loadProject, PROJECT_FILE, saveGitRule } from "../../core/lib/config";
+import { activeEnvironment, ENV_NAME, gitRules, loadProject, PROJECT_FILE, saveGitRule } from "../../core/lib/project";
 import { repoInfo, safeRemote } from "../../core/deploy/git";
 import { hasRule, one, ruleText, sameRule, type RefRule } from "../../core/deploy/refs";
 import { FORGES, loggedIn } from "../../core/deploy/forge";

@@ -1,6 +1,8 @@
 // A group: one site that runs on several servers (.landfall.json's `servers`). Read here as one object: a row per
 // server and what differs between them (drift). lf sites info --json prints it; the web UI's group view reads it.
-import { loadConfig, loadProject, projectEdge, projectGroup, type ServerRef } from "../lib/config";
+import { loadConfig } from "../lib/config";
+import { loadProject, projectEdge, projectGroup } from "../lib/project";
+import { type ServerRef } from "../lib/config";
 import { errorMessage } from "../lib/fail";
 import { overview, type Overview } from "../server/overview";
 import { currentRelease, type AutoscaleRule, type SiteMeta } from "../site/meta";

@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import { defineCommand, logOpts, paintStatus, removal, serverOpt, splitAssignments } from "../cmd";
 import { serverTarget, siteTarget, siteTargets } from "../target";
-import { checkInt, loadProject, projectEdge, resolveServer, type Server } from "../../core/lib/config";
+import { checkInt, resolveServer, type Server } from "../../core/lib/config";
+import { loadProject, projectEdge } from "../../core/lib/project";
 import { COMPOSE_FILES, OVERRIDE_FILES, secretUsers } from "../../core/site/compose-config";
 import { currentRelease, gitLabel, projectName, SECRET_NAME, SECRETS_DIR, type SiteMeta } from "../../core/site/meta";
 import { routed, siteDomains, siteMain } from "../../core/site/routing";

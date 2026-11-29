@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { expandDomain, loadConfig, loadProject, mainDomain, type ProjectConfig } from "../lib/config";
+import { expandDomain, loadConfig, mainDomain } from "../lib/config";
+import { loadProject, type ProjectConfig } from "../lib/project";
 import { backingServices, STATIC_IMAGE } from "../site/generate";
 import { analyze, type Analysis } from "../site/analyze";
 import { COMPOSE_FILES, groupVolumes, localCompose, longVolumes } from "../site/compose-config";

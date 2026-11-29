@@ -35,7 +35,8 @@ runs on Node 22.4+, so do not use runtime APIs newer than that in `src/core` or 
 |---|---|
 | `src/cli/cli.ts` | entry point: argument dispatch, `lf --help` groups (`help()`), error and exit-code handling |
 | `src/cli/cmd.ts` | `defineCommand`, option parsing, global options (`-h`, `-y`, `-E`), `serverOpt` |
-| `src/cli/registry.ts` | the `commands` list and the `aliases` map: every command is registered here |
+| `src/cli/registry.ts` | the `commands` list: every command is registered here |
+| `src/cli/aliases.ts` | the `aliases` map: short names for commands |
 | `src/cli/commands/` | one file per area (sites, volume, server, setup, system, firewall, traefik, …); `deploy/` is a folder |
 | `src/cli/target.ts` | `serverTarget` / `siteTarget`: resolve `-s`, `.landfall.json` and the default server the same way everywhere |
 | `src/cli/job-args.ts` | validates and masks the argv of commands the web UI runs |
@@ -54,7 +55,8 @@ runs on Node 22.4+, so do not use runtime APIs newer than that in `src/core` or 
 | `src/core/traefik/compose.ts` | Traefik's compose file (`traefikCompose`) and the YAML and label quoting |
 | `src/core/ssh/journal.ts` | parse the server journal, plan `lf undo` |
 | `src/core/lib/term.ts` | output helpers (`step`, `ok`, `info`, `warn`, `fail`, `printJson`, `table`) and prompts |
-| `src/core/lib/config.ts` | local config, servers, `.landfall.json` (`ProjectConfig`), environments |
+| `src/core/lib/config.ts` | local config: servers, defaults, `resolveServer` |
+| `src/core/lib/project.ts` | `.landfall.json` (`ProjectConfig`): environments, groups, the edge, git rules |
 | `src/core/views/views.ts` | the objects that `--json` prints and the web UI reads |
 | `src/core/plugins/plugin-api.ts` | the plugin contract: `Plugin`, `PluginContext`, UI blocks (no `node:` imports; the web page uses it). Published as `landfall/plugin`: a change here is a public API change |
 | `src/core/plugins/plugins.ts` | loading plugins (built in and `~/.config/landfall/plugins`), the context their code runs with |
@@ -83,7 +85,7 @@ Enforced by `test/unit/layers.test.ts`:
 
 1. Define it with `defineCommand({ name, args, summary, options, run })` in the matching file under `src/cli/commands/`.
    Use `serverOpt` for `-s`, and resolve site and server the way neighbouring commands do (`target(...)`).
-2. Add it to `commands` in `src/cli/registry.ts` (aliases go in `aliases`).
+2. Add it to `commands` in `src/cli/registry.ts` (aliases go in `aliases` in `src/cli/aliases.ts`).
 3. Put it in a group in `help()` in `src/cli/cli.ts`. Unlisted commands land under "More".
 4. Read commands: build the data in core (a view), print it with `printJson` under `--json`, else as a table.
    The web UI reads the same object, so keep the shape stable.

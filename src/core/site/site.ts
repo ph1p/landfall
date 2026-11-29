@@ -1,4 +1,5 @@
-import { loadProject, type Server } from "../lib/config";
+import { type Server } from "../lib/config";
+import { loadProject } from "../lib/project";
 import { isSiteMeta, type SiteMeta } from "./meta";
 import { onStop } from "../lib/job";
 import { runScript, shq } from "../ssh/ssh";

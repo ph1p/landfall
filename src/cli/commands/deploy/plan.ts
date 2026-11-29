@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { basename, dirname, join, normalize, relative, resolve } from "node:path";
-import { checkImage, checkInt, type ProjectConfig } from "../../../core/lib/config";
+import { checkImage, checkInt } from "../../../core/lib/config";
+import { type ProjectConfig } from "../../../core/lib/project";
 import { type SiteKind } from "../../../core/site/meta";
 import { CONTAINER_PATH } from "../../../core/site/compose-edit";
 import { envComposeFile } from "../../../core/site/compose-config";

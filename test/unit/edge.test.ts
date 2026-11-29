@@ -24,7 +24,8 @@ vi.mock("node:timers/promises", () => ({ setTimeout: async (ms: number) => void 
 const { checkPrivateIp, drained, edgeDrain, edgeFile, edgeLines, edgeState, edgeView, parseEdge, serving, trusts } =
   await import("../../src/core/traefik/edge");
 const { edge, edgeAdd } = await import("../../src/cli/commands/edge");
-const { CONFIG_PATH, projectEdge } = await import("../../src/core/lib/config");
+const { CONFIG_PATH } = await import("../../src/core/lib/config");
+const { projectEdge } = await import("../../src/core/lib/project");
 
 const parses = (script: string) => execFileSync("bash", ["-n"], { input: script });
 
