@@ -3,8 +3,9 @@ import { svText, S, http, plural, render, sv, errorMessage, isTenant } from "../
 import type { DiskUsage, PrunePlan } from "../lib/types";
 import { STATS_LOG, fetchInto, load } from "../lib/api";
 import { run } from "../lib/jobs";
-import { dialog, type Values } from "../ui/dialog";
-import { JOURNAL_KEEP, kept, reclaimable, removable, removableVolumes, shortName, totalSize } from "../../../core/server/reclaim";
+import { dialog } from "../ui/dialog";
+import { JOURNAL_KEEP, shortName, totalSize } from "../../../core/server/reclaim";
+import { pruneFlags, prunePlan } from "./prune-plan";
 import { toast } from "../ui/toast";
 import { Badge, Body, Btn, Card, CardHead, Actions, Note, Spin, Sub, Loading, pending, cx, NUM, HIDE, Table } from "../ui/kit";
 import { Zero, pct, StatusDot, isUp, size } from "./shared";
@@ -277,33 +278,7 @@ function pruneFlow(n: string, d: DiskUsage) {
     .then(
       (p) => {
         // The plan comes unsized: the disk view has every volume's size already.
-        const sizes = new Map(d.volumes.map((v) => [v.name, v.size]));
-        for (const v of p.volumes ?? []) v.size = sizes.get(v.name) ?? 0;
-        p.volumes?.sort((a, b) => b.size - a.size);
-        const imgs = removable(p);
-        const tagged = kept(p, "tagged");
-        const vols = removableVolumes(p);
-        const left = p.leftovers ?? [];
-        const logs = { root: d.root, size: d.logs.reduce((t, l) => t + (l.size ?? 0), 0), journal: d.journald };
-        // The plan as the ticked boxes make it: --all frees the tagged images too.
-        const most = (v: Values) =>
-          reclaimable({
-            ...p,
-            images: v.all ? p.images.map((i) => (i.keep === "tagged" ? { ...i, keep: undefined } : i)) : p.images,
-            logs: v.logs ? logs : undefined,
-            volumes: v.volumes ? p.volumes : undefined,
-            leftovers: v.volumes ? left : undefined,
-          });
-        const keep = (
-          [
-            [kept(p, "release").length, "for rollback"],
-            [kept(p, "undo").length, "for undo"],
-            [kept(p, "used").length, "in use"],
-          ] as const
-        )
-          .filter(([k]) => k)
-          .map(([k, w]) => `${k} ${w}`)
-          .join(", ");
+        const { images: imgs, tagged, volumes: vols, leftovers: left, logs, keep, most } = prunePlan(p, d);
         dialog({
           title: `Clean up ${n}?`,
           text: `${plural(imgs.length, "unused image")}, ${size(p.buildCache)} of build cache${p.networks.length ? ` and ${plural(p.networks.length, "unused network")}` : ""}.${keep ? ` Kept: ${keep}.` : ""} Containers stay.`,
@@ -358,7 +333,7 @@ function pruneFlow(n: string, d: DiskUsage) {
           ok: "Clean up",
           danger: true,
           onOk: (v) =>
-            run(["prune", ...sv(n), "-y", ...(v.all ? ["--all"] : []), ...(v.logs ? ["--logs"] : []), ...(v.volumes ? ["--volumes"] : [])], {
+            run(["prune", ...sv(n), "-y", ...pruneFlags(v)], {
               server: n,
               after: () => (loadDisk(n), []),
             }),
