@@ -140,6 +140,8 @@ export async function loginFor(s: Server, user: string): Promise<{ login: Server
 /**
  * Undo shells are eval'd as root, but the journal belongs to whoever owns ROOT. That is fine while only
  * root-equivalent users (root, docker, sudo, wheel, admin) can write it; anyone else could plant a root command.
+ * undoSteps runs journal_trusted once, before the first step: it vouches for the journal as read, and a step may
+ * take the owner out of docker (lf undo --all) without that making the lines already read any less trusted.
  */
 export const UNDO_STEP = String.raw`
 _root_like() { # _root_like <user|group> <user|group>: root, or a member of a group that can become root anyway
@@ -161,7 +163,6 @@ journal_trusted() {
   done
 }
 undo_step() { # undo_step <line> <undo shell, base64>
-  journal_trusted || exit 1
   # Two undos at once must not both revert a step: the second waits here, then finds it done.
   [ -e ${ROOT}/.undo.lock ] || touch ${ROOT}/.undo.lock 2>/dev/null || true
   if [ -r ${ROOT}/.undo.lock ] && command -v flock >/dev/null 2>&1; then exec 9<${ROOT}/.undo.lock; flock 9; fi
@@ -198,6 +199,9 @@ export async function undoSteps(s: Server, steps: Step[]) {
     groups.push({ group, ...at });
     i = j;
   }
+  // Before any step: whether the journal just read can be trusted with root (see UNDO_STEP).
+  const root = groups.find((g) => g.sudo || effectiveSsh(g.login).user === "root");
+  if (root) await runScript(root.login, [PRELUDE, UNDO_STEP, "journal_trusted || exit 1"].join("\n"), { sudo: root.sudo });
   const used: Server[] = [s];
   for (const { group, login, sudo } of groups) {
     const calls = group.map((x) => `undo_step ${x.line} ${shq(Buffer.from(x.undo!).toString("base64"))}`);

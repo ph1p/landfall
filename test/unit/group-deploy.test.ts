@@ -100,7 +100,10 @@ describe("undoRun", () => {
       "\n",
     );
     expect(await undoRun(a, "r1")).toBe(2);
-    const s = scripts[0].script;
+    // First the journal's trust check, once, then the steps (a step may take the owner out of docker).
+    expect(scripts[0].script.trimEnd().endsWith("journal_trusted || exit 1")).toBe(true);
+    expect(scripts[0].script).not.toMatch(/^undo_step /m);
+    const s = scripts[1].script;
     execFileSync("bash", ["-n"], { input: s });
     const calls = s.split("\n").filter((l) => l.startsWith("undo_step "));
     expect(calls.map((l) => l.split(" ")[1])).toEqual(["3", "1"]);
@@ -130,8 +133,9 @@ describe("lf undo on a group", () => {
     journals["a.example"] = [line("other", 1), line("g1", 2)].join("\n");
     journals["b.example"] = line("g1", 1);
     await historyUndo.run(["g1"], { server: "a,b" } as any, []);
-    expect(scripts.map((x) => x.host)).toEqual(["b.example", "a.example"]);
-    expect(scripts[1].script).toContain(`undo_step 2 `);
+    const steps = scripts.filter((x) => /^undo_step /m.test(x.script));
+    expect(steps.map((x) => x.host)).toEqual(["b.example", "a.example"]);
+    expect(steps[1].script).toContain(`undo_step 2 `);
     await expect(historyUndo.run(["nope"], { server: "a,b" } as any, [])).rejects.toThrow(/no run nope on a, b/);
   });
 });
