@@ -48,9 +48,11 @@ Keep the data outside the servers (a database server, object storage).
 A volume that only holds a cache can stay, marked `local`: each server keeps its own copy, starting empty.
 
 ```sh
-lf volume add /app/cache --local        # an app: .landfall.json lists app-cache in localVolumes; also marks a volume it keeps already
+lf volume add /app/cache --local        # an app: lists app-cache in localVolumes
 lf volume add web:/cache --local        # compose.yaml: marks the volume as below
 ```
+
+For an app, `--local` also marks a volume that `.landfall.json` already lists.
 
 ```yaml
 volumes:

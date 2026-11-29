@@ -177,6 +177,8 @@ function help(print: (text: string) => void = console.log) {
     `  lf history -s vps && lf undo -s vps                  ${c.dim("# what landfall changed, and revert the last of it")}`,
     "",
     c.dim("Servers are ssh targets: any ~/.ssh/config alias works as --server."),
+    c.dim("Every command takes -h (help), -y (yes to prompts), -K (ask for the sudo password once)"),
+    c.dim("and -E <env> (an environment of .landfall.json, or $LANDFALL_ENV)."),
   );
   print(lines.join("\n"));
 }

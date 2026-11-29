@@ -5,7 +5,13 @@ lf ui                 # starts on 127.0.0.1:4777 and opens your browser
 lf ui --no-open       # only print the login link
 ```
 
-The web UI is a front end for the CLI. Each action runs a plain `lf` command as a subprocess, streams its output into a side panel and shows the command (`$ lf rollback blog -s vps --to 20260122143005 -y`) to repeat in a terminal or script. These runs are journaled and show up in `lf history`. Pages read the same data as the `--json` commands. Destructive actions ask first.
+The web UI is a front end for the CLI.
+
+- Each action runs a plain `lf` command as a subprocess and streams its output into a side panel.
+- The panel shows the command, for example `$ lf rollback blog -s vps --to 20260122143005 -y`. You can repeat it in a terminal or a script.
+- These runs are journaled and show up in `lf history`.
+- Pages read the same data as the `--json` commands.
+- Destructive actions ask first.
 
 | page        | commands |
 | ----------- | -------- |

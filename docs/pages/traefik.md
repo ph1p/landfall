@@ -24,7 +24,12 @@ By default Docker publishes 80/443 to it. Sites work the same in both modes:
 
 **HTTP/3** (QUIC): Traefik also listens on 443/udp; browsers switch after their first HTTP/2 request. Setup's firewall opens 443/udp only with HTTP/3 on. With `--host-network` and active ufw, `lf traefik setup` opens 80/tcp, 443/tcp and 443/udp.
 
-**Unknown hosts.** Traefik only answers hosts it has a certificate for (`sniStrict`). A domain pointed at the server but served by no site fails the TLS handshake, as if nothing listened: no 404, no Traefik certificate. Plain HTTP redirects to HTTPS and fails the same way. So does a new site's domain until Let's Encrypt issues its certificate, a few seconds. A Traefik of your own does this only after `lf traefik strict-tls on` (see [below](#refusing-unknown-hosts-on-your-own-traefik)).
+**Unknown hosts.** Traefik only answers hosts it has a certificate for (`sniStrict`).
+
+- A domain pointed at the server but served by no site fails the TLS handshake, as if nothing listened. There is no 404 and no Traefik certificate.
+- Plain HTTP redirects to HTTPS and fails the same way.
+- A new site's domain fails too until Let's Encrypt issues its certificate. That takes a few seconds.
+- A Traefik of your own does this only after `lf traefik strict-tls on` (see [below](#refusing-unknown-hosts-on-your-own-traefik)).
 
 **Server redirects.** A host can redirect to any URL with no site behind it:
 
@@ -45,7 +50,12 @@ lf redirect rm old.example.com                             # asks first; lf undo
 
 **Your own config.** Certificates and Traefik config go in `/opt/landfall/traefik/dynamic/`; landfall rewrites only `landfall.yml` and `redirects.yml` there. If you edit `docker-compose.yml` by hand, `lf traefik setup` shows the diff and stops; `--force` overwrites.
 
-**Traefik's dashboard.** `lf traefik dashboard` always uses an SSH tunnel: Traefik serves it on port 8080 to the server only (loopback and the `web` network's gateway), never published. A Traefik set up before this needs `lf traefik setup` once. `--dashboard <domain>` also serves it on a domain behind a login. The password is generated and printed once; `--dashboard-password` sets your own, `--dashboard-user` the user (default `admin`).
+**Traefik's dashboard.** `lf traefik dashboard` always uses an SSH tunnel.
+
+- Traefik serves the dashboard on port 8080 to the server only (loopback and the `web` network's gateway). It is never published.
+- A Traefik set up before this needs `lf traefik setup` once.
+- `--dashboard <domain>` also serves it on a domain behind a login.
+- The password is generated and printed once. `--dashboard-password` sets your own, `--dashboard-user` the user (default `admin`).
 
 With your own Traefik, `lf traefik dashboard` tunnels to the entrypoint of the router serving the dashboard on a domain, and sends that domain (TLS name and Host), so its login applies. Without such a router, `--port 8080` tunnels to its API port (api.insecure).
 

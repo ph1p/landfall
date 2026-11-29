@@ -146,9 +146,11 @@ The tenant works from its own computer, with its own key:
 ```sh
 lf server add vps --host 203.0.113.7 -u anna -i ~/.ssh/anna   # register the server; landfall sees it is a tenant
 lf traefik setup -s vps                                       # start your own Traefik
-lf server domain vps anna.dev                                 # optional: sites default to <site>.anna.dev (else under the first *. domain)
+lf server domain vps anna.dev                                 # optional: sites default to <site>.anna.dev
 lf deploy -s vps -d blog.anna.dev                             # deploy as usual
 ```
+
+Without a main domain, sites default to a name under the tenant's first `*.` domain.
 
 `lf server add` reads the tenant file over ssh and says so:
 
@@ -191,7 +193,7 @@ container logs and leaves the system journal to the admin.
 ## Manage tenants (admin)
 
 ```sh
-lf tenant ls -s vps                                   # every tenant: port, state, Docker, sites, containers, memory, limits, domains
+lf tenant ls -s vps                                   # every tenant, its state, sites, use and limits
 lf tenant ls -s vps --sizes                           # add disk use per tenant (slower: du over its files)
 lf tenant ls -s vps --json                            # the same as JSON
 lf tenant domains anna -s vps --add shop.anna.dev     # give a domain

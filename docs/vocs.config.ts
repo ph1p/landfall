@@ -3,6 +3,23 @@
 // Served from GitHub Pages at https://ph1p.github.io/landfall/ by .github/workflows/pages.yml.
 import { defineConfig } from "vocs/config";
 
+type MdNode = { type: string; url?: string; children?: MdNode[] };
+
+// Pages link to each other as `servers.md#anchor` so the links work on GitHub.
+// The site serves them without the extension: rewrite to `servers#anchor` (and `index.md` to `./`).
+function remarkPageLinks() {
+  const fix = (url: string) => {
+    const m = /^([\w-]+)\.md(#.*)?$/.exec(url);
+    if (!m) return url;
+    return (m[1] === "index" ? "./" : m[1]) + (m[2] ?? "");
+  };
+  const walk = (node: MdNode) => {
+    if ((node.type === "link" || node.type === "definition") && node.url) node.url = fix(node.url);
+    node.children?.forEach(walk);
+  };
+  return (tree: MdNode) => walk(tree);
+}
+
 export default defineConfig({
   title: "landfall",
   description: "Set up Linux servers and deploy sites to them behind Traefik with automatic HTTPS, from one CLI.",
@@ -11,6 +28,7 @@ export default defineConfig({
   srcDir: ".",
   outDir: "dist",
   renderStrategy: "full-static",
+  markdown: { remarkPlugins: [remarkPageLinks] },
   editLink: { link: "https://github.com/ph1p/landfall/edit/main/docs/pages/:path", text: "Edit this page" },
   socials: [{ icon: "github", link: "https://github.com/ph1p/landfall" }],
   topNav: [
