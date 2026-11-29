@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { basename, join, relative } from "node:path";
 import { defineCommand, envSecret, secretOpts, serverOpt } from "../../cmd";
 import { deploySource, pickEnvironmentForRef, type Connect } from "../../../core/deploy/source";
-import { checkInt, DEFAULT_KEEP, defaults, DOMAIN, expandDomain, isTunnelOnly, loadConfig, resolveServer } from "../../../core/lib/config";
+import { checkInt, DEFAULT_KEEP, defaults, DOMAIN, expandDomain, loadConfig, resolveServer } from "../../../core/lib/config";
 import {
   activeEnvironment,
   envSiteName,
@@ -12,20 +12,17 @@ import {
   projectSources,
   registeredServer,
   soleServer,
-  saveProject,
   type ProjectConfig,
 } from "../../../core/lib/project";
-import { autoBase } from "../../../core/lib/domain-match";
 import { analyze, WEB_PORTS } from "../../../core/site/analyze";
 import { builtImage, currentRelease, type Release, type SiteMeta } from "../../../core/site/meta";
-import { askable, missingVars, wantedVars } from "../../../core/site/env-vars";
 import { folderVolumes, GROUP_VOLUME_FIX, groupVolumes } from "../../../core/site/compose-config";
-import { fixedDomains, subDomains, ownCert, routed, mainService, siteDomains, siteMain } from "../../../core/site/routing";
+import { fixedDomains, subDomains, ownCert, routed, mainService, siteDomains } from "../../../core/site/routing";
 import { besideCompose, besideName, generatedCompose, nginxConf } from "../../../core/site/generate";
 import { applySite, readyRelease } from "../../../core/site/apply";
 import { builtImages, discardRelease, prepareRelease, imagePorts } from "../../../core/site/releases";
 import { lockSite, readSite, siteDir, validName } from "../../../core/site/site";
-import { dotenvLines, localEnv, mergeEnv, parseEnvPairs, readEnvFile } from "../../../core/site/dotenv";
+import { dotenvLines, parseEnvPairs, readEnvFile } from "../../../core/site/dotenv";
 import { buildLocally, buildTmp, localBuilds, localImage, localImages, relayImages, samePlatforms, sendImage } from "../../../core/deploy/buildlocal";
 import { uploadList, uploadSize } from "../../../core/deploy/ignore";
 import { journal, runScript, setUpState, shq } from "../../../core/ssh/ssh";
@@ -50,10 +47,7 @@ import {
   step,
   warn,
 } from "../../../core/lib/term";
-import { pickIp, serverIps, sslipDomain } from "../../../core/server/facts";
 import { bytes, plural } from "../../../core/lib/format";
-import { detectStaticDir } from "../../../core/deploy/projects";
-import { rememberProject, withRedirects } from "../../../core/deploy/remembered";
 import { slug } from "../../../core/lib/slug";
 import { deployRedirects } from "../../../core/site/domain-plan";
 import { claimDomains } from "../../../core/site/claim";
@@ -75,31 +69,13 @@ import {
   SKIP_OPTIONS,
   skipper,
 } from "../../../core/site/hooks";
-import { groupMeta, movedPins, partOfGroup, pinGroup } from "./group";
+import { groupMeta, movedPins, partOfGroup, pinGroup, reachGroup } from "./group";
+import { envAsker } from "./env";
+import { pickDomains } from "./domains";
+import { saveDeploy } from "./save";
 import { KINDS, planDeploy } from "./plan";
 import { checkLive, showRoutes } from "./output";
 import { nextReleaseId } from "./release";
-
-/** The keys of .landfall.json a deploy with --save works out and writes (the saved.* lines in run); it keeps the others as they are. */
-const DEPLOY_DECIDES = new Set<string>([
-  "name",
-  "server",
-  "domains",
-  "redirects",
-  "image",
-  "port",
-  "sendImage",
-  "dir",
-  "compose",
-  "start",
-  "spa",
-  "static",
-  "volumes",
-  "worker",
-  "gitignore",
-  "buildLocal",
-  "build",
-] satisfies (keyof ProjectConfig)[]);
 
 /** Seconds between two lockSite clocks (YYYYMMDDhhmmss, UTC). */
 function clockSkew(a: string, b: string) {
@@ -252,23 +228,7 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
     const connect: Connect = async () => {
       if (conn) return conn;
       if (group) {
-        const states = await Promise.all(group.map(async (t) => ({ t, state: await setUpState(t.server).catch((e: Error) => e) })));
-        const down = states.filter((x) => x.state instanceof Error).map((x) => x.t);
-        for (const x of states) if (x.state instanceof Error) warn(`${x.t.name}: ${x.state.message}`);
-        if (down.length && !o.partial)
-          fail(
-            `${down.map((t) => t.name).join(", ")} did not answer: nothing was deployed. --partial deploys to the others (the group drifts; lf sync brings it back)`,
-          );
-        const bad = states.filter((x) => x.state !== "ready" && !down.includes(x.t)).map((x) => x.t.name);
-        if (bad.length)
-          fail(`${bad.join(", ")} ${bad.length > 1 ? "are" : "is"} not set up by landfall: ${bad.map((n) => `\`lf setup ${n}\``).join(", ")} first`);
-        if (down.length) {
-          group = group.filter((t) => !down.includes(t));
-          if (!group.length) fail("no server of the group answered");
-          warn(
-            `deploying to ${group.map((t) => t.name).join(", ")} only; ${group[0].name} acts as the primary (later, lf sync -s ${[...group, ...down].map((t) => t.name).join(",")} brings the others in line)`,
-          );
-        }
+        group = await reachGroup(group, !!o.partial);
         return (conn = { server: group[0].server, serverName: group[0].name });
       }
       // A cloned repo's .landfall.json could name any host: never send it the source unasked. -s or --host names it.
@@ -390,61 +350,17 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
           warn(`the clocks of ${names.join(", ")} differ by more than a minute: release ids follow the latest one`);
 
         // Each server's .env: what the deploy sets goes into each; what is asked for is asked once.
-        const answered: Record<string, string> = {};
-        const envFor = async (prevEnv: string, exists: boolean, at: string, first: boolean) => {
-          let env: string | undefined;
-          if (o.env?.length || dotenv) {
-            env = prevEnv;
-            if (dotenv) env = mergeEnv(env, dotenv);
-            if (o.env?.length) env = mergeEnv(env, parseEnvPairs(o.env, true));
-          }
-          // What the project wants in its .env (compose's ${NAME:?}, an example .env's keys): asked for here,
-          // or said before the upload rather than by compose or the app after it. A static site has no .env.
-          if (kind !== "static") {
-            let missing = missingVars(
-              wantedVars(
-                root,
-                [compose, beside?.file, layered].filter((f): f is string => !!f),
-                { app: !!beside },
-              ),
-              parseEnvPairs(dotenvLines(env ?? prevEnv ?? "")),
-            );
-            // The local .env is never sent as a whole: only what the project asks for and the server lacks, and only when told.
-            const local = localEnv(root);
-            if (o["local-env"]) {
-              const from = missing.filter((v) => local[v.name]);
-              if (from.length) {
-                env = mergeEnv(env ?? prevEnv ?? "", Object.fromEntries(from.map((v) => [v.name, local[v.name]])));
-                if (first) info(c.dim(`from your local .env: ${from.map((v) => v.name).join(", ")}`));
-                missing = missing.filter((v) => !from.includes(v));
-              }
-            }
-            const fix = (vars: typeof missing) =>
-              `deploy with ${vars.map((v) => `-e ${v.name}=…`).join(" ")} (or --dotenv${vars.some((v) => local[v.name]) ? ", --local-env" : ""})${exists ? `, or set it first: lf env -s ${at} ${name} ${vars[0].name}=…` : ""}`;
-            const named = (vars: typeof missing) =>
-              [...Map.groupBy(vars, (v) => v.from)].map(([f, vs]) => `${vs.map((v) => v.name).join(", ")} (${f})`).join(", ");
-            const needed = missing.filter((v) => !v.optional);
-            if (needed.length && !interactive()) fail(`${name}'s .env on ${at} needs ${named(needed)}: ${fix(needed)}`);
-            // An example's empty keys are asked for once (an empty answer keeps them asked no more); with -y only said.
-            const asked = missing.filter((v) => askable(v) && (!v.optional || interactive()));
-            const set: Record<string, string> = {};
-            for (const v of asked) {
-              if (v.name in answered) {
-                set[v.name] = answered[v.name];
-                continue;
-              }
-              const hint = local[v.name] ? " (empty: your local .env's)" : v.optional ? " (empty: none)" : "";
-              set[v.name] =
-                (await askSecret(`${v.name} for ${name}'s .env${v.message ? ` (${v.message})` : ""}${hint && c.dim(hint)}:`)) || local[v.name] || "";
-              if (v.strict && !set[v.name]) fail(`${v.from} needs a value for ${v.name}`);
-              answered[v.name] = set[v.name];
-            }
-            if (asked.length) env = mergeEnv(env ?? prevEnv ?? "", set);
-            const unset = missing.filter((v) => !asked.includes(v));
-            if (unset.length) info(c.dim(`not in ${name}'s .env${group ? ` on ${at}` : ""}: ${named(unset)}; ${fix(unset)}`));
-          }
-          return env;
-        };
+        const envFor = envAsker({
+          name,
+          kind,
+          root,
+          files: [compose, beside?.file, layered].filter((f): f is string => !!f),
+          app: !!beside,
+          group: !!group,
+          env: o.env,
+          dotenv,
+          localEnv: !!o["local-env"],
+        });
         const envs: (string | undefined)[] = [];
         for (const [i, x] of sites.entries()) envs.push(await envFor(x.env, x.exists, names[i], i === 0));
         const env = envs[0];
@@ -599,45 +515,20 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
           };
           const fixed = fixedDomains(a.services);
 
-          // Domains of the service that serves the site's own: -d, .landfall.json, the server's, or asked.
-          // Those from .landfall.json never move from another site: that takes a -d.
-          domains = [];
-          let fromFile = false;
-          if (mainService(release)) {
-            fromFile = !domainArgs?.length && !!project.domains?.length;
-            domains = noDomain ? [] : ([domainArgs, project.domains, prev?.domains].find((l) => l?.length) ?? []);
-            // Unrouted until -d: deployed with --no-domain, or a site whose domains were all taken off (lf domains --rm).
-            let unrouted = noDomain || (!domains.length && ((!!prev && !!siteMain(prev) && !prev.domains.length) || project.domains?.length === 0));
-            // The server's default: new sites stay off the internet until -d.
-            if (!domains.length && !unrouted && isTunnelOnly(server)) unrouted = true;
-            // No Traefik on the server (lf setup --minimal, --no-traefik): nothing would answer on a domain.
-            if (!domains.length && !unrouted && !site.routed) unrouted = true;
-            if (domains.length && !site.routed)
-              warn(
-                `${serverName} has no Traefik: ${domains.join(", ")} answers nothing until \`lf traefik setup -s ${serverName}\` (reach ${name} with lf tunnel ${name})`,
-              );
-            if (!domains.length && !unrouted) {
-              // <name>.<main domain>, or with no DNS needed: <name>.<ip>.sslip.io resolves to the server.
-              const main = autoBase(server, site.mine);
-              const ip = main || server.tenant ? undefined : pickIp(await serverIps(server));
-              const auto = main ? `${name}.${main}` : ip ? sslipDomain(name, ip) : undefined;
-              const answer = await ask("Domain(s) to serve (comma separated; none: reach it by tunnel only):", auto);
-              unrouted = answer === "none";
-              if (!unrouted) domains = answer.split(/[\s,]+/).filter(Boolean);
-            }
-            domains = [...new Set(domains.map((d) => expandDomain(d, server)))];
-            const bad = domains.filter((d) => !DOMAIN.test(d));
-            const clash = domains.filter((d) => fixed.includes(d));
-            if (!domains.length && !unrouted) fail("at least one --domain is required");
-            if (unrouted) info(c.dim(`${name} serves no domain: reach it with lf tunnel ${name}, give it one with lf domains ${name} --add <domain>`));
-            if (bad.length) fail(`not a domain: ${bad.join(", ")}`);
-            if (clash.length) fail(`${clash.join(", ")} is already routed by x-landfall.domains`);
-            const subClash = subDomains(a.services, domains).filter((d) => domains.includes(d) || fixed.includes(d));
-            if (subClash.length) fail(`${subClash.join(", ")} would be routed twice: by a subdomain route and as a domain`);
-          } else if (domainArgs?.length)
-            warn(
-              `-d ignored: ${release.services.some(routed) ? `every routed service of ${name} names its own x-landfall.domains` : `${name} serves no domain`}`,
-            );
+          let fromFile: boolean;
+          ({ domains, fromFile } = await pickDomains({
+            name,
+            release,
+            args: domainArgs,
+            none: noDomain,
+            saved: project.domains,
+            prev,
+            server,
+            serverName,
+            routed: site.routed,
+            mine: site.mine,
+            fixed,
+          }));
 
           redirects = deployRedirects({
             none: noRedirect,
@@ -840,31 +731,35 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
         // --git: the settings belong in the repository, not in the folder it was deployed from.
         if (o.save && o.git) info(c.dim(`not saved to ${PROJECT_FILE}: a --git deploy takes its settings from the commit`));
         else if (o.save) {
-          // A group keeps its servers: the deploy went to one of them (-s).
-          const where = group ? { servers: groupNames } : !project.servers && { server: serverName };
-          const saved = withRedirects({ name, ...where, domains }, redirects);
-          if (kind === "image") Object.assign(saved, { image, ...(!fromImage && { port }), ...(send && { sendImage: true }) });
-          else {
-            const rel = relative(src, dir) || ".";
-            if (kind !== "static") {
-              if (rel !== ".") saved.dir = rel;
-              if (kind === "compose" && (o.file || project.compose)) saved.compose = compose;
-            } else if (rel !== detectStaticDir(src, detected)) saved.dir = rel;
-            if (kind === "dockerfile") saved.port = port;
-            if (app && (o.start || project.start)) saved.start = app.start;
-            if (spa) saved.spa = true;
-            if (forceStatic && kind === "static") saved.static = true;
-          }
-          // Saved even when empty: --volume '' turns off the volumes an app would get by default.
-          if (o.volume?.length || project.volumes) saved.volumes = volumes;
-          if (worker && !fromImage) saved.worker = true;
-          if (gitignore) saved.gitignore = true;
-          if (buildLocal) saved.buildLocal = true;
-          if (buildCmd !== undefined) saved.build = buildCmd;
-          // Keys a deploy does not decide (exclude, include, hooks, …) were written by hand: kept as they are.
-          const kept = Object.fromEntries(Object.entries(project).filter(([k]) => !DEPLOY_DECIDES.has(k)));
-          saveProject(cwd, { ...kept, ...saved });
-          rememberProject({ path: cwd, name, server: serverName, domains: all, kind, ...(environment ? { environment } : {}) });
+          saveDeploy({
+            cwd,
+            src,
+            project,
+            environment,
+            o,
+            name,
+            serverName,
+            groupNames,
+            domains,
+            redirects,
+            all,
+            kind,
+            image,
+            compose,
+            detected,
+            app,
+            dir,
+            spa,
+            forceStatic,
+            volumes,
+            buildCmd,
+            port,
+            worker,
+            fromImage,
+            send,
+            gitignore,
+            buildLocal,
+          });
         }
 
         if (group) for (const n of names) info(`${n}: release ${id} live`);

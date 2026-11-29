@@ -1,8 +1,33 @@
 // A deploy to a group of servers: which servers it covers, what site.json keeps of the group, pinned services that moved.
 import { type ProjectConfig } from "../../../core/lib/project";
 import { currentRelease, type SiteMeta } from "../../../core/site/meta";
+import { setUpState } from "../../../core/ssh/ssh";
+import { type ServerRef } from "../../../core/lib/config";
 import { groupMember, serverList } from "../../target";
 import { fail, warn } from "../../../core/lib/term";
+
+/**
+ * The servers of a group a deploy goes to: all of them, or with --partial those that answer (the first one left is
+ * the primary). Each must be set up by landfall.
+ */
+export async function reachGroup(group: ServerRef[], partial: boolean): Promise<ServerRef[]> {
+  const states = await Promise.all(group.map(async (t) => ({ t, state: await setUpState(t.server).catch((e: Error) => e) })));
+  const down = states.filter((x) => x.state instanceof Error).map((x) => x.t);
+  for (const x of states) if (x.state instanceof Error) warn(`${x.t.name}: ${x.state.message}`);
+  if (down.length && !partial)
+    fail(
+      `${down.map((t) => t.name).join(", ")} did not answer: nothing was deployed. --partial deploys to the others (the group drifts; lf sync brings it back)`,
+    );
+  const bad = states.filter((x) => x.state !== "ready" && !down.includes(x.t)).map((x) => x.t.name);
+  if (bad.length) fail(`${bad.join(", ")} ${bad.length > 1 ? "are" : "is"} not set up by landfall: ${bad.map((n) => `\`lf setup ${n}\``).join(", ")} first`);
+  if (!down.length) return group;
+  const up = group.filter((t) => !down.includes(t));
+  if (!up.length) fail("no server of the group answered");
+  warn(
+    `deploying to ${up.map((t) => t.name).join(", ")} only; ${up[0].name} acts as the primary (later, lf sync -s ${[...up, ...down].map((t) => t.name).join(",")} brings the others in line)`,
+  );
+  return up;
+}
 
 /** Pinned services whose live release, on any server of the group, ran them on another server than the primary. */
 export function movedPins(pinned: { name: string }[], metas: (SiteMeta | undefined)[], primary: string): { name: string; was: string }[] {
