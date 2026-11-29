@@ -171,6 +171,21 @@ function hookEnv(hook: Hook, vars: Record<string, string | undefined>): Record<s
   return env;
 }
 
+/** How long a local hook or an export's install may run: `$LANDFALL_HOOK_TIMEOUT` seconds, else 30 minutes. */
+export function hookTimeout(): number {
+  const raw = process.env.LANDFALL_HOOK_TIMEOUT?.trim();
+  if (!raw) return 1800;
+  const s = Number(raw);
+  if (!Number.isInteger(s) || s < 1) fail(`LANDFALL_HOOK_TIMEOUT must be a whole number of seconds, not ${JSON.stringify(raw)}`);
+  return s;
+}
+
+/** The spawnSync failure as text; a timeout names the limit and how to raise it. */
+export function spawnWhy(r: { status: number | null; signal: NodeJS.Signals | null; error?: Error }, timeout: number): string {
+  if ((r.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT") return `timed out after ${timeout}s; set LANDFALL_HOOK_TIMEOUT to allow longer`;
+  return r.error ? r.error.message : `exit ${r.status ?? r.signal}`;
+}
+
 /**
  * Runs a local hook's entries in order, output on stderr, until one fails: `<pm> run <script>`, or a shell
  * command. A blocking hook's failure fails the command; the others warn.
@@ -180,14 +195,15 @@ export function runLocalHook(h: ProjectHooks | undefined, hook: LocalHook, vars:
   if (!h || !entries || skip.skips(hook, entries)) return;
   const env = { ...process.env, ...hookEnv(hook, vars) };
   const kind = hookKind(h.pm);
+  const timeout = hookTimeout();
   for (const s of entries) {
     const what = kind.what([s]);
     step(`hook ${hook}: ${what}`);
     const [cmd, args, shell] = kind.local(s);
     // stdin closed: a test runner sees no terminal and runs once instead of watching. stdout is for results.
-    const r = spawnSync(cmd, args, { cwd: h.dir, env, stdio: ["ignore", 2, 2], shell });
+    const r = spawnSync(cmd, args, { cwd: h.dir, env, stdio: ["ignore", 2, 2], shell, timeout: timeout * 1000, killSignal: "SIGKILL" });
     if (r.status === 0) continue;
-    const why = r.error ? r.error.message : `exit ${r.status ?? r.signal}`;
+    const why = spawnWhy(r, timeout);
     if (BLOCKING.includes(hook)) fail(`hook ${hook} failed: ${what} (${why}); --skip-hook ${hook} deploys without it`);
     return void warn(`hook ${hook} failed: ${what} (${why})`);
   }

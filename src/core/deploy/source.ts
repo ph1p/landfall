@@ -10,6 +10,7 @@ import { activeEnvironment, gitRules, loadProject, PROJECT_FILE, type ProjectCon
 import { ciRun, exportRef, installCommand, listRefs, releaseGit, repoInfo, resolveRef, safeRemote, type Resolved } from "./git";
 import type { Entry } from "./ignore";
 import { onStop } from "../lib/job";
+import { hookTimeout, spawnWhy } from "../site/hooks";
 import { ensureTools } from "../ssh/privilege";
 import { allows, envsForRef, hasRule, latestTag, list, namesAt, newestTag, parseRefName, ruleText, type Ref, type RefRule } from "./refs";
 import { archiveCmd, fetchScript, parseFetched, parseGitUrl, repoName, unpackScript, type GitUrl } from "./remote-git";
@@ -100,8 +101,9 @@ function installer(dir: string, what: () => string) {
     const cmd = installCommand(dir);
     if (!cmd) return;
     step(`installing the export's dependencies: ${cmd}`);
-    const r = spawnSync(cmd, { cwd: dir, shell: true, stdio: ["ignore", 2, 2] });
-    if (r.status !== 0) fail(`${cmd} failed (exit ${r.status}) in the export of ${what()}`);
+    const timeout = hookTimeout();
+    const r = spawnSync(cmd, { cwd: dir, shell: true, stdio: ["ignore", 2, 2], timeout: timeout * 1000, killSignal: "SIGKILL" });
+    if (r.status !== 0) fail(`${cmd} failed (${spawnWhy(r, timeout)}) in the export of ${what()}`);
   };
 }
 

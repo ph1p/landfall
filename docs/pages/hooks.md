@@ -217,6 +217,15 @@ The output and the journal (`lf history`) name skipped hooks.
 Hook output goes to the deploy log, on stderr.
 A failing hook is named: `hook verify failed: npm run smoke`, or `hook verify failed: curl -fsS $LANDFALL_URL/up`.
 
+A local hook may run for 30 minutes. Then it is stopped, and it fails like any other hook.
+The same limit holds for installing the dependencies of a clean export (`--ref`, `--tag`).
+Set `LANDFALL_HOOK_TIMEOUT` (seconds) to change it:
+
+```sh
+# allow local hooks an hour
+LANDFALL_HOOK_TIMEOUT=3600 lf deploy
+```
+
 The new release replaces the old one in place; no second copy runs.
 
 - A failing `verify` brings the previous release back. A new site has none: it stays, and `lf undo` removes it.

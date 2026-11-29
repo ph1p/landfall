@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
-import { failedHook, hookLines, readHooks, releaseHooks, serverCall, skipper } from "../../src/core/site/hooks";
+import { failedHook, hookLines, hookTimeout, readHooks, releaseHooks, runLocalHook, serverCall, skipper } from "../../src/core/site/hooks";
 
 const dirs: string[] = [];
 const project = (pkg: object, lock = "pnpm-lock.yaml") => {
@@ -164,5 +164,34 @@ describe("hookLines", () => {
   test("failedHook finds the hook in an error", () => {
     expect(failedHook("hook verify failed: npm run smoke")).toBe("verify");
     expect(failedHook("ssh: connection refused")).toBeUndefined();
+  });
+});
+
+describe("local hook timeout", () => {
+  const was = process.env.LANDFALL_HOOK_TIMEOUT;
+  afterEach(() => {
+    if (was === undefined) delete process.env.LANDFALL_HOOK_TIMEOUT;
+    else process.env.LANDFALL_HOOK_TIMEOUT = was;
+  });
+
+  test("30 minutes unless LANDFALL_HOOK_TIMEOUT says otherwise; junk is refused", () => {
+    delete process.env.LANDFALL_HOOK_TIMEOUT;
+    expect(hookTimeout()).toBe(1800);
+    process.env.LANDFALL_HOOK_TIMEOUT = "90";
+    expect(hookTimeout()).toBe(90);
+    for (const bad of ["0", "-5", "1.5", "soon"]) {
+      process.env.LANDFALL_HOOK_TIMEOUT = bad;
+      expect(() => hookTimeout()).toThrow(/LANDFALL_HOOK_TIMEOUT must be a whole number of seconds/);
+    }
+  });
+
+  test("a hook that runs too long is stopped and fails, named", () => {
+    process.env.LANDFALL_HOOK_TIMEOUT = "1";
+    const d = fs.mkdtempSync(join(os.tmpdir(), "lf-hooks-"));
+    dirs.push(d);
+    const h = readHooks(d, { hooks: { predeploy: "sleep 30" } });
+    const t = Date.now();
+    expect(() => runLocalHook(h, "predeploy", {}, skipper({}))).toThrow(/hook predeploy failed: sleep 30 \(timed out after 1s; set LANDFALL_HOOK_TIMEOUT/);
+    expect(Date.now() - t).toBeLessThan(10_000);
   });
 });
