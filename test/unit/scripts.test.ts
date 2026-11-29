@@ -109,7 +109,10 @@ describe("deploy scripts", () => {
     const hash = at(s, "dc config --hash 'web'", others);
     at(s, "awk -v s='web'", hash);
     const scaleUp = at(s, "--no-recreate --scale 'web'=$((n + 2))", hash);
-    const ready = at(s, "wait_ready 300 $new", scaleUp);
+    // No new container fails the roll before the wait, which passes on no ids, and before the old ones stop.
+    const none = at(s, 'if [ -z "$new" ]; then', scaleUp);
+    expect(s.slice(none, at(s, "wait_ready 300 $new", none))).toMatch(/no new container started[\s\S]*eval "\$undo"[\s\S]*exit 1/);
+    const ready = at(s, "wait_ready 300 $new", none);
     const stop = at(s, "docker stop -t 30 $old", ready);
     // The last start covers only the rolling service: the others are up already.
     const last = at(s, "--remove-orphans --no-deps 'web' </dev/null", stop);

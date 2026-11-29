@@ -74,6 +74,11 @@ function rollLines(meta: SiteMeta, release: Release, failed: string[] = []): str
       `  log ${shq(`rolling ${s.name}: ${want} new container${want > 1 ? "s" : ""} beside the running ones`)}`,
       `  (cd -P current && dc up -d --no-deps --no-recreate --scale ${svc}=$((n + ${want})) ${svc} </dev/null) || { ${fail.join("; ")}; }`,
       `  new=$(cd -P current && dc ps -q ${svc} | grep -vxF "$old" || true)`,
+      // No new container (compose scaled nothing): wait_ready would pass on no ids and the old ones would be stopped.
+      `  if [ -z "$new" ]; then`,
+      `    log ${shq(`${s.name}: no new container started; the old ones keep serving`)}`,
+      ...fail.map((l) => `    ${l}`),
+      `  fi`,
       `  if ! wait_ready 300 $new; then`,
       `    log ${shq(`${s.name}'s new containers did not get ready; the old ones keep serving:`)}`,
       `    for c in $new; do docker logs --tail 30 "$c" >&2 || true; done`,
