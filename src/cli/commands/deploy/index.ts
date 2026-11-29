@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { basename, join, relative } from "node:path";
-import { defineCommand, serverOpt } from "../../cmd";
+import { defineCommand, envSecret, serverOpt } from "../../cmd";
 import { deploySource, pickEnvironmentForRef, type Connect } from "../../../core/deploy/source";
 import { checkInt, DEFAULT_KEEP, defaults, DOMAIN, expandDomain, isTunnelOnly, loadConfig, resolveServer } from "../../../core/lib/config";
 import {
@@ -292,7 +292,7 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
     const typos = (domainArgs?.length ? domainArgs : (project.domains ?? [])).map((d) => expandDomain(d, server)).filter((d) => !DOMAIN.test(d));
     if (typos.length) fail(`not a domain: ${typos.join(", ")}`);
     const authUser = o["auth-user"] ?? (o["auth-password"] ? DEFAULT_USER : undefined);
-    const login = authUser ? await newLogin(authUser, o["auth-password"], "--auth-user") : undefined;
+    const login = authUser ? await newLogin(authUser, o["auth-password"] ?? envSecret("auth-password"), "--auth-user") : undefined;
 
     const git = source.git;
     // The app's version is its commit, as on the server; its tag is LANDFALL_TAG (landfall's own version is Release.landfall).

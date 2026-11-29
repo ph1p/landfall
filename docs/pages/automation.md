@@ -77,6 +77,9 @@ Command lines show up in `ps` and shell history. Keep secrets out of them:
 | a login for `lf auth` | `lf auth -u anna --password-stdin` |
 | any `--…password` option | `$LANDFALL_SECRET_<OPTION>`, e.g. `LANDFALL_SECRET_DASHBOARD_PASSWORD` |
 
+A `LANDFALL_SECRET_<OPTION>` variable stands in only where the command would ask for the value or make one up.
+A variable left set in the shell does not change what a command does: `lf auth blog` still only lists the logins.
+
 The server journal records `KEY=…` and `--password …`, never the values.
 
 ## Choosing the server and site

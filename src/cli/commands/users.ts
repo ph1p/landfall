@@ -1,4 +1,4 @@
-import { defineCommand, serverOpt } from "../cmd";
+import { defineCommand, envSecret, serverOpt } from "../cmd";
 import { tildify } from "../../core/lib/config";
 import { generateKey } from "../../core/server/security";
 import { addKey, parseKeyLine, readKey } from "../../core/server/keys";
@@ -25,10 +25,12 @@ const json = { type: "boolean", desc: "machine-readable output" } as const;
 const password = { type: "string", short: "p", desc: "the password (asked in a terminal; visible in ps, prefer --password-stdin)" } as const;
 const passwordStdin = { type: "boolean", desc: "read the password from stdin" } as const;
 
-/** --password, --password-stdin, or asked twice in a terminal; undefined when none of them is there to ask. */
+/** --password, --password-stdin, else ($LANDFALL_SECRET_PASSWORD or) asked twice in a terminal; undefined when not `ask`. */
 async function passwordFrom(o: Record<string, any>, ask: boolean): Promise<string | undefined> {
   const pw = await passwordOption(o);
   if (pw !== undefined || !ask) return pw;
+  const env = envSecret("password");
+  if (env !== undefined) return env;
   const a = await askSecret("new password:");
   if ((await askSecret("again:")) !== a) fail("the passwords differ");
   return a;

@@ -36,6 +36,11 @@ export interface Command<O extends Record<string, OptSpec> = Record<string, OptS
   groupRead?: (site: string, group: ServerRef[], opts: Record<string, any>) => Promise<void>;
   /** A change on a group: what it comes to on `servers` servers, added to the closing line (scale: 3 per server, 6 in all). */
   groupDone?: (pos: string[], servers: number) => string | undefined;
+  /**
+   * A change on a group: asks once, before the first server, what every server needs (a password), and sets it in
+   * opts. Alone, `run` asks as it goes.
+   */
+  askOnce?: (pos: string[], opts: Record<string, any>) => Promise<void>;
   /** It asks before it removes, through `removal`: on a group, the question is asked once for every server. */
   asksRemoval?: true;
   /** This call cannot run once per server (one local file like env --pull, a live redraw): on a group it reads the primary, as --json does. */
@@ -90,6 +95,12 @@ export async function removal(o: Record<string | symbol, any>, ask: Removal | un
   return false;
 }
 
+/**
+ * A secret option's value from $LANDFALL_SECRET_<OPTION> (argv shows in \`ps\`). A command reads it only where it would
+ * otherwise ask for the value or make one up: a variable left set in the shell never turns a read into a change.
+ */
+export const envSecret = (option: string): string | undefined => process.env[secretEnv(option)] || undefined;
+
 export const serverOpt = { type: "string", short: "s", desc: "server name or ssh alias" } as const;
 
 /** Accepted by every command. */
@@ -127,10 +138,9 @@ export function tokenize(cmd: Command, argv: string[]) {
 export function parse(cmd: Command, argv: string[]) {
   try {
     const { values, positionals, rest } = tokenize(cmd, argv);
-    // Passwords and tokens may come from the environment instead: argv shows in `ps`.
-    for (const k of Object.keys(cmd.options ?? {})) {
-      if (/(^|-)(password|token)$/.test(k) && values[k] === undefined && process.env[secretEnv(k)]) values[k] = process.env[secretEnv(k)];
-    }
+    // stdin can be read once: two options that read it would see the same text.
+    const stdin = [...Object.keys(values).filter((k) => k.endsWith("-stdin") && values[k] === true), ...(values.dotenv === "-" ? ["dotenv -"] : [])];
+    if (stdin.length > 1) throw new Error(`--${stdin.join(" and --")} both read stdin: give one of them, the other as a file or a flag`);
     return { values: values as Record<string, any>, positionals, rest };
   } catch (e: any) {
     return fail(`${e.message}\n\n${usage(cmd)}`);

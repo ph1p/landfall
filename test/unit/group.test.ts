@@ -276,3 +276,25 @@ describe("lf refs on a group", () => {
     expect(envs[0].servers).toBeUndefined();
   });
 });
+
+describe("a change on a group", () => {
+  test("askOnce asks before the first server, and every server gets the answer", async () => {
+    project({ servers: ["a", "b"] });
+    const { runOnGroup } = await import("../../src/cli/group");
+    const asked = vi.fn(async (_: string[], o: Record<string, any>) => void (o.password = "pw"));
+    const ran: [string, string][] = [];
+    const cmd = {
+      name: "t",
+      summary: "",
+      group: "each" as const,
+      askOnce: asked,
+      run: async (_: string[], o: Record<string, any>) => void ran.push([o.server, o.password]),
+    };
+    await runOnGroup(cmd as never, ["blog"], {}, []);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(ran).toEqual([
+      ["a", "pw"],
+      ["b", "pw"],
+    ]);
+  });
+});

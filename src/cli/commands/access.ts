@@ -1,4 +1,4 @@
-import { defineCommand, removal, serverOpt } from "../cmd";
+import { defineCommand, envSecret, removal, serverOpt } from "../cmd";
 import { expandDomain } from "../../core/lib/config";
 import { loadProject, saveProject } from "../../core/lib/project";
 import { updateProjectDomains, withRedirects } from "../../core/deploy/remembered";
@@ -6,7 +6,7 @@ import { currentRelease, type SiteMeta } from "../../core/site/meta";
 import { findRoute, siteDomains, siteMain, siteRedirects, subDomains } from "../../core/site/routing";
 import { changeSite } from "../../core/site/apply";
 import { requireSite } from "../../core/site/site";
-import { c, confirmRemoval, dnsHint, dnsLabel, fail, httpsLabel, info, ok, openUrl, passwordOption, warn, printJson } from "../../core/lib/term";
+import { askSecret, c, confirmRemoval, dnsHint, dnsLabel, fail, httpsLabel, info, ok, openUrl, passwordOption, warn, printJson } from "../../core/lib/term";
 import { DEFAULT_USER, loginUser, newLogin } from "../../core/traefik/traefik";
 import { siteTarget } from "../target";
 import { dnsView } from "../../core/views/views";
@@ -98,6 +98,10 @@ export const auth = defineCommand({
   tenant: true,
   group: "all",
   reads: (_, o) => !(o.user || o.password || o["password-stdin"] || o["rm-user"] || o.off || o.public),
+  // One password for every server of a group, asked once.
+  async askOnce(_, o) {
+    if (o.user && !o.public && (await passwordOption(o)) === undefined) o.password = envSecret("password") ?? (await askSecret(`Password for ${o.user}:`));
+  },
   args: "[site]",
   summary: `Protect a site with a password (HTTP basic auth in Traefik).
 
@@ -130,8 +134,10 @@ export const auth = defineCommand({
     }
     const own = key ? meta.routeAuth?.[key] : meta.auth;
     const users = (own ?? []).map(loginUser);
-    const password = await passwordOption(o);
-    const user = o.user ?? (password ? DEFAULT_USER : undefined);
+    const given = await passwordOption(o);
+    const user = o.user ?? (given ? DEFAULT_USER : undefined);
+    // $LANDFALL_SECRET_PASSWORD only stands in for the question: alone it adds no login.
+    const password = given ?? (user ? envSecret("password") : undefined);
     if (o.public && (user || o["rm-user"] || o.off)) fail("--public takes no logins: use it alone, or --off to drop the route's own ones");
     if (!user && !o["rm-user"] && !o.off && !o.public) return void showLogins(site, meta, key);
 

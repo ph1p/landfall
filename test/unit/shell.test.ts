@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { defineCommand, parse } from "../../src/cli/cmd";
+import { defineCommand, envSecret, parse } from "../../src/cli/cmd";
 import { checkEmail, checkLoginName } from "../../src/core/lib/config";
 import { secretEnv } from "../../src/core/lib/job";
 import { decodeJobInput, encodeJobInput } from "../../src/core/lib/job-input";
@@ -49,13 +49,16 @@ describe("secrets stay off the command line", () => {
     expect(decodeJobInput(encodeJobInput(args)).argv).toEqual(args);
   });
 
-  test("password options fall back to LANDFALL_SECRET_*", () => {
+  test("LANDFALL_SECRET_* is read where a command asks, never filled in as a flag", () => {
     const cmd = defineCommand({ name: "t", summary: "", options: { "dashboard-password": { type: "string", desc: "" } }, async run() {} });
     expect(secretEnv("dashboard-password")).toBe("LANDFALL_SECRET_DASHBOARD_PASSWORD");
+    expect(envSecret("dashboard-password")).toBeUndefined();
     process.env.LANDFALL_SECRET_DASHBOARD_PASSWORD = "from-env";
     try {
-      expect(parse(cmd, []).values["dashboard-password"]).toBe("from-env");
+      // A variable left set must not turn `lf auth blog` (a read) into a change.
+      expect(parse(cmd, []).values["dashboard-password"]).toBeUndefined();
       expect(parse(cmd, ["--dashboard-password", "flag"]).values["dashboard-password"]).toBe("flag");
+      expect(envSecret("dashboard-password")).toBe("from-env");
     } finally {
       delete process.env.LANDFALL_SECRET_DASHBOARD_PASSWORD;
     }

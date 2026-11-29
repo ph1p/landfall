@@ -57,6 +57,7 @@ export async function runOnGroup(cmd: Command, pos: string[], o: Record<string, 
   }
   if (mode === "read") return readGroup(cmd, pos, o, group);
   if (reads && cmd.groupRead) return cmd.groupRead(named ?? fail("which site? pass a name or run inside a folder with .landfall.json"), group, o);
+  if (!reads) await cmd.askOnce?.(pos, o);
   const asked = reads || !cmd.asksRemoval ? undefined : await askRemoval(cmd, pos, o, rest, names);
   const todo = asked ?? names;
   if (!todo.length) return;

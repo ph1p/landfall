@@ -1,4 +1,4 @@
-import { defineCommand, logOpts, serverOpt } from "../cmd";
+import { defineCommand, envSecret, logOpts, serverOpt } from "../cmd";
 import { serverTarget } from "../target";
 import { accessLogStatus, clearProxyLog, composeTarget, planAccessLog, readProxyCompose, writeAccessLog } from "../../core/traefik/accesslog";
 import {
@@ -85,7 +85,7 @@ export const traefikSetup = defineCommand({
       accessLog: o["access-log"],
       dashboard: o.dashboard,
       dashboardUser: o["dashboard-user"],
-      dashboardPassword: o["dashboard-password"],
+      dashboardPassword: o["dashboard-password"] ?? envSecret("dashboard-password"),
       force: o.force,
     });
   },
@@ -306,7 +306,7 @@ lf undo reverts both; revoke an old token at your provider yourself.`,
       return info(c.dim("certificates renew over port 80 from now on; revoke the token at your DNS provider if you no longer need it"));
     }
     checkDnsProvider(provider);
-    const text: string | undefined = o["token-stdin"] ? await readStdin() : o.token;
+    const text: string | undefined = o["token-stdin"] ? await readStdin() : (o.token ?? envSecret("token"));
     if (text === undefined) return fail(`give the token: printf %s "$TOKEN" | lf traefik dns ${provider} --token-stdin (or $LANDFALL_SECRET_TOKEN)`);
     const vars = parseDnsToken(provider, text);
     notTenant(name, server, "lf traefik dns");
