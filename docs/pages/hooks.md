@@ -27,6 +27,7 @@ A hook is a shell command or a list of them.
 - Local hooks (`prebuild`, `postbuild`, `predeploy`, `onfailure`) run with `sh` in the folder of `.landfall.json`.
 - Server hooks run with `sh -c` in the site's container, in its working directory.
   The command must exist in the image: `php`, `python`, `curl` and so on.
+- Server hooks get no input: their stdin is empty. A command that asks a question gets end of file, so pass its answer as a flag.
 - `lf deploy` keeps the `hooks` key when it updates `.landfall.json`.
 - An [environment](reference.md#landfalljson) can set its own `hooks`. They replace the project's hooks for that environment.
 
