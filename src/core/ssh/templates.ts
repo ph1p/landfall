@@ -525,4 +525,22 @@ ufw_enable() {
     *inactive*) $SUDO ufw --force enable >/dev/null; record "enabled ufw" '$SUDO ufw disable >/dev/null' ;;
   esac
 }
-${F2B_WEB_SH}`;
+${F2B_WEB_SH}
+# With tenants on, others may enter ${ROOT} but nothing in it besides tenants/ (the first tenant set this).
+# An entry made since, or a mode reset by setup's install -d, is closed again: each script starts with it.
+tenants_private() {
+  [ -f ${TENANTS_STATE} ] || return 0
+  local e m me
+  me=$(id -u)
+  for e in ${ROOT} ${ROOT}/* ${ROOT}/.[!.]*; do
+    [ -e "$e" ] && [ ! -L "$e" ] && [ "$e" != ${TENANTS} ] || continue
+    [ "$me" = 0 ] || [ -O "$e" ] || continue
+    m=$(stat -c %a "$e" 2>/dev/null) || continue
+    if [ "$e" = ${ROOT} ]; then
+      case "$m" in *[01]) ;; *) chmod o-rw "$e" ;; esac
+    else
+      case "$m" in *0) ;; *) chmod o-rwx "$e" ;; esac
+    fi
+  done 2>/dev/null || true
+}
+tenants_private`;

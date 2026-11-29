@@ -184,6 +184,8 @@ $SUDO install -d -o "$OWNER" -g "$OWNER" ${ROOT} ${SITES} ${TRAEFIK_DIR}
 $SUDO chown "$OWNER:$OWNER" ${JOURNAL} 2>/dev/null || true
 _put ${ROOT}/README <<'LANDFALL_README'
 ${SERVER_README}LANDFALL_README
+# install -d set 0755 on the dirs: with tenants on, close them again.
+$SUDO bash -c "$(declare -f tenants_private); tenants_private" || true
 # ${ROOT} itself stays: it holds the journal. Each dir is only removed if setup created it.
 [ -z "$new_sites" ] || record "created ${SITES}" "_as ${ROOT} rmdir ${SITES}"
 [ -z "$new_traefik" ] || record "created ${TRAEFIK_DIR}" "_as ${ROOT} rm -rf ${TRAEFIK_DIR}"

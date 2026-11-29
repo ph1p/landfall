@@ -120,6 +120,7 @@ The first `lf tenant add` on a server prepares it. It shows this and asks first.
 3. Where AppArmor restricts user namespaces (Ubuntu 24.04 and later), writes `/etc/apparmor.d/landfall-rootlesskit`.
 4. Writes `/etc/systemd/system/user@.service.d/landfall-delegate.conf`, so limits per user work.
 5. Closes `/opt/landfall` to other users: they may enter it, but only `tenants/` is open to them.
+   While tenants are on, every landfall command closes again what was added or opened there since, `lf setup` included.
 6. With ufw, allows 80/tcp, 443/tcp and 443/udp explicitly.
 7. Writes your Traefik's compose file for the host network and recreates it. **Your sites are offline for a few seconds.**
    The old compose file is kept as `/opt/landfall/tenants/traefik-compose.before.yml`.
