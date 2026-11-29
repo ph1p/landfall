@@ -10,7 +10,7 @@ import { decodeJobInput, encodeJobInput } from "../../src/core/lib/job-input";
 import { dotenvLines, parseEnvPairs } from "../../src/core/site/dotenv";
 import { shq, writeFileCmd } from "../../src/core/ssh/ssh";
 import { PRELUDE } from "../../src/core/ssh/templates";
-import { dnsHint } from "../../src/core/lib/term";
+import { askSecret, dnsHint, secretSources } from "../../src/core/lib/term";
 
 const tmp = () => fs.mkdtempSync(join(tmpdir(), "landfall-test-"));
 
@@ -118,5 +118,15 @@ describe("output channels", () => {
       out.mockRestore();
       err.mockRestore();
     }
+  });
+});
+
+describe("no terminal to ask", () => {
+  test("a secret's question names how to give it instead", async () => {
+    expect(secretSources("auth-password")).toBe("--auth-password-stdin or $LANDFALL_SECRET_AUTH_PASSWORD");
+    await expect(askSecret("Password for anna:", secretSources("password"))).rejects.toThrow(
+      'missing value for "Password for anna:" (no TTY; --password-stdin or $LANDFALL_SECRET_PASSWORD)',
+    );
+    await expect(askSecret("value:")).rejects.toThrow("(no TTY; pass it as a flag)");
   });
 });

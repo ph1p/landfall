@@ -11,7 +11,8 @@ This page is the contract for running `lf` unattended. For CI, see also [Deploy 
   `… Pass -y to confirm (no terminal to ask).` It never goes ahead silently.
 - **`-y` accepts and takes defaults.** It answers yes, skips "type the name to confirm" checks, and takes each
   question's default. A question without a default fails with `missing value for "…" (no TTY; pass it as a flag)`.
-  Pass that value as a flag.
+  Pass that value as a flag. A secret's question names where to give it instead, for example
+  `(no TTY; --password-stdin or $LANDFALL_SECRET_PASSWORD)`.
 - **`-y` never overrides a safety refusal**: a firewall change that locks out ssh, a setup step that breaks a
   running service, a key removal that locks out this machine. Only `--force` does, and the error says so.
 - **Flags are strict.** An option that takes one value fails when given twice, so a second `-s` never wins silently.
@@ -194,6 +195,7 @@ lf history --json                                     # confirm what changed
 |---|---|
 | `… Pass -y to confirm (no terminal to ask).` | add `-y` once you are sure |
 | `missing value for "…" (no TTY; pass it as a flag)` | pass as a flag what a person would have typed |
+| `missing value for "…" (no TTY; --password-stdin or $LANDFALL_SECRET_PASSWORD)` | give the secret on stdin or in that variable |
 | `… (--force to do it anyway)` | a safety check refused. Fix the cause; `--force` only with the user's consent |
 | `another deploy or change of <site> is running (<who>): …` | wait, or check `lf history`. A lock from a cut-off run is taken over once it is an hour old and its holder is gone |
 | `cannot connect to <host>: …` | ssh failed; the rest is ssh's last line |

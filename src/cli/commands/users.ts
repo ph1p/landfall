@@ -2,7 +2,7 @@ import { defineCommand, envSecret, serverOpt } from "../cmd";
 import { tildify } from "../../core/lib/config";
 import { generateKey } from "../../core/server/security";
 import { addKey, parseKeyLine, readKey } from "../../core/server/keys";
-import { askSecret, c, confirmRemoval, confirmRisky, fail, info, ok, passwordOption, report, table, warn, printJson } from "../../core/lib/term";
+import { askSecret, c, confirmRemoval, confirmRisky, fail, info, ok, passwordOption, report, secretSources, table, warn, printJson } from "../../core/lib/term";
 import {
   account,
   addUser,
@@ -31,7 +31,7 @@ async function passwordFrom(o: Record<string, any>, ask: boolean): Promise<strin
   if (pw !== undefined || !ask) return pw;
   const env = envSecret("password");
   if (env !== undefined) return env;
-  const a = await askSecret("new password:");
+  const a = await askSecret("new password:", secretSources("password"));
   if ((await askSecret("again:")) !== a) fail("the passwords differ");
   return a;
 }

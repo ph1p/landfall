@@ -6,7 +6,22 @@ import { currentRelease, type SiteMeta } from "../../core/site/meta";
 import { findRoute, siteDomains, siteMain, siteRedirects, subDomains } from "../../core/site/routing";
 import { changeSite } from "../../core/site/apply";
 import { requireSite } from "../../core/site/site";
-import { askSecret, c, confirmRemoval, dnsHint, dnsLabel, fail, httpsLabel, info, ok, openUrl, passwordOption, warn, printJson } from "../../core/lib/term";
+import {
+  askSecret,
+  c,
+  confirmRemoval,
+  dnsHint,
+  dnsLabel,
+  fail,
+  httpsLabel,
+  info,
+  ok,
+  openUrl,
+  passwordOption,
+  secretSources,
+  warn,
+  printJson,
+} from "../../core/lib/term";
 import { DEFAULT_USER, loginUser, newLogin } from "../../core/traefik/traefik";
 import { siteTarget } from "../target";
 import { dnsView } from "../../core/views/views";
@@ -100,7 +115,8 @@ export const auth = defineCommand({
   reads: (_, o) => !(o.user || o.password || o["password-stdin"] || o["rm-user"] || o.off || o.public),
   // One password for every server of a group, asked once.
   async askOnce(_, o) {
-    if (o.user && !o.public && (await passwordOption(o)) === undefined) o.password = envSecret("password") ?? (await askSecret(`Password for ${o.user}:`));
+    if (o.user && !o.public && (await passwordOption(o)) === undefined)
+      o.password = envSecret("password") ?? (await askSecret(`Password for ${o.user}:`, secretSources("password")));
   },
   args: "[site]",
   summary: `Protect a site with a password (HTTP basic auth in Traefik).

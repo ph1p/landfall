@@ -219,7 +219,7 @@ async function main(argv: string[], sudoPassword?: string): Promise<number> {
 async function sudoFromUser(ask: boolean, given?: string) {
   const env = process.env.LANDFALL_SUDO_PASSWORD;
   delete process.env.LANDFALL_SUDO_PASSWORD;
-  const pw = given || env || (ask ? await askSecret("sudo password:") : undefined);
+  const pw = given || env || (ask ? await askSecret("sudo password:", "give it in $LANDFALL_SUDO_PASSWORD") : undefined);
   if (ask && !pw) throw new CliError("-K: no sudo password given");
   setSudoPassword(pw);
 }

@@ -119,9 +119,12 @@ export function table(rows: string[][]) {
 
 export { ago } from "./ago";
 
-/** Like ask, but nothing is echoed. */
-export async function askSecret(question: string): Promise<string> {
-  if (assumeYes || !process.stdin.isTTY) fail(`missing value for "${question}" (no TTY; pass it as a flag)`);
+/** How a secret option is given without a terminal: `--<option>-stdin` or `$LANDFALL_SECRET_<OPTION>` (job.ts's secretEnv). */
+export const secretSources = (option: string) => `--${option}-stdin or $LANDFALL_SECRET_${option.toUpperCase().replace(/-/g, "_")}`;
+
+/** Like ask, but nothing is echoed. `how` says how to give the value without a terminal (secretSources). */
+export async function askSecret(question: string, how = "pass it as a flag"): Promise<string> {
+  if (assumeYes || !process.stdin.isTTY) fail(`missing value for "${question}" (no TTY; ${how})`);
   process.stderr.write(`${c.blue("?")} ${question} `);
   const stdin = process.stdin;
   stdin.setRawMode(true);
