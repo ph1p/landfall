@@ -322,6 +322,12 @@ async function shared<T>(s: Server, run: () => Promise<T>): Promise<T> {
 const STALE = "landfall:stale";
 const STALE_CODE = 213;
 /** `say`: with the marker on stderr, where landfall reads stderr; else it would only show on the user's screen. */
+/**
+ * bash -s reads the script from stdin as it runs, so a command in it that reads stdin (ssh, docker exec, read)
+ * would eat the rest of the script. One { } group is parsed whole before it runs, and its stdin is /dev/null.
+ */
+export const stdinSafe = (body: string, head = "") => `${head}\n{\n${body}\n} </dev/null\n`;
+
 const staleCheck = (say: boolean) =>
   `if [ "$(id -u)" -ne 0 ]; then _have=" $(id -G) "; for _g in $(id -G "$(id -un)" 2>/dev/null || true); do case "$_have" in *" $_g "*) ;; *) ${say ? `echo ${STALE} >&2; ` : ""}exit ${STALE_CODE} ;; esac; done; unset _have _g; fi`;
 
@@ -348,7 +354,10 @@ export async function runScript(s: Server, script: string, o: ScriptOpts = {}): 
   const attempt = (check: string) =>
     shared(s, () =>
       spawnP("ssh", [...sshArgs(s, { batch: o.batch }), o.sudo && !sudoPassword ? "sudo -n bash -s" : "bash -s"], {
-        input: withSudo(`set -euo pipefail\n${remoteEnv(s)}\n${header}\n${check}\n${waitFor ? `echo ${STARTED} >&2\n` : ""}${remotePath(s, script)}\n`, o.sudo),
+        input: withSudo(
+          stdinSafe(`${check}\n${waitFor ? `echo ${STARTED} >&2\n` : ""}${remotePath(s, script)}`, `set -euo pipefail\n${remoteEnv(s)}\n${header}`),
+          o.sudo,
+        ),
         capture: o.capture,
         waitFor,
       }),

@@ -1,8 +1,9 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
-import { checkControlDir } from "../../src/core/ssh/ssh";
+import { checkControlDir, stdinSafe } from "../../src/core/ssh/ssh";
 
 const made: string[] = [];
 const temp = () => {
@@ -31,4 +32,11 @@ test("a symlink or a file in the socket dir's place is refused", () => {
   expect(() => checkControlDir(join(base, "link"))).toThrow(/not a directory/);
   fs.writeFileSync(join(base, "file"), "");
   expect(() => checkControlDir(join(base, "file"))).toThrow();
+});
+
+test("a command in the script that reads stdin cannot eat the rest of it", () => {
+  const body = 'head -c 4096 >/dev/null || true\necho one\nread -r x || echo "stdin is empty"\necho two';
+  const run = (input: string) => execFileSync("bash", ["-s"], { input }).toString();
+  expect(run(`set -euo pipefail\n${body}\n`)).not.toContain("two");
+  expect(run(stdinSafe(body, "set -euo pipefail"))).toBe("one\nstdin is empty\ntwo\n");
 });
