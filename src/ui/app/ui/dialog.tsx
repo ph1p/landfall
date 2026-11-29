@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { S } from "../lib/store";
 import type { Redeploy } from "../lib/types";
 import { Btn, cx, noteClass } from "./kit";
+import { flat, groupNode, inPlay, isGroup, HINT, type Placed } from "./form-parts";
 
 // ---- the shared <dialog> ---------------------------------------------------
 
@@ -74,7 +75,7 @@ export const DBTNS = "flex justify-end gap-2 sticky bottom-0 z-1 bg-panel -mx-6 
 // ---- form dialogs ------------------------------------------------------------
 
 // A string, a boolean or a custom control's value (EnvChange): only each form's onOk knows which, so it stays any.
-type FormValue = any;
+export type FormValue = any;
 export type Values = Record<string, FormValue>;
 type Problem = string | false | null | undefined | 0;
 export interface Field {
@@ -172,33 +173,7 @@ export const keyError = (k: string) =>
   k && !/^(\S+\s+)?(ssh-|ecdsa-|sk-)\S+ AAAA/.test(k.split("\n")[0]) && "That does not look like a public key (the .pub file)";
 export const passwordError = (pw: string) => pw.length < S.state.rules.minPassword && `The password needs at least ${S.state.rules.minPassword} characters`;
 
-/**
- * Passwords here are for servers and sites, not for this page: a masked text field, so browsers
- * and password managers do not offer to save them. Browsers without text masking get a password field.
- */
-const MASK = CSS.supports("-webkit-text-security", "disc");
-export const secretProps = {
-  className: "secret",
-  type: MASK ? "text" : "password",
-  autoComplete: MASK ? "off" : "new-password",
-  autoCapitalize: "off",
-  spellCheck: false,
-  "data-1p-ignore": "",
-  "data-lpignore": "true",
-  "data-bwignore": "",
-  "data-form-type": "other",
-};
-
-type When = (values: Values) => unknown;
-/** Every field with the whens of the groups and rows around it. */
-const flat = (list: Spec[], whens: When[] = []): { f: Field; whens: When[] }[] =>
-  list.flatMap((s) => {
-    const w = s.when ? [...whens, s.when] : whens;
-    return "fields" in s ? flat(s.fields, w) : "row" in s ? flat(s.row, w) : [{ f: s, whens: w }];
-  });
-
-const HINT = "text-sm font-normal text-faint mt-1";
-const isGroup = (s: Spec): s is Group => "fields" in s;
+export { secretProps } from "./form-parts";
 
 function FormDialog({ spec, isCurrent }: { spec: DialogSpec; isCurrent: () => boolean }) {
   const { title, text = "", fields = [], ok = "OK", danger = false, onOk, extra, after, typeToConfirm = "", sidebar = false, aside } = spec;
@@ -210,13 +185,8 @@ function FormDialog({ spec, isCurrent }: { spec: DialogSpec; isCurrent: () => bo
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formErr, setFormErr] = useState("");
   const [typed, setTyped] = useState("");
-  const pane = useRef<HTMLDivElement>(null);
-  const [active, setActive] = useState(0);
 
-  const shown = (whens: When[], v: Values) => whens.every((w) => w(v));
-  // Hidden or greyed out: neither checked nor reported.
-  const inPlay = ({ f, whens }: (typeof specs)[number], v: Values) => shown(whens, v) && !f.off?.(v);
-  const problem = (x: (typeof specs)[number], v: Values): string => {
+  const problem = (x: Placed, v: Values): string => {
     const { f } = x;
     if (!inPlay(x, v)) return "";
     const value = v[f.name];
@@ -278,141 +248,8 @@ function FormDialog({ spec, isCurrent }: { spec: DialogSpec; isCurrent: () => bo
     focusInDialog(first ?? f.querySelector<HTMLElement>(danger ? "#dlg-cancel" : "button[type=submit]"));
   }, [danger]);
 
-  const field = (f: Field): ReactNode => {
-    const x = specs.find((s) => s.f.name === f.name)!;
-    if (!shown(x.whens, values)) return null;
-    const id = `f-${f.name}`;
-    const error = errors[f.name];
-    const line = f.preview && inPlay(x, values) ? f.preview(values) : "";
-    const attrs = {
-      id,
-      name: f.name,
-      "aria-describedby": `${id}-e`,
-      "aria-required": f.required ? true : undefined,
-      "aria-invalid": error ? true : undefined,
-      disabled: !!f.off?.(values),
-      onBlur: (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => e.target.value?.trim() && recheck(f.name, values),
-    };
-    const hint = f.hint && <div className={HINT}>{f.hint}</div>;
-    const below = (
-      <>
-        {line && (
-          <div className={cx(HINT, "text-dim! font-mono wrap-anywhere")} id={`${id}-p`} aria-live="polite">
-            {line}
-          </div>
-        )}
-        {error && (
-          <div className="field-err text-bad text-sm font-[450] mt-1" id={`${id}-e`}>
-            {error}
-          </div>
-        )}
-      </>
-    );
-    const str = String(values[f.name]);
-    const onChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => set(f, e.target.value);
-    if (f.type === "check")
-      return (
-        <label key={f.name} className="flex gap-2 items-start text-fg text-md font-normal">
-          <input type="checkbox" {...attrs} className="w-auto mt-0.75" checked={!!values[f.name]} onChange={(e) => set(f, e.target.checked)} />
-          <span>
-            {f.label}
-            {hint}
-            {below}
-          </span>
-        </label>
-      );
-    if (f.type === "custom")
-      return (
-        <div key={f.name} id={id} className="grid gap-1">
-          {f.label && <div className="text-sm font-medium">{f.label}</div>}
-          {f.render!(values[f.name], (v) => set(f, v))}
-          {hint}
-          {below}
-        </div>
-      );
-    let control: ReactNode;
-    const mono = f.mono ? "mono" : undefined;
-    if (f.type === "select")
-      control = (
-        <select {...attrs} value={str} onChange={onChange}>
-          {f.options!.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-      );
-    else if (f.type === "password") control = <input {...attrs} {...secretProps} value={str} placeholder={f.placeholder} onChange={onChange} />;
-    else if (f.type === "textarea")
-      control = <textarea {...attrs} className={mono} value={str} placeholder={f.placeholder} spellCheck={false} onChange={onChange} />;
-    else
-      control = (
-        <input
-          {...attrs}
-          className={mono}
-          inputMode={f.type === "number" ? "numeric" : undefined}
-          type="text"
-          value={str}
-          placeholder={f.placeholder}
-          autoComplete="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          list={f.suggest?.length ? `${id}-l` : undefined}
-          onChange={onChange}
-        />
-      );
-    const suggest = f.suggest?.length ? (
-      <datalist id={`${id}-l`}>
-        {f.suggest.map((x) => (
-          <option key={x} value={x} />
-        ))}
-      </datalist>
-    ) : null;
-    return (
-      <label key={f.name}>
-        {f.label}
-        {control}
-        {suggest}
-        {hint}
-        {below}
-      </label>
-    );
-  };
-  const group = (s: Spec, i: number): ReactNode => {
-    if (s.when && !s.when(values)) return null;
-    // Tops in line: a hint or error under one field must not push the others' inputs down.
-    if ("row" in s)
-      return (
-        <div key={i} className="flex gap-2.5 flex-wrap items-start [&>label]:flex-[1_1_140px]">
-          {s.row.map(field)}
-        </div>
-      );
-    if (!("fields" in s)) return field(s);
-    const inner = s.fields.map(group);
-    if (s.collapsed !== undefined)
-      return (
-        <details key={i} className="fs border border-line rounded-md" data-group={s.id} open={!s.collapsed}>
-          <summary className="cursor-pointer px-3.5 py-2.5 text-sm font-semibold flex gap-2 items-baseline rounded-md hover:bg-hover">
-            {s.legend}
-            {s.note && <span className="text-faint font-normal overflow-hidden text-ellipsis whitespace-nowrap">{s.note}</span>}
-          </summary>
-          <div className="px-3.5 pt-0.5 pb-3 grid gap-2.5">{inner}</div>
-        </details>
-      );
-    if (sidebar)
-      return (
-        <div key={i} className="grid gap-3.5 mt-1" data-group={s.id}>
-          <h4 className="m-0 text-xs font-semibold uppercase tracking-wide text-faint">{s.legend}</h4>
-          {inner}
-        </div>
-      );
-    return (
-      <fieldset key={i} data-group={s.id}>
-        <legend>{s.legend}</legend>
-        {inner}
-      </fieldset>
-    );
-  };
+  const ctx = { specs, values, errors, set, recheck, sidebar };
+  const group = (s: Spec, i: number) => groupNode(ctx, s, i);
 
   const confirmField = typeToConfirm && (
     <label>
@@ -451,86 +288,7 @@ function FormDialog({ spec, isCurrent }: { spec: DialogSpec; isCurrent: () => bo
     onKeyDown: (e: React.KeyboardEvent) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && (e.preventDefault(), form.current!.requestSubmit()),
   } as const;
 
-  if (sidebar) {
-    // Fields before the first group lead untitled; each shown group is a section.
-    const lead = fields.filter((s) => !isGroup(s));
-    const sections = fields.filter((s): s is Group => isGroup(s) && (!s.when || !!s.when(values)));
-    const bad = (s: Group) => flat(s.fields).some(({ f }) => errors[f.name]);
-    const at = Math.min(active, sections.length - 1);
-    const spy = () => {
-      const p = pane.current!;
-      const els = [...p.querySelectorAll<HTMLElement>(":scope > section")];
-      // At the bottom the last section counts, however short it is.
-      if (p.scrollTop + p.clientHeight >= p.scrollHeight - 4) return setActive(els.length - 1);
-      const top = p.getBoundingClientRect().top + 32;
-      setActive(
-        Math.max(
-          0,
-          els.findLastIndex((x) => x.getBoundingClientRect().top <= top),
-        ),
-      );
-    };
-    const jump = (i: number) => {
-      setActive(i);
-      pane.current!.querySelectorAll<HTMLElement>(":scope > section")[i]?.scrollIntoView({ block: "start", behavior: "smooth" });
-    };
-    return (
-      <form {...formProps} className="flex flex-col min-h-0 flex-1 max-sm:overflow-y-auto overscroll-contain">
-        <header className="px-6 pt-5.5 pb-4 grid gap-3 border-b border-line">
-          <h2 id="dlg-title" className={DTITLE}>
-            {title}
-          </h2>
-          {text && <div className={DTEXT}>{text}</div>}
-          {extra}
-        </header>
-        <div className="flex max-sm:flex-col sm:flex-1 sm:min-h-0">
-          <nav aria-label="Sections" className="max-sm:hidden w-48 shrink-0 border-r border-line p-3 grid content-start gap-0.5 overflow-y-auto">
-            {sections.map((s, i) => (
-              <button
-                key={s.legend}
-                type="button"
-                aria-current={i === at ? "true" : undefined}
-                className={cx(
-                  "flex items-center gap-2 text-left text-md px-2.5 py-1.5 rounded-md cursor-pointer border-transparent! shadow-none! font-normal",
-                  i === at ? "bg-hover! text-fg font-medium!" : "bg-transparent! text-dim hover:bg-hover! hover:text-fg",
-                )}
-                onClick={() => jump(i)}
-              >
-                <span className="flex-1 min-w-0 truncate">{s.legend}</span>
-                {bad(s) && <span className="size-1.5 rounded-full bg-bad shrink-0" aria-label="has a problem" />}
-              </button>
-            ))}
-          </nav>
-          <div ref={pane} onScroll={spy} className="flex-1 min-w-0 sm:overflow-y-auto overscroll-contain px-6 pt-5 pb-8 grid content-start gap-8">
-            {lead.length > 0 && <div className="grid gap-3.5">{lead.map((s, i) => group(s, -1 - i))}</div>}
-            {sections.map((s, i) => (
-              <section key={s.legend} data-group={s.id} aria-labelledby={`sec-${i}`} className="grid gap-3.5 scroll-mt-5">
-                <div>
-                  <h3 id={`sec-${i}`} className="m-0 text-md font-semibold">
-                    {s.legend}
-                  </h3>
-                  {s.note && <div className={HINT}>{s.note}</div>}
-                </div>
-                {s.fields.map(group)}
-              </section>
-            ))}
-            {after}
-            {confirmField}
-          </div>
-          {aside && (
-            <aside
-              aria-label="About"
-              className="max-sm:px-6 max-sm:pt-5 max-sm:border-b sm:w-80 lg:w-96 shrink-0 sm:border-l border-line sm:overflow-y-auto overscroll-contain sm:p-5 grid content-start gap-5 text-md max-sm:order-first"
-            >
-              {aside}
-            </aside>
-          )}
-        </div>
-        {errLine && <div className="px-6 pt-3">{errLine}</div>}
-        <div className="flex justify-end gap-2 sticky bottom-0 z-1 bg-panel px-6 pt-3 pb-4.5 border-t border-line">{buttons}</div>
-      </form>
-    );
-  }
+  if (sidebar) return <SidebarForm {...{ formProps, title, text, extra, fields, values, errors, group, after, confirmField, aside, errLine, buttons }} />;
 
   return (
     <form {...formProps} className={DFORM}>
@@ -544,6 +302,105 @@ function FormDialog({ spec, isCurrent }: { spec: DialogSpec; isCurrent: () => bo
       {confirmField}
       {errLine}
       <div className={DBTNS}>{buttons}</div>
+    </form>
+  );
+}
+
+/** The tall form: a section list on the left that follows the scroll, the fields, and an optional aside. */
+function SidebarForm(props: {
+  formProps: React.ComponentProps<"form">;
+  title: ReactNode;
+  text: ReactNode;
+  extra: ReactNode;
+  fields: Spec[];
+  values: Values;
+  errors: Record<string, string>;
+  group: (s: Spec, i: number) => ReactNode;
+  after: ReactNode;
+  confirmField: ReactNode;
+  aside: ReactNode;
+  errLine: ReactNode;
+  buttons: ReactNode;
+}) {
+  const { formProps, title, text, extra, fields, values, errors, group, after, confirmField, aside, errLine, buttons } = props;
+  const pane = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
+  // Fields before the first group lead untitled; each shown group is a section.
+  const lead = fields.filter((s) => !isGroup(s));
+  const sections = fields.filter((s): s is Group => isGroup(s) && (!s.when || !!s.when(values)));
+  const bad = (s: Group) => flat(s.fields).some(({ f }) => errors[f.name]);
+  const at = Math.min(active, sections.length - 1);
+  const spy = () => {
+    const p = pane.current!;
+    const els = [...p.querySelectorAll<HTMLElement>(":scope > section")];
+    // At the bottom the last section counts, however short it is.
+    if (p.scrollTop + p.clientHeight >= p.scrollHeight - 4) return setActive(els.length - 1);
+    const top = p.getBoundingClientRect().top + 32;
+    setActive(
+      Math.max(
+        0,
+        els.findLastIndex((x) => x.getBoundingClientRect().top <= top),
+      ),
+    );
+  };
+  const jump = (i: number) => {
+    setActive(i);
+    pane.current!.querySelectorAll<HTMLElement>(":scope > section")[i]?.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
+  return (
+    <form {...formProps} className="flex flex-col min-h-0 flex-1 max-sm:overflow-y-auto overscroll-contain">
+      <header className="px-6 pt-5.5 pb-4 grid gap-3 border-b border-line">
+        <h2 id="dlg-title" className={DTITLE}>
+          {title}
+        </h2>
+        {text && <div className={DTEXT}>{text}</div>}
+        {extra}
+      </header>
+      <div className="flex max-sm:flex-col sm:flex-1 sm:min-h-0">
+        <nav aria-label="Sections" className="max-sm:hidden w-48 shrink-0 border-r border-line p-3 grid content-start gap-0.5 overflow-y-auto">
+          {sections.map((s, i) => (
+            <button
+              key={s.legend}
+              type="button"
+              aria-current={i === at ? "true" : undefined}
+              className={cx(
+                "flex items-center gap-2 text-left text-md px-2.5 py-1.5 rounded-md cursor-pointer border-transparent! shadow-none! font-normal",
+                i === at ? "bg-hover! text-fg font-medium!" : "bg-transparent! text-dim hover:bg-hover! hover:text-fg",
+              )}
+              onClick={() => jump(i)}
+            >
+              <span className="flex-1 min-w-0 truncate">{s.legend}</span>
+              {bad(s) && <span className="size-1.5 rounded-full bg-bad shrink-0" aria-label="has a problem" />}
+            </button>
+          ))}
+        </nav>
+        <div ref={pane} onScroll={spy} className="flex-1 min-w-0 sm:overflow-y-auto overscroll-contain px-6 pt-5 pb-8 grid content-start gap-8">
+          {lead.length > 0 && <div className="grid gap-3.5">{lead.map((s, i) => group(s, -1 - i))}</div>}
+          {sections.map((s, i) => (
+            <section key={s.legend} data-group={s.id} aria-labelledby={`sec-${i}`} className="grid gap-3.5 scroll-mt-5">
+              <div>
+                <h3 id={`sec-${i}`} className="m-0 text-md font-semibold">
+                  {s.legend}
+                </h3>
+                {s.note && <div className={HINT}>{s.note}</div>}
+              </div>
+              {s.fields.map(group)}
+            </section>
+          ))}
+          {after}
+          {confirmField}
+        </div>
+        {aside && (
+          <aside
+            aria-label="About"
+            className="max-sm:px-6 max-sm:pt-5 max-sm:border-b sm:w-80 lg:w-96 shrink-0 sm:border-l border-line sm:overflow-y-auto overscroll-contain sm:p-5 grid content-start gap-5 text-md max-sm:order-first"
+          >
+            {aside}
+          </aside>
+        )}
+      </div>
+      {errLine && <div className="px-6 pt-3">{errLine}</div>}
+      <div className="flex justify-end gap-2 sticky bottom-0 z-1 bg-panel px-6 pt-3 pb-4.5 border-t border-line">{buttons}</div>
     </form>
   );
 }
