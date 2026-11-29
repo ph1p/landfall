@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { VERSION } from "../../core/lib/version";
 import { pruneUploads } from "./local";
 import { setQuiet } from "../../core/ssh/ssh";
-import { c, openUrl } from "../../core/lib/term";
+import { c, fail, openUrl } from "../../core/lib/term";
 import { api } from "./api";
 import { asset, devPages } from "./assets";
 import { fingerprint, guard, token } from "./auth";
@@ -27,12 +27,12 @@ const DEFAULT_PORT = 4777;
  * The web dashboard: a local page that runs landfall's commands.
  * It runs commands as `lf` child processes, exactly like typing them, and streams their output.
  */
-export async function webUi(o: { port?: number; open: boolean; args: JobArgsPolicy }): Promise<number> {
+export async function webUi(o: { port?: number; open: boolean; rotate?: boolean; args: JobArgsPolicy }): Promise<number> {
   setQuiet(true);
   try {
     pruneUploads();
   } catch {}
-  const secret = token();
+  let secret = token();
   const handler = async (req: Request): Promise<Response> => {
     const url = new URL(req.url);
     const refused = guard(req, secret);
@@ -74,6 +74,12 @@ export async function webUi(o: { port?: number; open: boolean; args: JobArgsPoli
   const want = o.port ?? DEFAULT_PORT;
   // An explicit --port or nothing; the default port, else the next free one after it, else any.
   const ports = o.port !== undefined ? [want] : [...Array.from({ length: 20 }, (_, i) => want + i), 0];
+  if (o.rotate) {
+    // A running lf ui keeps the old token in memory and would go on taking the old link.
+    for (const port of ports.filter(Boolean)) if (await running(port)) fail(`lf ui runs on port ${port}: stop it first, then rotate the token`);
+    secret = token(true);
+    console.log(c.dim("new login token: links printed before no longer log in"));
+  }
   let err: NodeJS.ErrnoException | undefined;
   for (const port of ports) {
     if (!(err = await listen(port))) break;

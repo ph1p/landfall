@@ -5,13 +5,14 @@ import { CONFIG_PATH } from "../../core/lib/config";
 
 /**
  * The login token survives restarts, so the printed link stays the same. It is only ever traded for a session
- * (`guard`), which does not survive a restart: after one, the link logs the browser in again.
+ * (`guard`), which does not survive a restart: after one, the link logs the browser in again. `fresh`: a new one
+ * (lf ui --rotate), so the old link stops working.
  */
-export function token(): string {
+export function token(fresh = false): string {
   const file = join(dirname(CONFIG_PATH), "ui-token");
   try {
     const t = fs.readFileSync(file, "utf8").trim();
-    if (t.length >= 32) return t;
+    if (t.length >= 32 && !fresh) return t;
   } catch {}
   const t = randomBytes(24).toString("hex");
   fs.mkdirSync(dirname(file), { recursive: true, mode: 0o700 });

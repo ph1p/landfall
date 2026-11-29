@@ -101,7 +101,7 @@ On a server where you are a [tenant](tenants.md), the web UI shows only what a t
 
 ## Security and limits
 
-- **Login:** through the printed `/login?t=…` link. The token lives in `~/.config/landfall/ui-token`; delete it to rotate.
+- **Login:** through the printed `/login?t=…` link. The token lives in `~/.config/landfall/ui-token`. `lf ui --rotate` makes a new one; links printed before stop working.
 - **Session:** the link trades the token for a session. The browser's cookie holds only the session id, never the token.
 - **Restart:** sessions end when `lf ui` stops. After a restart, open the printed link again.
 - **Lost connection:** while `lf ui` does not answer, the output panel says so and tries again, less and less often. A command that `lf ui` no longer knows (it restarted, or more than 50 commands ran since) shows *result unknown*; check `lf history`.

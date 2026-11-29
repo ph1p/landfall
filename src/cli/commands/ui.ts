@@ -9,12 +9,14 @@ export const ui = defineCommand({
   options: {
     port: { type: "string", short: "p", desc: "port to listen on (default: 4777, else the next free one)" },
     open: { type: "boolean", desc: "open the browser (--no-open to only print the link)", default: true },
+    rotate: { type: "boolean", desc: "make a new login token first: links printed before stop working" },
   },
   async run(_, o) {
     const { webUi } = await import("../../ui/server/server");
     return webUi({
       port: o.port === undefined ? undefined : checkInt(o.port, "--port", 1, 65535),
       open: o.open,
+      rotate: o.rotate,
       args: { validate: validateJobArgs, mask: maskJobArgs },
     });
   },

@@ -164,7 +164,7 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 
 | command | what it does |
 |---|---|
-| `lf ui [-p 4777] [--no-open]` | On 127.0.0.1 (next free port if taken); prints a login link. Alias: `web`. |
+| `lf ui [-p 4777] [--no-open] [--rotate]` | On 127.0.0.1 (next free port if taken); prints a login link. `--rotate` makes a new login token first (stop a running `lf ui` before). Alias: `web`. |
 
 **Plugins** (see [Plugins](plugins.md))
 
