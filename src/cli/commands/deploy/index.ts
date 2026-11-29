@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { basename, join, relative } from "node:path";
-import { defineCommand, envSecret, serverOpt } from "../../cmd";
+import { defineCommand, envSecret, secretOpts, serverOpt } from "../../cmd";
 import { deploySource, pickEnvironmentForRef, type Connect } from "../../../core/deploy/source";
 import { checkInt, DEFAULT_KEEP, defaults, DOMAIN, expandDomain, isTunnelOnly, loadConfig, resolveServer } from "../../../core/lib/config";
 import {
@@ -34,7 +34,22 @@ import { PRELUDE } from "../../../core/ssh/templates";
 import { httpCert } from "../../../core/traefik/cert-mode";
 import { edgeDrain } from "../../../core/traefik/edge";
 import { groupTarget } from "../../target";
-import { ask, askSecret, c, confirm, confirmRisky, fail, info, interactive, ok, report, step, warn } from "../../../core/lib/term";
+import {
+  ask,
+  askSecret,
+  c,
+  confirm,
+  confirmRisky,
+  fail,
+  info,
+  interactive,
+  ok,
+  passwordOption,
+  report,
+  secretSources,
+  step,
+  warn,
+} from "../../../core/lib/term";
 import { pickIp, serverIps, sslipDomain } from "../../../core/server/facts";
 import { bytes, plural } from "../../../core/lib/format";
 import { detectStaticDir } from "../../../core/deploy/projects";
@@ -203,7 +218,7 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
     "ssh-port": { type: "string", desc: "with --host: ssh port" },
     "password-stdin": { type: "boolean", desc: "setting up first: read the login password from stdin (also: $LANDFALL_PASSWORD)" },
     "auth-user": { type: "string", desc: "protect the site with this login (HTTP basic auth, as lf auth; default with --auth-password: admin)" },
-    "auth-password": { type: "string", desc: "password of the login (asked when only --auth-user is given)" },
+    ...secretOpts("auth-password", "the login's password", "asked when only --auth-user is given"),
     ref: { type: "string", desc: "deploy a branch, tag or commit: a clean export of it, without uncommitted or ignored files" },
     tag: { type: "string", desc: "deploy a tag; latest = the newest one the environment's git rule allows" },
     git: { type: "string", desc: "deploy <url>[#ref]: the server fetches the repository (lf git key gives it a deploy key)" },
@@ -219,6 +234,7 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
     const cwd = process.cwd();
     // Read before any ssh: one with the inherited stdin would swallow `--dotenv -`.
     const dotenv = o.dotenv ? await readEnvFile(o.dotenv) : undefined;
+    const authPassword = await passwordOption(o, "auth-password");
     if (o["for-ref"]) pickEnvironmentForRef(cwd, o["for-ref"]);
     let project: Partial<ProjectConfig> = loadProject(cwd) ?? {};
     const environment = activeEnvironment();
@@ -291,8 +307,14 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
     // Domains given up front fail on a typo before the build and the upload.
     const typos = (domainArgs?.length ? domainArgs : (project.domains ?? [])).map((d) => expandDomain(d, server)).filter((d) => !DOMAIN.test(d));
     if (typos.length) fail(`not a domain: ${typos.join(", ")}`);
-    const authUser = o["auth-user"] ?? (o["auth-password"] ? DEFAULT_USER : undefined);
-    const login = authUser ? await newLogin(authUser, o["auth-password"] ?? envSecret("auth-password"), "--auth-user") : undefined;
+    const authUser = o["auth-user"] ?? (authPassword ? DEFAULT_USER : undefined);
+    const login = authUser
+      ? await newLogin(
+          authUser,
+          authPassword ?? envSecret("auth-password") ?? (await askSecret(`Password for ${authUser}:`, secretSources("auth-password"))),
+          "--auth-user",
+        )
+      : undefined;
 
     const git = source.git;
     // The app's version is its commit, as on the server; its tag is LANDFALL_TAG (landfall's own version is Release.landfall).

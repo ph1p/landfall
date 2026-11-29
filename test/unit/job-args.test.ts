@@ -148,10 +148,12 @@ describe("job display masking", () => {
       ["env", "blog", "--dotenv", "-"],
       ["deploy", "--dotenv=-"],
       ["users", "passwd", "bob", "--password-stdin"],
+      ["deploy", "--auth-user", "anna", "--auth-password-stdin"],
     ]) {
       expect(() => validateJobArgs(args)).toThrow("cannot read command stdin");
     }
     expect(() => validateJobArgs(["deploy", "--dotenv=.env", "--env=KEY=synthetic"])).not.toThrow();
+    expect(() => validateJobArgs(["deploy", "--auth-password-stdin", "--dotenv=.env"])).toThrow("cannot read command stdin");
     expect(() => validateJobArgs(["ssh", "box", "--", "echo", "--dotenv=-"])).not.toThrow();
     expect(() => validateJobArgs(["ui"])).toThrow("invalid dashboard command");
   });

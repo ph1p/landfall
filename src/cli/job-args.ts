@@ -17,7 +17,7 @@ function jobArgs(argv: string[]) {
 /** The envelope owns stdin. A local dotenv filename still works; direct terminal stdin is unchanged. */
 export function validateJobArgs(argv: string[]) {
   const { parsed } = jobArgs(argv);
-  if (parsed.values.dotenv === "-" || parsed.values["password-stdin"] === true || parsed.values["token-stdin"] === true) {
+  if (parsed.values.dotenv === "-" || Object.keys(parsed.values).some((k) => k.endsWith("-stdin") && parsed.values[k] === true)) {
     throw new CliError("dashboard jobs cannot read command stdin; use a dotenv filename or the dashboard's password/value fields");
   }
 }

@@ -78,6 +78,7 @@ Command lines show up in `ps` and shell history. Keep secrets out of them:
 | a site's environment | `lf env --dotenv -` or `lf deploy --dotenv -`, values on stdin |
 | a secret file | `lf secret --file NAME=./path` |
 | a login for `lf auth` | `lf auth -u anna --password-stdin` |
+| a login for `lf deploy --auth-user` | `lf deploy --auth-user anna --auth-password-stdin` |
 | any `--…password` option | `$LANDFALL_SECRET_<OPTION>`, e.g. `LANDFALL_SECRET_DASHBOARD_PASSWORD` |
 
 A `LANDFALL_SECRET_<OPTION>` variable stands in only where the command would ask for the value or make one up.
