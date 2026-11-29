@@ -105,7 +105,9 @@ export async function receiveMultipart(body: ReadableStream<Uint8Array> | null, 
       if (filename === undefined) field = { name, chunks: [], size: 0 };
       else {
         const path = fileAt(got.files.length);
-        file = { fd: fs.openSync(path, "wx", 0o600), entry: { name, filename, path, size: 0 } };
+        // The default mode (644 under the usual umask): deploy keeps it, and a web server in the container must read the
+        // file. The uploads folder (700) keeps others out on this machine.
+        file = { fd: fs.openSync(path, "wx"), entry: { name, filename, path, size: 0 } };
       }
       state = "body";
       return true;

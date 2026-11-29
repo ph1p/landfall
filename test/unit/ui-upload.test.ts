@@ -98,6 +98,8 @@ describe("upload", () => {
     // ../ is dropped from a path: it stays in the folder.
     expect(fs.readFileSync(join(up.path, "evil"), "utf8")).toBe("x");
     expect(fs.existsSync(join(up.path, "..", "..", ".parts"))).toBe(false);
+    // Deploy keeps the mode: a web server in the container (another user) must read the file.
+    expect(fs.statSync(join(up.path, "index.html")).mode & 0o004).toBe(0o004);
   });
 
   test("refuses a form without files, or with paths that do not match, and leaves nothing behind", async () => {
