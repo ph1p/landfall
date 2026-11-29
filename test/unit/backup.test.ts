@@ -18,7 +18,7 @@ vi.mock("../../src/core/site/site", async (orig) => ({
   ...(await orig<typeof import("../../src/core/site/site")>()),
   requireSite: async (_s: unknown, name: string) => ({ meta: { name, releases: [], domains: [] }, env: "", proxy: {} }),
 }));
-const { backupScript, scheduleBackups } = await import("../../src/cli/commands/volume");
+const { backupScript, scheduleBackups } = await import("../../src/core/site/volume-scripts");
 const { listScript, parseVolumes } = await import("../../src/core/site/volumes");
 
 const server = { host: "example.com" } as any;
@@ -192,5 +192,20 @@ describe("scheduled backups", () => {
   test("lf volumes reads the schedule", () => {
     expect(parseVolumes("vol\tblog_data\tdata\nsched\tdaily, keep 7\n").schedule).toBe("daily, keep 7");
     expect(parseVolumes("vol\tblog_data\tdata\n").schedule).toBeUndefined();
+  });
+});
+
+describe("lf volume rm", () => {
+  test("backs the volume up, journals the way back, then deletes it and its folder", async () => {
+    const { deleteVolume } = await import("../../src/core/site/volume-scripts");
+    const v = { name: "blog_data", key: "data", mounts: [], dir: "/opt/landfall/sites/blog/volumes/data" };
+    await deleteVolume(server, "blog", v, "blog");
+    const script = scripts.find((s) => s.includes("docker volume rm"))!;
+    execFileSync("bash", ["-n", "-c", script]);
+    const at = (s: string) => script.indexOf(s);
+    expect(at("tar czf - -C /v .")).toBeGreaterThan(at("mkdir -p backups"));
+    expect(at("record 'delete volume data of blog")).toBeGreaterThan(at("tar czf - -C /v ."));
+    expect(at("docker volume rm 'blog_data'")).toBeGreaterThan(at("record 'delete volume data of blog"));
+    expect(at("find /v -mindepth 1 -delete && rmdir")).toBeGreaterThan(at("docker volume rm 'blog_data'"));
   });
 });
