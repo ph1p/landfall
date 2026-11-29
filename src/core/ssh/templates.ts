@@ -508,6 +508,12 @@ key_has() {
   h=$(home_of "$1")
   [ -n "$h" ] && as_owner "$1" "$_KEY_SH"'grep -qxF -- "$2" "$f" 2>/dev/null' "$h" "$2"
 }
+# key_grep <user> <text>: the lines of the user's authorized_keys that contain the text, read as that user.
+key_grep() {
+  local h
+  h=$(home_of "$1")
+  [ -z "$h" ] || as_owner "$1" "$_KEY_SH"'grep -F -- "$2" "$f" 2>/dev/null || true' "$h" "$2"
+}
 ufw_add() { # ufw_add [prepend | insert N] <rule...>: add a ufw rule, journaled with its delete; UFW_NEW=1 if it is new
   UFW_NEW=0
   out=$($SUDO ufw "$@") || return 1

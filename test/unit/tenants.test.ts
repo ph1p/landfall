@@ -459,9 +459,10 @@ describe("tenant scripts", () => {
     const on = fn.slice(fn.indexOf("t_on() {"), fn.indexOf("ufw_on() {"));
     expect(off).toMatch(/\[ -f "\/opt\/landfall\/tenants\/\$1.expire.disabled" \] \|\| t_expiry "\$1" >/);
     expect(off.indexOf("usermod -e 1")).toBeGreaterThan(off.indexOf("t_expiry"));
-    expect(off).toContain("for _k in authorized_keys authorized_keys2; do");
+    expect(fn.slice(fn.indexOf("_mvkeys() {"), fn.indexOf("t_off() {"))).toContain("for _k in authorized_keys authorized_keys2; do");
+    expect(off).toContain('_mvkeys "$1" "" .landfall-disabled');
     expect(on).toContain('t_unexpire "$1"');
-    expect(on).toContain("for _k in authorized_keys authorized_keys2; do");
+    expect(on).toContain('_mvkeys "$1" .landfall-disabled ""');
     expect(on.indexOf("t_unexpire")).toBeLessThan(on.indexOf("user_up"));
     // A purge of a deactivated tenant needs its user manager: the expiry goes first.
     const purge = scripts.purge.script.slice(scripts.purge.script.indexOf("t_purge() {"));

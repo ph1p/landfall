@@ -7,8 +7,8 @@ import { currentRelease, type SiteMeta } from "../site/meta";
 import { mainService, siteHosts } from "../site/routing";
 import { isCidr } from "../site/x-landfall";
 import { runScript, shq, writeFileCmd } from "../ssh/ssh";
-import { DYNAMIC_DIR, OWN_TRAEFIK, PRELUDE, PROXY_FILE, TRAEFIK_DIR, TUNNEL_PORT } from "../ssh/templates";
-import { TUNNEL_AUTH, TUNNEL_PASSWORD, TUNNEL_USER, yamlStr } from "./compose";
+import { DYNAMIC_DIR, OWN_TRAEFIK, PRELUDE, PROXY_FILE, TUNNEL_PORT } from "../ssh/templates";
+import { TUNNEL_LOCKED, TUNNEL_PASSWORD, TUNNEL_USER, yamlStr } from "./compose";
 import type { Upstream } from "./traffic-merge";
 
 /**
@@ -177,7 +177,7 @@ const SEP = "\n--8<--edge--8<--\n";
  * Shell that prints the Traefik API URL that follows it, or nothing. A tunnel with a password (tenants on): curl on
  * the host with the login on stdin, never in argv. No curl there: the status stays unknown.
  */
-export const TUNNEL_API_GET = `if grep -q ${shq(TUNNEL_AUTH)} ${TRAEFIK_DIR}/docker-compose.yml 2>/dev/null && [ -r ${TUNNEL_PASSWORD} ]; then
+export const TUNNEL_API_GET = `if ${TUNNEL_LOCKED} && [ -r ${TUNNEL_PASSWORD} ]; then
   api_get() { { printf 'user = "${TUNNEL_USER}:'; tr -d '\\n' < ${TUNNEL_PASSWORD}; printf '"\\n'; } | curl -fsS --max-time 5 -K - "$1" 2>/dev/null || true; }
 else api_get() { docker exec traefik wget -qO- "$1" 2>/dev/null || true; }; fi
 api_get`;

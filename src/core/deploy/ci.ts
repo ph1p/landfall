@@ -311,8 +311,8 @@ export function ciKeyScript(): string {
     String.raw`
 home=$(home_of "$KEY_USER")
 [ -n "$home" ] || { log "no user $KEY_USER"; exit 1; }
-# Read and written as $KEY_USER (key_add, key_drop): a symlink in their home cannot point root at another file.
-old=$(as_owner "$KEY_USER" "$_KEY_SH"'grep -F -- " $2" "$f" 2>/dev/null || true' "$home" "$MARK")
+# Read and written as $KEY_USER (key_grep, key_add, key_drop): a symlink in their home cannot point root at another file.
+old=$(key_grep "$KEY_USER" " $MARK")
 while IFS= read -r line; do
   case "$line" in *" $MARK") ;; *) continue ;; esac
   [ "$line" != "$KEY" ] || continue

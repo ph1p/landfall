@@ -1,7 +1,7 @@
 // The scripts that change tenants: add, domains, limits, rights, stop/start, off and purge. Each returns a Job for asRoot.
 import { shq } from "../lib/quote";
 import { NETWORK, PRELUDE, ROOT, SITES, TENANTS, TENANTS_STATE as STATE_FILE, TRAEFIK_DIR } from "../ssh/templates";
-import { TUNNEL_AUTH, TUNNEL_AUTH_FILE, TUNNEL_AUTH_SH, TUNNEL_PASSWORD } from "../traefik/compose";
+import { TUNNEL_AUTH_FILE, TUNNEL_AUTH_SH, TUNNEL_LOCKED, TUNNEL_PASSWORD } from "../traefik/compose";
 import { cleanRights, rightsText, type Rights } from "./policy";
 import { checkLimits, routeYaml, tenantJson, type Job, type Limits, type TenantFile, type TenantsState } from "./tenants";
 
@@ -24,12 +24,18 @@ t_unexpire() {
   usermod -e "$(cat "${TENANTS}/$1.expire.disabled")" "$1"
   rm -f "${TENANTS}/$1.expire.disabled"
 }
+# _mvkeys <user> <from suffix> <to suffix>: renames the user's authorized_keys files, as that user (a symlink stays one).
+_mvkeys() {
+  _h=$(home_of "$1")
+  for _k in authorized_keys authorized_keys2; do
+    [ ! -e "$_h/.ssh/$_k$2" ] && [ ! -L "$_h/.ssh/$_k$2" ] || runuser -u "$1" -- mv -fT "$_h/.ssh/$_k$2" "$_h/.ssh/$_k$3"
+  done
+}
 t_off() {
   _r=${TRAEFIK_DIR}/dynamic/tenant-$1.yml
   [ ! -f "$_r" ] || mv -f "$_r" "${TENANTS}/$1.route.disabled"
   ! ufw_on || for _p in $(t_ports "$1"); do ufw --force delete allow "$_p" >/dev/null 2>&1 || true; done
   if id "$1" >/dev/null 2>&1; then
-    _h=$(home_of "$1")
     as_user "$1" systemctl --user disable --now docker >/dev/null 2>&1 || true
     loginctl disable-linger "$1" || true
     usermod -L "$1"
@@ -37,9 +43,7 @@ t_off() {
     # an expired account logs in no way. The expiry it had is kept for t_on; a second t_off keeps the first one's.
     [ -f "${TENANTS}/$1.expire.disabled" ] || t_expiry "$1" >"${TENANTS}/$1.expire.disabled"
     usermod -e 1 "$1"
-    for _k in authorized_keys authorized_keys2; do
-      [ ! -e "$_h/.ssh/$_k" ] && [ ! -L "$_h/.ssh/$_k" ] || runuser -u "$1" -- mv -fT "$_h/.ssh/$_k" "$_h/.ssh/$_k.landfall-disabled"
-    done
+    _mvkeys "$1" "" .landfall-disabled
     if crontab -l -u "$1" >"${TENANTS}/$1.crontab.disabled" 2>/dev/null; then crontab -r -u "$1"; else rm -f "${TENANTS}/$1.crontab.disabled"; fi
     loginctl terminate-user "$1" 2>/dev/null || true
     systemctl stop "user@$(id -u "$1").service" 2>/dev/null || true
@@ -47,12 +51,9 @@ t_off() {
   [ ! -f "${TENANTS}/$1.json" ] || sed -i 's/"active": true/"active": false/' "${TENANTS}/$1.json"
 }
 t_on() {
-  _h=$(home_of "$1")
   usermod -U "$1" 2>/dev/null || true
   t_unexpire "$1"
-  for _k in authorized_keys authorized_keys2; do
-    [ ! -e "$_h/.ssh/$_k.landfall-disabled" ] && [ ! -L "$_h/.ssh/$_k.landfall-disabled" ] || runuser -u "$1" -- mv -fT "$_h/.ssh/$_k.landfall-disabled" "$_h/.ssh/$_k"
-  done
+  _mvkeys "$1" .landfall-disabled ""
   [ ! -s "${TENANTS}/$1.crontab.disabled" ] || crontab -u "$1" "${TENANTS}/$1.crontab.disabled"
   rm -f "${TENANTS}/$1.crontab.disabled"
   loginctl enable-linger "$1"
@@ -194,7 +195,7 @@ if [ ! -f ${STATE_FILE} ]; then
     traefik_up --force-recreate
     record "central Traefik on the host network, its dashboard tunnel behind a password" "$undo"
     ST_SUM=$(sha256sum ${COMPOSE} | cut -d' ' -f1)
-  elif ! grep -q '${TUNNEL_AUTH}' ${COMPOSE}; then
+  elif ! ${TUNNEL_LOCKED}; then
     log "${COMPOSE} is not what lf traefik setup writes from this machine's settings: tenants reach its dashboard tunnel until lf traefik setup puts a password on it"
   fi
   ST_DONE=true
@@ -500,7 +501,7 @@ if [ -f ${COMPOSE_BEFORE} ]; then
   record "central Traefik back as before the first tenant" "$undo"
 fi
 # The tunnel's password goes with the tenants, unless the compose file still asks for it.
-if ! grep -q '${TUNNEL_AUTH}' ${COMPOSE} 2>/dev/null && { [ -e ${TUNNEL_PASSWORD} ] || [ -e ${TUNNEL_AUTH_FILE} ]; }; then
+if ! ${TUNNEL_LOCKED} && { [ -e ${TUNNEL_PASSWORD} ] || [ -e ${TUNNEL_AUTH_FILE} ]; }; then
   undo="$(saved ${TUNNEL_PASSWORD}); $(saved ${TUNNEL_AUTH_FILE})"
   rm -f ${TUNNEL_PASSWORD} ${TUNNEL_AUTH_FILE}
   record "removed the password of traefik's dashboard tunnel" "$undo"

@@ -39,6 +39,8 @@ export const TUNNEL_AUTH_FILE = `${DYNAMIC_DIR}/tunnel-auth.yml`;
 export const TUNNEL_USER = "admin";
 /** The tunnel router's middlewares carry this when the tunnel asks for a login. */
 export const TUNNEL_AUTH = "tunnel-auth@file";
+/** Shell test: Traefik's compose file puts the tunnel behind its login. */
+export const TUNNEL_LOCKED = `grep -q '${TUNNEL_AUTH}' ${TRAEFIK_DIR}/docker-compose.yml 2>/dev/null`;
 
 /** The file provider's config for TUNNEL_AUTH_FILE. */
 export const tunnelAuthYaml = (htpasswd: string) => `# managed by landfall: the dashboard tunnel's login (lf traefik dashboard prints it)
