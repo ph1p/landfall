@@ -24,6 +24,11 @@ export interface TraefikOpts {
   dnsProvider?: string;
   /** A load balancer or proxy in front: Traefik believes these addresses about the client (and their PROXY protocol). */
   behind?: { ips: string[]; proxyProtocol?: boolean };
+  /**
+   * An htpasswd line the tunnel entrypoint asks for. On the host network every local user reaches 127.0.0.1:8080,
+   * tenants included, and the API lists every router and domain: with tenants on, the tunnel needs a password.
+   */
+  tunnelAuth?: string;
 }
 
 /** The file beside Traefik's compose file with the DNS provider's credentials (lf traefik dns), mode 600. */
@@ -92,10 +97,11 @@ export function traefikCompose(o: TraefikOpts): string {
     `traefik.http.routers.${TUNNEL_ROUTER}.rule=PathPrefix(\`/\`)`,
     `traefik.http.routers.${TUNNEL_ROUTER}.entrypoints=tunnel`,
     `traefik.http.routers.${TUNNEL_ROUTER}.service=api@internal`,
-    `traefik.http.routers.${TUNNEL_ROUTER}.middlewares=tunnel-only`,
+    `traefik.http.routers.${TUNNEL_ROUTER}.middlewares=tunnel-only${o.tunnelAuth ? ",tunnel-auth" : ""}`,
     // A tenant's tunnel comes through a relay container on the network.
     `traefik.http.middlewares.tunnel-only.ipallowlist.sourcerange=127.0.0.1/32,${t ? "${LANDFALL_SUBNET:-127.0.0.1/32}" : "${LANDFALL_GATEWAY:-127.0.0.1}/32"}`,
   );
+  if (o.tunnelAuth) labels.push(`traefik.http.middlewares.tunnel-auth.basicauth.users=${composeEscape(o.tunnelAuth)}`);
   // tls: lb routers listen on port 80 next to the redirect: they answer the balancer and the server itself, others get 403.
   // PROXY protocol hands Traefik the visitor's address, not the balancer's: there (and without lf traefik behind) all pass,
   // and the cloud firewall must keep the others out.

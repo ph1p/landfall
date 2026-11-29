@@ -91,6 +91,19 @@ describe("traefikCompose", () => {
     expect(y).toMatch(/env_file:\n\s+- \.\/dns\.env/);
   });
 
+  test("the tunnel asks for a password only when given one; without, the file is as before", () => {
+    const base = { image: "traefik:v3.6", staging: false, hostNetwork: true };
+    const plain = traefikCompose(base);
+    expect(plain).toContain('"traefik.http.routers.dashboard-tunnel.middlewares=tunnel-only"');
+    expect(plain).not.toContain("tunnel-auth");
+    expect(traefikCompose({ ...base, tunnelAuth: undefined })).toBe(plain);
+    const locked = traefikCompose({ ...base, tunnelAuth: "lf:$apr1$x$y" });
+    expect(locked).toContain('"traefik.http.routers.dashboard-tunnel.middlewares=tunnel-only,tunnel-auth"');
+    // $ doubled: compose would read it as a variable.
+    expect(locked).toContain('"traefik.http.middlewares.tunnel-auth.basicauth.users=lf:$$apr1$$x$$y"');
+    expect(locked.replace(",tunnel-auth", "").replace(/\n.*tunnel-auth.*/, "")).toBe(plain);
+  });
+
   test("HTTP challenge by default, no env file", () => {
     const y = traefikCompose({ image: "traefik:v3.6", staging: false });
     expect(y).toContain("httpchallenge");
