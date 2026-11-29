@@ -52,11 +52,23 @@ export function targetArgs(s: Server): string[] {
 let muxDir: string | undefined;
 /** Short, per-user socket dir: unix sockets cap at 104 bytes, which a long $HOME/.ssh can exceed. */
 function controlDir() {
-  if (!muxDir) {
-    muxDir = join(process.platform === "darwin" ? "/tmp" : tmpdir(), `landfall-${userInfo().uid}`);
-    fs.mkdirSync(muxDir, { recursive: true, mode: 0o700 });
-  }
+  if (!muxDir) muxDir = checkControlDir(join(process.platform === "darwin" ? "/tmp" : tmpdir(), `landfall-${userInfo().uid}`));
   return muxDir;
+}
+
+/**
+ * The dir sits in a shared /tmp, where another user could create it first or put a symlink there:
+ * it must be a real directory of ours that no one else can read or enter.
+ */
+export function checkControlDir(dir: string): string {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const st = fs.lstatSync(dir);
+  if (st.isSymbolicLink() || !st.isDirectory()) fail(`${dir} is not a directory; remove it, landfall keeps its ssh sockets there`);
+  const uid = process.getuid?.();
+  if (uid === undefined) return dir;
+  if (st.uid !== uid) fail(`${dir} belongs to another user (uid ${st.uid}); remove it, landfall keeps its ssh sockets there`);
+  if (st.mode & 0o077) fs.chmodSync(dir, 0o700);
+  return dir;
 }
 
 /** ssh's options without the destination: what rsync's -e takes. */
