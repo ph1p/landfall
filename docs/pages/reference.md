@@ -224,7 +224,7 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 | `LANDFALL_NO_UPDATE_CHECK` | `1` skips the daily check for a newer landfall (see [Updates](updates.md)) |
 | `LANDFALL_ENV` | the `.landfall.json` environment to work on, as `-E` |
 | `LANDFALL_SSH_CONFIG` | another ssh config file (`ssh -F`) |
-| `LANDFALL_PASSWORD` | login password for `setup`, `server add`, `deploy --host` |
+| `LANDFALL_PASSWORD` | login password for `setup`, `server add`, `deploy --host`; lf removes it from the environment of the programs it starts |
 | `LANDFALL_SUDO_PASSWORD` | the login's sudo password for root work, as `-K`; kept in memory only |
 | `LANDFALL_SECRET_<OPTION>` | value of a `--…password` or `--token` option, e.g. `LANDFALL_SECRET_PASSWORD` for `lf auth -u anna`, `LANDFALL_SECRET_DASHBOARD_PASSWORD` for `lf traefik setup`. Read only where the command would ask for the value or make one up: it never turns a read like `lf auth blog` into a change |
 | `NO_COLOR` | any value turns off colored output |

@@ -32,6 +32,11 @@ function askpassScript(): string {
 
 export const askpassEnv = (password: string) => ({ SSH_ASKPASS: askpassScript(), SSH_ASKPASS_REQUIRE: "force", LANDFALL_PASSWORD: password });
 
+// $LANDFALL_PASSWORD, taken out of the environment at the first read: every program lf starts (git, builds, hooks)
+// would inherit it otherwise. ssh-copy-id gets it back through askpassEnv only.
+let envPassword: string | undefined;
+let envRead = false;
+
 /** The login password from --password-stdin or $LANDFALL_PASSWORD; undefined means ssh asks itself. */
 export async function loginPassword(fromStdin?: boolean): Promise<string | undefined> {
   if (fromStdin) {
@@ -39,7 +44,12 @@ export async function loginPassword(fromStdin?: boolean): Promise<string | undef
     if (!pw) fail("--password-stdin: nothing on stdin");
     return pw;
   }
-  return envVar("PASSWORD") || undefined;
+  if (!envRead) {
+    envRead = true;
+    envPassword = envVar("PASSWORD") || undefined;
+    delete process.env.LANDFALL_PASSWORD;
+  }
+  return envPassword;
 }
 
 export const keyFile = (name: string) => join(homedir(), ".ssh", `landfall_${checkAlias(name)}`);
