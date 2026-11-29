@@ -22,6 +22,22 @@ cd my-site && lf deploy -s vps           # live at https://my-site.203-0-113-7.s
 
 No DNS is needed for the first deploy. Add your own domain later with `-d example.com`.
 
+**No server yet?** [Try it locally](https://ph1p.github.io/landfall/try-locally) runs the same commands against Docker containers on your machine.
+
+## Use cases
+
+| you want to | landfall gives you |
+|---|---|
+| put a side project, a static site or an API online | one VPS, one command per deploy, HTTPS without DNS setup |
+| run many sites on one cheap server | one Traefik for all of them, a domain per site, logs, env and backups per site |
+| deploy from git and CI | branch and tag rules per environment, `lf promote test prod`, a CI workflow from `lf ci init` |
+| keep a database and its data safe | named volumes, scheduled and offsite backups, restore in one command |
+| keep a site up when one server fails | one site on [several servers](https://ph1p.github.io/landfall/multi-server), an edge server that balances and checks them |
+| share a server with clients or teammates | [tenants](https://ph1p.github.io/landfall/tenants): each gets its own rootless Docker, sites and domains, with limits |
+| host at home, on a NAS or a Steam Deck | works wherever Docker runs, even without a package manager |
+| let an AI agent deploy and operate | no prompts without a terminal, `--json` reads, clear exit codes, undo |
+| see visitors without a third-party service | cookieless [analytics](https://ph1p.github.io/landfall/analytics) on your own server |
+
 ## How it works
 
 - **A server is an ssh target.** If `ssh vps` works, `lf deploy -s vps` works.
@@ -135,6 +151,7 @@ Everything is at **[ph1p.github.io/landfall](https://ph1p.github.io/landfall/)**
 
 | guide | covers |
 |---|---|
+| [Try it locally](https://ph1p.github.io/landfall/try-locally) | Docker containers as test servers: setup, deploy, several servers, tenants |
 | [Servers](https://ph1p.github.io/landfall/servers) | `lf setup`, its flags, registering servers, NAS and other systems |
 | [Deploy a site](https://ph1p.github.io/landfall/deploy) | site kinds, env and secrets, CI, uploads, environments, main domains |
 | [Git deploys](https://ph1p.github.io/landfall/git) | branch and tag rules, `--ref`/`--tag`, promote, CI, auto-deploy |

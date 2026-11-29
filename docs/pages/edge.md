@@ -3,32 +3,30 @@
 An edge is one more landfall server in front of the group.
 Its Traefik holds the site's domains, gets their certificates and sends each request to a server of the group.
 DNS points at the edge only.
+When a server fails its health check, the edge stops sending it requests, so the site stays up.
 
-The edge reaches the servers over a private network (see [A private network](private-network.md)).
-Each server's Traefik trusts the edge and gets plain HTTP from it.
+## Set it up
 
-`lf setup` finds the private address of a new server and remembers it.
-It takes the default route's address when that is private, like on a LAN.
-Otherwise it takes a private address on another interface.
-That is where Hetzner and DigitalOcean put their private networks.
-Setup does not change the address of a server landfall knows already.
-Set or change it by hand where setup found none or the wrong one.
+1. **A private network.** The edge reaches the servers over one. Use your provider's private network,
+   or make one with `lf network add` (see [A private network](private-network.md)).
+2. **Each server's private address.** `lf setup` finds it for a new server and remembers it.
+   Set it by hand where setup found none or the wrong one.
+3. **The servers trust the edge.** `lf traefik behind` makes their Traefik accept plain HTTP from the edge.
+4. **The site serves plain HTTP behind the edge.** Mark its main service `tls: lb` and deploy.
+5. **Put the edge in front.** `lf edge add`, then point the domains' DNS at the edge.
 
 ```sh
-# each server's address in the private network
-lf server config edge1 --private-ip 10.0.0.1
-lf server config vps1 --private-ip 10.0.0.2
-lf server config vps2 --private-ip 10.0.0.3
-# the servers of the group trust the edge
-lf traefik behind 10.0.0.1 -s vps1
-lf traefik behind 10.0.0.1 -s vps2
-# put edge1 in front of blog's group
-lf edge add edge1 blog
+# 2. each server's address in the private network (lf network add sets them itself)
+lf server config edge1 --private-ip 10.77.0.1
+lf server config vps1 --private-ip 10.77.0.2
+lf server config vps2 --private-ip 10.77.0.3
+# 3. the servers of the group trust the edge
+lf traefik behind 10.77.0.1 -s vps1
+lf traefik behind 10.77.0.1 -s vps2
 ```
 
-The site's main service must serve plain HTTP behind the edge. Mark it in `compose.yaml` and deploy:
-
 ```yaml
+# 4. compose.yaml: the main service, then lf deploy
 services:
   web:
     x-landfall:
@@ -36,9 +34,22 @@ services:
       healthcheck: { path: /up }
 ```
 
+```sh
+# 5. put edge1 in front of blog's group
+lf edge add edge1 blog
+```
+
+How setup finds the private address:
+
+- It takes the default route's address when that is private, like on a LAN.
+- Otherwise it takes a private address on another interface. That is where Hetzner and DigitalOcean put their private networks.
+- It does not change the address of a server landfall knows already.
+
+## How it works
+
 - The edge sends plain HTTP to port 80 of each server's private address. The servers answer it there only to the edge: any other address gets 403.
 - `lf edge add` refuses a server without a private address, a server that does not trust the edge, and a service without `tls: lb`.
-- The edge sends plain HTTP. A public address in `--private-ip` needs `--public` and a yes in a terminal.
+- The edge sends plain HTTP. If a server's `--private-ip` is a public address, `lf edge add` needs `--public` and a yes in a terminal.
 - `lf edge add` warns for each domain that does not point at the edge yet. The edge gets the certificates.
 - In the project folder, `.landfall.json` keeps the edge as `edge`.
 - The edge checks each server with the main service's `healthcheck`, every 5s unless it sets an `interval`. A server that fails it gets no requests. Without one, landfall warns.
@@ -60,6 +71,7 @@ lf edge blog vps2=on
 lf edge rm blog
 ```
 
+- A weight is a number: a server with 2 gets twice the requests of one with 1 (the default).
 - Turning off the last server that is on needs `--force`. The site would answer 503.
 - After `lf edge rm`, the servers still serve the site to the edge only. Remove `x-landfall.tls: lb`, deploy, then point DNS at the servers.
 - `lf undo` reverts each change.

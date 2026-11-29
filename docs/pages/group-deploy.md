@@ -59,6 +59,10 @@ volumes:
       local: true
 ```
 
+A group deploy also refuses domains that get certificates by HTTP challenge. See [Certificates](#certificates).
+
+`--git` and `--host` work on one server only. Pick it with `-s <server>` and `--partial`.
+
 ## Run a service on the primary only
 
 A database can stay on one server of the group: pin it to the primary.
@@ -83,10 +87,6 @@ services:
 - Its volumes stay on the server it ran on. A deploy with another primary asks first: the service starts there without its data. Without a terminal it refuses, and `-y` does not answer it.
 - `lf sites info` lists it under its server.
 - Only the private network should reach these ports. Keep them closed in your cloud firewall.
-
-A group deploy also refuses domains that get certificates by HTTP challenge. See [Certificates](#certificates).
-
-`--git` and `--host` work on one server only. Pick it with `-s <server>` and `--partial`.
 
 ## Deploy to part of a group
 

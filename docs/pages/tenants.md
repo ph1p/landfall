@@ -64,11 +64,11 @@ systemd does three jobs here:
 - It holds the tenant's limits: memory, CPU and processes are set on its slice, `user-<uid>.slice`.
 - It starts the tenant's Docker at boot, and `lf tenant stop` / `lf tenant start` go through it.
 
-A container without systemd cannot have tenants. The Alpine image of landfall's own tests runs only sshd and dockerd,
-so `lf tenant add` refuses it before it changes anything:
+A server without systemd cannot have tenants, for example an Alpine server with OpenRC.
+`lf tenant add` refuses it before it changes anything:
 
 ```
-error: try cannot have tenants: it runs OpenRC, and tenants need systemd. …
+error: vps cannot have tenants: it runs OpenRC, and tenants need systemd. …
 ```
 
 ## Add a tenant (admin)
@@ -352,7 +352,6 @@ certificates, one per name. Tenants that use names under the same registered dom
 As the admin, the server's **Tenants** section shows `lf tenant ls`.
 On a server that cannot have tenants, the section is greyed out and says why, for example `tenants need systemd`.
 
-
 - **Add tenant** asks for user, public key, domains and limits. Without ufw, it asks you to confirm the provider's
   firewall (`--provider-firewall`). On the first tenant it warns about the short outage.
 - **Measure disk** runs `lf tenant ls --sizes`.
@@ -360,8 +359,7 @@ On a server that cannot have tenants, the section is greyed out and says why, fo
 - Each tenant's menu changes domains, limits and rights, stops or starts its Docker, removes or restores it, and deletes
   it with its data (type the name).
 - The **Rights** column shows what differs from the default: `no cron`, open ports.
-- Without tenants, the section explains what a tenant gets and what the first one changes. It says why when the server
-  cannot have tenants (no systemd).
+- Without tenants, the section explains what a tenant gets and what the first one changes.
 - **Turn tenants off…** runs `lf tenant off` once no tenant is active.
 - **Delete all tenants…** runs `lf tenant off --purge` (type the server name).
 - After a plain off, a note names what is left (users, data, packages) and offers **Delete all of it…**.

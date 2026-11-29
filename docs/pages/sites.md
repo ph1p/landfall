@@ -84,6 +84,6 @@ lf tunnels                         # open tunnels: URL, site, server, since when
 ## Confirmations
 
 These ask first: `sites rm`, `domains --rm/--set`, `server domain --rm/--clear`, `auth --rm-user/--off`, `firewall rm`, `undo`, `traefik rm`, `server rm`, `server uninstall`.
-`sites rm` and `undo --all` want the name typed back.
+`sites rm`, `undo --all`, `server uninstall`, `users rm` and `prune --volumes` want the name typed back.
 
 Domain and login changes are journaled; `lf undo` reverts them.

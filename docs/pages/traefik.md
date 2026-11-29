@@ -1,5 +1,7 @@
 # Traefik
 
+Traefik is the reverse proxy in front of your sites. It routes each domain to its site and gets the HTTPS certificates. `lf setup` installs it; these commands show and change it.
+
 ```sh
 lf traefik status                              # container state, routes, mode (--json)
 lf traefik logs -f                             # certificate errors show up here (--access adds requests)
@@ -61,7 +63,9 @@ lf traefik use proxy-traefik-1 -s vps          # or name it
 - Deploying one of their domains warns: Traefik would send visitors to only one.
 - `lf adopt <project>` turns one into a site (see [Running without landfall](deploy.md#running-without-landfall)).
 
-**Refusing unknown hosts on your own Traefik.** Without `sniStrict`, your Traefik answers a hostname no site serves with its self-signed `TRAEFIK DEFAULT CERT`. With a wildcard DNS record, any typo then shows a certificate warning. `lf traefik strict-tls` turns `sniStrict` on, like landfall's own Traefik:
+## Refusing unknown hosts on your own Traefik
+
+Without `sniStrict`, your Traefik answers a hostname no site serves with its self-signed `TRAEFIK DEFAULT CERT`. With a wildcard DNS record, any typo then shows a certificate warning. `lf traefik strict-tls` turns `sniStrict` on, like landfall's own Traefik:
 
 ```sh
 lf traefik strict-tls -s vps                   # what port 443 answers for an unknown hostname
@@ -79,7 +83,7 @@ lf traefik strict-tls off -s vps               # answer them with the default ce
 
 ## Certificates
 
-Traefik gets a Let's Encrypt certificate for each domain. Let's Encrypt has to see that you control the domain. There are three ways:
+Traefik gets a Let's Encrypt certificate for each domain. Let's Encrypt has to see that you control the domain. There are four ways:
 
 | way | how Let's Encrypt checks | use it when |
 |---|---|---|

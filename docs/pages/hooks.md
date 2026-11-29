@@ -28,7 +28,7 @@ A hook is a shell command or a list of them.
 - Server hooks run with `sh -c` in the site's container, in its working directory.
   The command must exist in the image: `php`, `python`, `curl` and so on.
 - `lf deploy` keeps the `hooks` key when it updates `.landfall.json`.
-- An [environment](/reference#landfalljson) can set its own `hooks`. They replace the project's hooks for that environment.
+- An [environment](reference.md#landfalljson) can set its own `hooks`. They replace the project's hooks for that environment.
 
 ## In `package.json`
 
@@ -61,7 +61,7 @@ landfall runs them with the project's package manager (from the lockfile): npm, 
 ```
 
 - A script missing from `scripts` is an error before anything runs.
-- The `landfall` section can also hold the [project settings](/reference#landfalljson).
+- The `landfall` section can also hold the [project settings](reference.md#landfalljson).
 
 ## Rules for both
 

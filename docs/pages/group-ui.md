@@ -1,6 +1,14 @@
 # Groups in the web UI
 
-The web UI shows a group as one site. See [Several servers](multi-server.md) for the commands behind it.
+The web UI (`lf ui`) shows a group as one site: its servers, their drift, an edge, and buttons that run on every server.
+Each button runs an `lf` command. See [Several servers](multi-server.md) for the commands behind it.
+
+```sh
+# start the web UI in the project folder, so it finds the group
+cd my-site && lf ui
+```
+
+The web UI finds groups in the `.landfall.json` of the folder it started in and of the projects you deployed from.
 
 - The sidebar lists each group under **Groups**, with a dot for its health: green ok, yellow drift, red down.
 - A site row that belongs to a group shows a **group** badge. It opens the group.
@@ -19,9 +27,9 @@ The web UI shows a group as one site. See [Several servers](multi-server.md) for
 - **More** in the group view has **Logs**: `lf logs -s <servers> <site> -f`, each line after its server.
   It also has **Roll back**, **Stop** and **Start**. Each runs on every server, with `-s <servers>`.
 - On a server's own page, a change to a group site asks where it goes: every server of the group, or only this one.
-  Every server is the default. Stop and Delete are the exception: they start on only this one, since they take the site away.
-  Only this one leaves the servers different, and the group shows the drift.
   This holds for Edit, Roll back, Stop, Start, Restart, Scale, Traffic split and Delete.
+  Every server is the default. Stop and Delete start on only this one, since they take the site away.
+  Only this one leaves the servers different, and the group shows the drift.
 - **Sync** shows when the group drifts. It runs `lf sync -s <servers> <site>`.
 - A server that left the group but still runs the site shows with an **outside group** badge. Sync does not change it.
 - With an edge in .landfall.json, the group view shows an **Edge** card: each server's address, weight, requests per minute, 4xx, 5xx, state and health.
@@ -39,4 +47,3 @@ The web UI shows a group as one site. See [Several servers](multi-server.md) for
 - On the map, a dotted line links the site's copies on the servers of the group. Selecting one lights the others.
 - On the map, the edge's Traefik links to each copy it sends requests to. A server turned off there has a grey line.
 - On the map, a dashed line links the copies on the other servers to a service that runs on the primary only.
-- The web UI finds groups in the `.landfall.json` of the folder it started in and of the projects you deployed from.

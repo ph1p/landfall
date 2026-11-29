@@ -63,7 +63,7 @@ lf analytics vitals shop
 lf analytics --view 30
 ```
 
-All read commands take `--days` (1 to 400) and `--json`.
+`report`, `funnels`, `vitals` and `export` take `--days` (1 to 400). The panel (`lf analytics`), `report`, `funnels`, `vitals` and `storage` take `--json`.
 
 `lf analytics report` prints the panel of the web UI as text: the same numbers, tables and charts.
 It leaves out the buttons and the install snippet.

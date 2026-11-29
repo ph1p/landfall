@@ -1,13 +1,15 @@
 # Updates
 
+landfall lists and applies updates for the server's packages, the images your sites run and Docker Compose.
+
 ```sh
 lf updates                         # packages (security marked, reboot needed), images, Docker/compose versions
 lf update                          # upgrade packages and pull newer images (asks first)
 lf update --security               # only security updates (apt, dnf/yum); images stay
 lf update --packages --reboot      # reboot afterwards if needed
-lf update --images                 # Traefik and image sites: pull, recreate
+lf update --images                 # Traefik, image and static sites: pull, recreate
 lf update blog --images            # one site
-lf update --compose                # newest compose, where landfall installed it (goes alone)
+lf update --compose                # newest compose, where landfall installed it (on its own, not with other options)
 ```
 
 - Package upgrades (apt-get, dnf/yum, apk, zypper) cannot be undone.

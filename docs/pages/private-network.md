@@ -1,7 +1,8 @@
 # A private network
 
 The servers of a group, and an edge, talk over a private network.
-Your provider may have one. If not, `lf network` makes one with WireGuard.
+Your provider may have one (Hetzner, DigitalOcean and others). Then you do not need this page: set each server's `--private-ip` (see [An edge in front](edge.md)).
+If not, `lf network` makes one with WireGuard.
 
 ```sh
 # join edge1, vps1 and vps2 in a private network called lan
@@ -19,7 +20,8 @@ lf network rm lan vps3
 - Each server makes its own key. The private key never leaves the server; only public keys pass through your computer.
 - The servers send UDP to each other on port 51820, or the network's port. landfall opens it in ufw.
   Open it in a cloud firewall in front of the servers yourself.
-- The others are reached at the address ssh uses for them. A server behind NAT or a jump host needs that address to reach it.
+- Each server reaches the others at the address ssh uses for them.
+- A server behind NAT or a jump host is often not reachable at that address. Its peers then cannot reach it.
 - It needs systemd. It installs `wireguard-tools` and runs `wg-quick@lf-<name>`, so the network comes back after a reboot.
 - A peer whose handshake is missing or older than a few minutes does not get packets: check the firewall in front.
 - `lf undo` takes a server's part back on that server. Your local list of networks stays as it was.

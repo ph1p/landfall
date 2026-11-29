@@ -9,6 +9,7 @@ The servers of a group can differ. landfall calls that drift.
 
 - `release`: another release is live.
 - `scale`: another number of containers per service.
+- `env`: another `.env` (compared by checksum).
 - `missing`: the site is not on that server.
 - `outside`: a server that left the group still runs the site, and serves its domains. `lf sites info` marks it `outside group`.
 - `edge`: the [edge](edge.md) does not send requests to a server of the group, or sends them to one outside it. `lf edge add` again fixes it.
