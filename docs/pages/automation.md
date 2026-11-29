@@ -14,6 +14,8 @@ This page is the contract for running `lf` unattended. For CI, see also [Deploy 
   Pass that value as a flag.
 - **`-y` never overrides a safety refusal**: a firewall change that locks out ssh, a setup step that breaks a
   running service, a key removal that locks out this machine. Only `--force` does, and the error says so.
+- **Flags are strict.** An option that takes one value fails when given twice, so a second `-s` never wins silently.
+  `-y`, `-K`, `-E` and `-s` may come before the command: `lf -y deploy`.
 - **Exit codes:** `0` success, `1` error (message starts with `error:` on stderr), `2` unknown command.
 - **stdout is the result, stderr is progress**, warnings and errors. `lf … --json | jq` gets clean JSON.
 - **Every change is journaled** on the server with the shell that reverts it. `lf history --json` shows what a

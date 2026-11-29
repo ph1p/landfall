@@ -124,6 +124,13 @@ export function tokenize(cmd: Command, argv: string[]) {
   }
   const parsed = parseArgs({ args: own, options, allowPositionals: true, allowNegative: true, tokens: true });
   const values = parsed.values as Record<string, unknown>;
+  // parseArgs keeps the last value of a repeated option: a second -s or -d would silently win.
+  const seen = new Set<string>();
+  for (const t of parsed.tokens) {
+    if (t.kind !== "option" || t.value === undefined || options[t.name]?.multiple) continue;
+    if (seen.has(t.name)) throw new Error(`--${t.name} is given twice: give it once (it takes one value)`);
+    seen.add(t.name);
+  }
   // With allowNegative, parseArgs reads --no-<name> as a false among the option's values: every caller gets no-<name> instead.
   for (const [k, o] of Object.entries(cmd.options ?? {})) {
     const vals = [values[k]].flat().filter((v) => v !== undefined);

@@ -79,3 +79,28 @@ describe("input checks", () => {
     expect(() => checkEmail("$(id)@x.com")).toThrow();
   });
 });
+
+describe("argument parsing", () => {
+  const cmd = defineCommand({
+    name: "t",
+    summary: "",
+    options: {
+      "password-stdin": { type: "boolean", desc: "" },
+      dotenv: { type: "string", desc: "" },
+      domain: { type: "string", short: "d", desc: "" },
+      env: { type: "string", short: "e", multiple: true, desc: "" },
+    },
+    async run() {},
+  });
+
+  test("two options that read stdin are refused", () => {
+    expect(() => parse(cmd, ["--password-stdin", "--dotenv", "-"])).toThrow(/--password-stdin and --dotenv - both read stdin/);
+    expect(parse(cmd, ["--password-stdin", "--dotenv", ".env"]).values.dotenv).toBe(".env");
+  });
+
+  test("an option that takes one value is refused twice; a list option and a repeated flag are not", () => {
+    expect(() => parse(cmd, ["-d", "a.dev", "--domain=b.dev"])).toThrow(/--domain is given twice/);
+    expect(parse(cmd, ["-e", "A=1", "-e", "B=2"]).values.env).toEqual(["A=1", "B=2"]);
+    expect(parse(cmd, ["-y", "-y"]).values.yes).toBe(true);
+  });
+});

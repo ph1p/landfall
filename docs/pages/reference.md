@@ -7,6 +7,9 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 - `[name]`: an optional site or server, defaulting as in [Concepts](index.md#concepts).
 - Most site and server commands take `-s <server>`.
 - Every command takes `-y` (yes to prompts), `-h`, `-E <env>` (a `.landfall.json` environment) and `-K` (ask for the sudo password once).
+- These and `-s <server>` may also come before the command: `lf -y -s vps deploy` is `lf deploy -y -s vps`.
+- An option that takes one value is refused when given twice (`-d a.dev -d b.dev`). Options that take a list, like `-e`, repeat.
+- Two options that read stdin are refused together (`--password-stdin` with `--dotenv -`): give one as a file.
 - Boolean options have a `--no-` form (`--no-harden`).
 - *Undoable*: `lf undo` reverts it.
 
