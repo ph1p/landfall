@@ -13,7 +13,7 @@ import { CRON_RUNNING, cronChange, cronMark, cronMinute } from "../../core/serve
 import { lockSite, requireSite, siteDir } from "../../core/site/site";
 import { bsdtarFlags, journal, runScript, shq, sshPipe, writeFileCmd } from "../../core/ssh/ssh";
 import { HELPER, PRELUDE } from "../../core/ssh/templates";
-import { ago, c, confirm, confirmRemoval, fail, info, interactive, ok, step, table, warn, printJson } from "../../core/lib/term";
+import { ago, c, confirm, confirmOverwrite, confirmRemoval, fail, info, interactive, ok, step, table, warn, printJson } from "../../core/lib/term";
 import { seedFolders, type Entry } from "../../core/deploy/ignore";
 import { detectProject } from "../../core/deploy/projects";
 import { onStop } from "../../core/lib/job";
@@ -282,7 +282,7 @@ Reads the live volume (read-only, the services keep running), or one of its back
       return ok(`${v.key} of ${site} unpacked into ${o.into}`);
     }
     const file = expandHome(o.output ?? `${site}-${backupName(v.key)}`);
-    if (fs.existsSync(file) && !(await confirm(`${file} exists. Overwrite it?`, false))) fail(`${file} exists: pick another file with -o`);
+    await confirmOverwrite(file, "pick another file with -o");
     // Under another name until it is whole: a cut-off download must not pass for a backup.
     const part = `${file}.part`;
     const off = onStop(async () => fs.rmSync(part, { force: true }));

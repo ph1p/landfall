@@ -10,7 +10,7 @@ import { decodeJobInput, encodeJobInput } from "../../src/core/lib/job-input";
 import { dotenvLines, parseEnvPairs } from "../../src/core/site/dotenv";
 import { shq, writeFileCmd } from "../../src/core/ssh/ssh";
 import { PRELUDE } from "../../src/core/ssh/templates";
-import { askSecret, dnsHint, secretSources } from "../../src/core/lib/term";
+import { askSecret, confirmOverwrite, dnsHint, secretSources } from "../../src/core/lib/term";
 
 const tmp = () => fs.mkdtempSync(join(tmpdir(), "landfall-test-"));
 
@@ -128,5 +128,17 @@ describe("no terminal to ask", () => {
       'missing value for "Password for anna:" (no TTY; --password-stdin or $LANDFALL_SECRET_PASSWORD)',
     );
     await expect(askSecret("value:")).rejects.toThrow("(no TTY; pass it as a flag)");
+  });
+
+  test("a file that exists is not overwritten without -y; a new one needs no question", async () => {
+    const dir = fs.mkdtempSync(join(tmpdir(), "lf-overwrite-"));
+    try {
+      const file = join(dir, ".env");
+      await expect(confirmOverwrite(file, "pick another file")).resolves.toBeUndefined();
+      fs.writeFileSync(file, "A=1\n");
+      await expect(confirmOverwrite(file, "pick another file")).rejects.toThrow(`${file} exists. Overwrite it? Pass -y to confirm`);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

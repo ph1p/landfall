@@ -19,7 +19,7 @@ import { envEntries, envView, maskedEnv, mergeEnv, parseEnvPairs, readEnvFile } 
 import { overview, type Overview } from "../../core/server/overview";
 import { newestFirst, oldReleases, removeReleases } from "../../core/site/releases";
 import { shq, writeFileCmd } from "../../core/ssh/ssh";
-import { ago, c, confirm, fail, info, ok, table, printJson, warn } from "../../core/lib/term";
+import { ago, c, confirmOverwrite, fail, info, ok, table, printJson, warn } from "../../core/lib/term";
 import { volumes } from "../../core/site/volumes";
 import { slug } from "../../core/lib/slug";
 import { ctrAddress, type Ctr, findContainer, openTunnel, openTunnels, portScheme } from "../../core/ssh/tunnel";
@@ -386,7 +386,7 @@ export const sitesEnv = defineCommand({
     if (!Object.keys(set).length && !o.unset?.length) {
       if (o.pull === "-") return void process.stdout.write(env);
       if (o.pull) {
-        if (fs.existsSync(o.pull) && !(await confirm(`${o.pull} exists. Overwrite it?`, false))) fail(`${o.pull} exists: pick another file`);
+        await confirmOverwrite(o.pull, "pick another file");
         fs.writeFileSync(o.pull, env, { mode: 0o600 });
         fs.chmodSync(o.pull, 0o600);
         return ok(`wrote ${envEntries(env).length} variables of ${site} to ${o.pull}`);

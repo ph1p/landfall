@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import stringWidth from "string-width";
 import { CliError, errorMessage, fail } from "./fail";
@@ -98,6 +99,11 @@ export async function confirm(question: string, def = true): Promise<boolean> {
   if (!process.stdin.isTTY) fail(`${question} Pass -y to confirm (no terminal to ask).`);
   const answer = (await ask(`${question} ${def ? "[Y/n]" : "[y/N]"}`, def ? "y" : "n")).toLowerCase();
   return answer.startsWith("y");
+}
+
+/** A local file a command writes: asks before it replaces one (default no), else fails with `other` (how to pick another). */
+export async function confirmOverwrite(file: string, other: string) {
+  if (existsSync(file) && !(await confirm(`${file} exists. Overwrite it?`, false))) fail(`${file} exists: ${other}`);
 }
 
 /** --json output: indented, so it reads as well as it parses. */
