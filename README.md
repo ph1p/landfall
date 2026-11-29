@@ -9,7 +9,7 @@ landfall (`lf`) is a CLI. It sets up a server over ssh and runs your sites on it
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/public/landfall-dark.png">
-  <img alt="landfall: a laptop terminal runs lf setup, lf deploy, lf domains and lf env over ssh; the server runs a firewall, Traefik with four sites and a journal of every change; browsers reach the sites over HTTPS" src="docs/public/landfall.png">
+  <img alt="landfall: a laptop terminal runs lf setup, lf deploy, lf domains and lf env over ssh; the server runs a firewall, Traefik with four sites, one of them also on a second server, and a journal of every change; browsers reach the sites over HTTPS" src="docs/public/landfall.png">
 </picture>
 
 ## Quickstart
@@ -22,6 +22,22 @@ cd my-site && lf deploy -s vps           # live at https://my-site.203-0-113-7.s
 
 No DNS is needed for the first deploy. Add your own domain later with `-d example.com`.
 
+**No server yet?** [Try it locally](https://ph1p.github.io/landfall/try-locally) runs the same commands against Docker containers on your machine.
+
+## Use cases
+
+| you want to | landfall gives you |
+|---|---|
+| put a side project, a static site or an API online | one VPS, one command per deploy, HTTPS without DNS setup |
+| run many sites on one cheap server | one Traefik for all of them, a domain per site, logs, env and backups per site |
+| deploy from git and CI | branch and tag rules per environment, `lf promote test prod`, a CI workflow from `lf ci init` |
+| keep a database and its data safe | named volumes, scheduled and offsite backups, restore in one command |
+| keep a site up when one server fails | one site on [several servers](https://ph1p.github.io/landfall/multi-server), an edge server that balances and checks them |
+| share a server with clients or teammates | [tenants](https://ph1p.github.io/landfall/tenants): each gets its own rootless Docker, sites and domains, with limits |
+| host at home, on a NAS or a Steam Deck | works wherever Docker runs, even without a package manager |
+| let an AI agent deploy and operate | no prompts without a terminal, `--json` reads, clear exit codes, undo |
+| see visitors without a third-party service | cookieless [analytics](https://ph1p.github.io/landfall/analytics) on your own server |
+
 ## How it works
 
 - **A server is an ssh target.** If `ssh vps` works, `lf deploy -s vps` works.
@@ -29,6 +45,7 @@ No DNS is needed for the first deploy. Add your own domain later with `-d exampl
 - **No agent on the server.** Everything lives as plain files under `/opt/landfall`. You can fix it by hand.
 - **Every change is journaled.** `lf history` shows what landfall changed. `lf undo` reverts most of it.
 - **Failed deploys roll back.** A release whose containers do not start is replaced by the previous one.
+- **One site, several servers, if you want.** List them as `servers` in `.landfall.json`. `lf deploy` switches one server at a time, and `lf sites info` shows where they differ. See [Several servers](https://ph1p.github.io/landfall/multi-server).
 - **The CLI is the product.** Scripts, CI jobs, AI agents and the web UI (`lf ui`) all run the same `lf` commands.
 
 ## Made for AI agents
@@ -122,6 +139,7 @@ lf ui                              # all of this in a local web UI
 | **main domain** | Optional, per server (`lf server domain vps example.com`). Sites then default to `<site>.example.com`. Without one, sites get `<site>.<ip-with-dashes>.sslip.io`. |
 | **release** | One per deploy. The last 5 stay (`--keep n`). `lf rollback` switches between them. |
 | **run** | One `lf` invocation that changed a server. `lf history` lists runs. `lf undo` reverts them. |
+| **group** | Opt-in. One site on several servers: `"servers": ["a", "b"]` in `.landfall.json`, or `-s a,b`. The first is the primary. Site commands run on each server; an edge server can balance between them. See [Several servers](https://ph1p.github.io/landfall/multi-server). |
 | **tenant** | Opt-in. A user on your server with its own rootless Docker, sites and Traefik, limited to the domains you give it (`lf tenant add`). See [Tenants](https://ph1p.github.io/landfall/tenants). |
 
 The site comes from the argument, else from `./.landfall.json`.
@@ -133,6 +151,7 @@ Everything is at **[ph1p.github.io/landfall](https://ph1p.github.io/landfall/)**
 
 | guide | covers |
 |---|---|
+| [Try it locally](https://ph1p.github.io/landfall/try-locally) | Docker containers as test servers: setup, deploy, several servers, tenants |
 | [Servers](https://ph1p.github.io/landfall/servers) | `lf setup`, its flags, registering servers, NAS and other systems |
 | [Deploy a site](https://ph1p.github.io/landfall/deploy) | site kinds, env and secrets, CI, uploads, environments, main domains |
 | [Git deploys](https://ph1p.github.io/landfall/git) | branch and tag rules, `--ref`/`--tag`, promote, CI, auto-deploy |
@@ -140,6 +159,7 @@ Everything is at **[ph1p.github.io/landfall](https://ph1p.github.io/landfall/)**
 | [Day-to-day](https://ph1p.github.io/landfall/sites) | logs, env, secrets, domains, logins, tunnels, restart, removal |
 | [Scaling and load balancing](https://ph1p.github.io/landfall/scaling) | replicas, rolling deploys, traffic split |
 | [Lifecycle hooks](https://ph1p.github.io/landfall/hooks) | commands or npm scripts around build, deploy, rollback and removal |
+| [Several servers](https://ph1p.github.io/landfall/multi-server) | groups, private networks, pinned services, an edge in front, drift and `lf sync` |
 | [Volumes and backups](https://ph1p.github.io/landfall/volumes) | scheduled and offsite backups, push and pull data |
 | [Updates](https://ph1p.github.io/landfall/updates) | OS packages, images, Docker Compose, vulnerability scans |
 | [Traefik](https://ph1p.github.io/landfall/traefik) | landfall's Traefik, HTTP/3, the dashboard, your own Traefik |

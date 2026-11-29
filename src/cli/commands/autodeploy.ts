@@ -1,6 +1,6 @@
 import { posix } from "node:path";
 import { defineCommand, serverOpt } from "../cmd";
-import { activeEnvironment, loadProject, projectServer } from "../../core/lib/config";
+import { activeEnvironment, loadProject, projectServer } from "../../core/lib/project";
 import { ago } from "../../core/lib/ago";
 import {
   autodeployBlocker,
@@ -57,6 +57,10 @@ function show(v: AutodeployView) {
 
 export const autodeploy = defineCommand({
   name: "autodeploy",
+  group: {
+    refuse:
+      "a site on several servers does not autodeploy: each server would deploy on its own and the group would drift. lf ci init writes a CI job that deploys the group",
+  },
   tenant: true,
   args: "[site]",
   summary: `Let a site deploy new commits on its own: the server checks its repository on a schedule.

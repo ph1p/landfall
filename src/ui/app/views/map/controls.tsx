@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ChevronsDownUp, Info, type LucideIcon } from "lucide-react";
 import { cx } from "../../ui/kit";
+import { EDGE_DASH } from "./layout";
 
 const LEGEND = "landfall.map.legend";
 
@@ -35,10 +36,10 @@ export function Legend() {
       }
       return !o;
     });
-  const row = (label: string, stroke: string, dash?: boolean) => (
+  const row = (label: string, stroke: string, dash?: string) => (
     <div className="flex items-center gap-2">
       <svg width="26" height="8" aria-hidden="true">
-        <path d="M1,4 H25" stroke={stroke} strokeWidth="1.5" strokeDasharray={dash ? "5 4" : undefined} />
+        <path d="M1,4 H25" stroke={stroke} strokeWidth="1.5" strokeDasharray={dash} />
       </svg>
       {label}
     </div>
@@ -50,7 +51,9 @@ export function Legend() {
           {row("routed, up", "var(--ok)")}
           {row("failing or refused", "var(--bad)")}
           {row("warning", "var(--warn)")}
-          {row("tunnel only, deploy, redirect", "var(--line-strong)", true)}
+          {row("tunnel only, deploy, redirect", "var(--line-strong)", "5 4")}
+          {row("same site, one group of servers", "var(--accent)", "2 4")}
+          {row("an edge sends requests to a server (grey: off)", "var(--ok)", EDGE_DASH)}
           <div className="faint mt-0.5">Drag a project onto a server to deploy it there.</div>
           <div className="faint">
             <kbd>/</kbd> find · <kbd>n</kbd> next problem · <kbd>0</kbd> fit · <kbd>Esc</kbd> clear

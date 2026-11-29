@@ -14,6 +14,49 @@ export function secretUsers(config: any, keys: string[]): string[] {
 }
 
 /**
+ * A compose file's service volumes in long syntax, as `docker compose config` writes them, so groupVolumes reads a
+ * local file too: `name:/path` is a volume, `./dir:/path` and `/dir:/path` binds (relative to `dir`), `:ro` read-only.
+ */
+export function longVolumes(config: any, dir: string): any {
+  const bind = (src: string) => (/^[/~]/.test(src) ? src : join(dir, src));
+  const long = (v: any) => {
+    if (typeof v !== "string") return v?.type === "bind" && v.source ? { ...v, source: bind(String(v.source)) } : v;
+    const [source, target, mode] = v.split(":");
+    if (target === undefined) return { type: "volume", target: source };
+    const isBind = /^[./~]/.test(source);
+    return { type: isBind ? "bind" : "volume", source: isBind ? bind(source) : source, target, read_only: /(^|,)ro(,|$)/.test(mode ?? "") };
+  };
+  const services = Object.fromEntries(
+    Object.entries<any>(config?.services ?? {}).map(([n, s]) => [n, { ...s, volumes: (Array.isArray(s?.volumes) ? s.volumes : []).map(long) }]),
+  );
+  return { ...config, services };
+}
+
+/** How a group site may keep data: what lf deploy and lf volume add advise when each server would get its own copy. */
+export const GROUP_VOLUME_FIX =
+  "pin the service that owns it to the primary (x-landfall.server: primary), keep the data outside the servers (a database server, object storage), or, if each server may start empty, mark the volume local: x-landfall: { local: true } on it in compose.yaml, or lf volume add <path> --local";
+
+/**
+ * What keeps data on a server in `config` (`docker compose config`), for a group, where each server would get its
+ * own copy: named volumes without x-landfall.local, and writable bind mounts outside the site's folder `dir`.
+ */
+export function groupVolumes(config: any, dir: string, pinned: string[] = []): string[] {
+  const vols: Record<string, any> = config?.volumes ?? {};
+  const out: string[] = [];
+  for (const [svc, s] of Object.entries<any>(config?.services ?? {})) {
+    // A pinned service runs on one server: its data is there only.
+    if (pinned.includes(svc)) continue;
+    for (const v of s?.volumes ?? []) {
+      if (v?.type === "volume" && v.source && !vols[v.source]?.["x-landfall"]?.local) out.push(`${svc} keeps data in the volume ${v.source}`);
+      // Sockets (docker.sock) are the host's own, not data.
+      else if (v?.type === "bind" && !v.read_only && !String(v.source ?? "").startsWith(`${dir}/`) && !/^\/(var\/)?run\//.test(v.source ?? ""))
+        out.push(`${svc} writes to ${v.source} on the server`);
+    }
+  }
+  return out;
+}
+
+/**
  * The named volumes of `config` (`docker compose config`) that live in the site's folder: Compose's own,
  * with no driver, options or name of their own. Those of `prev` stay unless compose.yaml now makes them its own.
  */

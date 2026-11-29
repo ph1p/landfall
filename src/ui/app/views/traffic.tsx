@@ -8,8 +8,9 @@ import { run } from "../lib/jobs";
 import { confirmDlg } from "../ui/dialog";
 import { MenuBtn } from "../ui/menu";
 import { Actions, Badge, Body, BoneRows, Btn, Card, CardHead, Empty, Note, Spin, Sub, pending, waiting, cx, NUM, HIDE, MONO, Table } from "../ui/kit";
-import { Zero, can, size } from "./shared";
+import { TrafficCells, can, size } from "./shared";
 import { Meter, Meters } from "./stats";
+import { GroupLink } from "./group/group";
 
 // ---- traffic ---------------------------------------------------------------
 
@@ -259,12 +260,7 @@ export function TrafficView({ n }: { n: string }) {
   const row = (key: string, label: ReactNode, x: Summary, site: string) => (
     <tr key={key} className="cursor-pointer hover:[&>td]:bg-hover" title={`lf traffic ${site}`} onClick={() => show(site)}>
       <td>{label}</td>
-      <td className={NUM}>{count(x.requests)}</td>
-      <td className={NUM}>{x.classes["4xx"] ? <Badge kind="warn">{count(x.classes["4xx"])}</Badge> : <Zero />}</td>
-      <td className={NUM}>{x.classes["5xx"] ? <Badge kind="bad">{count(x.classes["5xx"])}</Badge> : <Zero />}</td>
-      <td className={cx(NUM, HIDE)}>{ms(x.p50)}</td>
-      <td className={cx(NUM, HIDE)}>{ms(x.p95)}</td>
-      <td className={cx(NUM, HIDE)}>{size(x.bytes)}</td>
+      <TrafficCells x={x} />
     </tr>
   );
   const reach =
@@ -278,6 +274,7 @@ export function TrafficView({ n }: { n: string }) {
           {back}
           <b>{focus}</b>
           <span className="faint">{t.sites.find((x) => x.site === focus)?.hosts.join(" ") ?? ""}</span>
+          <GroupLink n={n} site={focus} />
         </div>
       ) : null}
       {logNote}

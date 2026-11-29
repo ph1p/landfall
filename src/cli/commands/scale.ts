@@ -1,4 +1,4 @@
-import { defineCommand, serverOpt } from "../cmd";
+import { defineCommand, serverOpt, splitAssignments } from "../cmd";
 import { checkInt } from "../../core/lib/config";
 import { currentRelease, type SiteMeta } from "../../core/site/meta";
 import { MAX_REPLICAS, MAX_WEIGHT } from "../../core/site/limits";
@@ -10,18 +10,37 @@ import { c, fail, info, ok, printJson, table, warn } from "../../core/lib/term";
 import { ms, pct } from "../../core/lib/format";
 import { parseSince, serviceTraffic, spanLabel, splitStats, type SiteServiceTraffic } from "../../core/traefik/traffic";
 import { siteTarget } from "../target";
+import {
+  autoscaleBlocker,
+  autoscaleLog,
+  autoscaleNowScript,
+  DEFAULT_CPU,
+  NOW_NO_SITE,
+  readAutoscale,
+  withAutoscale,
+  type AutoscaleView,
+} from "../../core/site/autoscale";
+import { GROUP_TIMEOUT, within } from "../../core/views/group";
+import { readEach } from "../group";
+import type { AutoscaleRule } from "../../core/site/meta";
+import { ensureTools } from "../../core/ssh/privilege";
+import { runScript } from "../../core/ssh/ssh";
+import { noSite } from "../../core/site/site";
 
 /** The site name and the service=value pairs of `[site] [service=value...]`. */
 function sitePairs(pos: string[], what: string) {
-  const [n, ...rest] = pos.filter((p) => !p.includes("="));
+  const {
+    names: [n, ...rest],
+    pairs,
+  } = splitAssignments(pos);
   if (rest.length) fail(`${rest.join(" ")}: give ${what} as service=value, like web=3`);
-  const pairs = pos
-    .filter((p) => p.includes("="))
-    .map((p) => {
+  return {
+    n,
+    pairs: pairs.map((p) => {
       const i = p.indexOf("=");
       return { service: p.slice(0, i), value: p.slice(i + 1) };
-    });
-  return { n, pairs };
+    }),
+  };
 }
 
 function services(meta: SiteMeta, site: string) {
@@ -74,12 +93,22 @@ async function printStats(name: string, meta: SiteMeta, secs: number, traffic: P
 export const scale = defineCommand({
   name: "scale",
   tenant: true,
+  group: "all",
+  reads: (pos) => !pos.some((p) => p.includes("=")),
+  // Each server runs the count: a group runs it times its servers. Not for 1: a pinned service at 1 runs once in all.
+  // run checked every count on each server before this.
+  groupDone: (pos, n) =>
+    sitePairs(pos, "counts")
+      .pairs.filter((p) => p.value !== "default" && +p.value > 1)
+      .map((p) => `${p.service}=${p.value} per server, ${+p.value * n} in all`)
+      .join("; ") || undefined,
   args: "[site] [service=count...]",
   summary: `Show or change how many containers each service of a site runs.
 
 Traefik balances requests over a routed service's containers. The count goes
 into the site's compose.override.yaml, over compose.yaml's deploy.replicas, and
 stays for later deploys. service=default goes back to compose.yaml's count.
+On a group, each server runs the count: web=3 on two servers is six containers.
 Undoable with lf undo.`,
   options: {
     server: serverOpt,
@@ -95,6 +124,11 @@ Undoable with lf undo.`,
     for (const { service, value } of pairs) {
       const s = all.find((x) => x.name === service);
       if (!s) fail(`${site} has no service ${service}: ${all.map((x) => x.name).join(", ")}`);
+      const auto = meta.autoscale?.[service];
+      if (auto)
+        fail(
+          `${service} scales on its own (${auto.min}-${auto.max}): change its range with lf autoscale ${site} ${service}=<min>-<max>, or stop it with ${service}=off`,
+        );
       if (value === "default") {
         next[service] = undefined;
         continue;
@@ -102,6 +136,7 @@ Undoable with lf undo.`,
       const count = checkInt(value, `replicas of ${service}`, 0, MAX_REPLICAS);
       if (count > 1 && s!.named) fail(`${service} sets container_name, so it runs only once: remove container_name from compose.yaml first`);
       if (count > 1 && s!.published) fail(`${service} publishes ports on the server, so it runs only once: drop x-landfall.publish first`);
+      if (count > 1 && s!.pin) fail(`${service} is pinned to ${s!.pin.server}, so it runs only once there`);
       next[service] = count;
     }
     const said = Object.entries(next).map(([k, v]) => `${k}=${v ?? "default"}`);
@@ -122,6 +157,8 @@ Undoable with lf undo.`,
 export const weight = defineCommand({
   name: "weight",
   tenant: true,
+  group: "all",
+  reads: (pos, o) => !!o.stats || !pos.some((p) => p.includes("=")),
   args: "[site] [service=weight...]",
   summary: `Show or change how a traffic split shares requests between its services.
 
@@ -167,5 +204,115 @@ Traefik's access log.`,
     const said = Object.entries(next).map(([k, v]) => `${k}=${v}`);
     await setWeights(server, site, next, `weight ${site} ${said.join(" ")}`);
     ok(`traffic split of ${site}: ${said.join(", ")}`);
+  },
+});
+
+function printAutoscale(v: AutoscaleView) {
+  if (!v.services.length) {
+    info(`${v.site} does not scale on its own (lf autoscale ${v.site} <service>=<min>-<max> turns it on)`);
+    if (v.cron) warn(`the crontab still has a line for it: ${v.cron}`);
+    return;
+  }
+  table([
+    ["SERVICE", "MIN", "MAX", "CPU", "REPLICAS"].map((h) => c.dim(h)),
+    ...v.services.map((r) => [r.service, String(r.min), String(r.max), `${r.cpu}%`, String(r.replicas)]),
+  ]);
+  if (!v.cron) warn("the crontab has no line for it: nothing runs (lf autoscale <site> <service>=<min>-<max> puts it back)");
+  if (v.log.length) {
+    info(c.dim("log:"));
+    for (const l of v.log) console.error(c.dim(`  ${l}`));
+  }
+}
+
+/**
+ * A group's autoscale table: the rules of the first server that answered (the primary, unless it is down), each
+ * server's count and their sum. An unreachable server shows "?" and adds nothing to the sum.
+ */
+export function autoscaleGroupRows(reads: { name: string; view?: AutoscaleView }[]): string[][] {
+  const rules = reads.find((r) => r.view)?.view?.services ?? [];
+  return rules.map((r) => {
+    const counts = reads.map((s) => (s.view ? (s.view.services.find((x) => x.service === r.service)?.replicas ?? 0) : undefined));
+    const sum = counts.reduce<number>((a, n) => a + (n ?? 0), 0);
+    return [r.service, String(r.min), String(r.max), `${r.cpu}%`, ...counts.map((n) => (n === undefined ? "?" : String(n))), String(sum)];
+  });
+}
+
+export const autoscale = defineCommand({
+  name: "autoscale",
+  tenant: true,
+  group: "all",
+  reads: (pos, o) => !o.now && !pos.some((p) => p.includes("=")),
+  args: "[site] [service=min-max|off...]",
+  summary: `Let a service's container count follow its CPU, between a min and a max.
+
+  lf autoscale blog web=2-8               # 2 to 8 containers of web, aiming at 70% CPU each
+  lf autoscale blog web=2-8 --cpu 50      # aim at 50% of one core per container
+  lf autoscale blog                       # the rules, the counts, the log
+  lf autoscale blog --now                 # measure once, now, and show what it did
+  lf autoscale blog web=off               # stop: web keeps the count it has
+
+A cron line runs sites/<name>/autoscale.sh every minute. It measures each
+service's containers with docker stats and adds containers when they use more
+than their target, or removes one when one fewer would do (at most once every
+5 minutes). The count goes where lf scale puts it, so deploys keep it.
+Undoable with lf undo.`,
+  options: {
+    server: serverOpt,
+    cpu: { type: "string", desc: `CPU per container to aim at, in % of one core (default ${DEFAULT_CPU})` },
+    now: { type: "boolean", desc: "measure and scale once now, and print what it did" },
+    json: { type: "boolean", desc: "print {site, services, cron, log} as JSON" },
+  },
+  // A group: the rules once, the count on each server and their sum.
+  async groupRead(site, group) {
+    const answers = await readEach(group, (t) => within(readAutoscale(t.server, site), GROUP_TIMEOUT, t.name));
+    const reads = answers.map((a) => {
+      if (a.error !== undefined) warn(`${a.name}: ${a.error}`);
+      return { name: a.name, view: a.error === undefined ? a.value : undefined };
+    });
+    const rows = autoscaleGroupRows(reads);
+    if (!rows.length) return info(`${site} does not scale on its own (lf autoscale ${site} <service>=<min>-<max> turns it on)`);
+    table([["SERVICE", "MIN", "MAX", "CPU", ...group.map((g) => g.name), "TOTAL"].map((h) => c.dim(h)), ...rows]);
+    for (const { name, view } of reads) if (view?.services.length && !view.cron) warn(`${name}: the crontab has no line for ${site}: nothing runs there`);
+    info(c.dim(`rules of ${reads.find((r) => r.view)?.name}; lf autoscale ${site} -s <server> shows one server's log`));
+  },
+  async run(pos, o) {
+    const { n, pairs } = sitePairs(pos, "ranges");
+    const { site, server } = siteTarget(n, o.server);
+    if (o.cpu !== undefined && !pairs.length) fail("--cpu goes with a range: lf autoscale <site> <service>=<min>-<max> --cpu 50");
+    if (pairs.length) {
+      const cpu = o.cpu === undefined ? undefined : checkInt(o.cpu.replace(/%$/, ""), "--cpu", 10, 1000);
+      const { meta, proxy } = await requireSite(server, site, { deployed: "scale" });
+      const all = services(meta, site);
+      const rules: Record<string, AutoscaleRule | undefined> = {};
+      for (const { service, value } of pairs) {
+        if (!all.some((x) => x.name === service)) fail(`${site} has no service ${service}: ${all.map((x) => x.name).join(", ")}`);
+        if (value === "off") {
+          if (!meta.autoscale?.[service]) fail(`${service} does not scale on its own`);
+          rules[service] = undefined;
+          continue;
+        }
+        const m = /^(\d+)-(\d+)$/.exec(value);
+        if (!m) fail(`${service}=${value}: give a range like ${service}=2-8, or ${service}=off`);
+        const rule = {
+          min: checkInt(m![1], `min of ${service}`, 1, MAX_REPLICAS),
+          max: checkInt(m![2], `max of ${service}`, 1, MAX_REPLICAS),
+          cpu: cpu ?? meta.autoscale?.[service]?.cpu ?? DEFAULT_CPU,
+        };
+        const why = autoscaleBlocker(meta, service, rule);
+        if (why) fail(why);
+        rules[service] = rule;
+      }
+      // Before the lock: installing may ask for the sudo password. The script reads site.json with jq.
+      if (Object.values(rules).some(Boolean)) await ensureTools(server, [{ cmd: "jq" }], "for autoscale");
+      const said = Object.entries(rules).map(([k, r]) => (r ? `${k}=${r.min}-${r.max} at ${r.cpu}% CPU` : `${k}=off`));
+      const after = await changeSite(server, site, proxy, `autoscale ${site} ${said.join(" ")}`, (m) => withAutoscale(m, rules));
+      ok(`autoscale ${site}: ${said.join(", ")}`);
+      if (after.autoscale) info(c.dim(`lf autoscale ${site} --now measures once now; the log is ${autoscaleLog(site)}`));
+      if (!o.now && !o.json) return;
+    }
+    if (o.now && (await runScript(server, autoscaleNowScript(site), { codes: [NOW_NO_SITE] })).code === NOW_NO_SITE) await noSite(server, site);
+    const v = await readAutoscale(server, site);
+    if (o.json) return printJson(v);
+    printAutoscale(v);
   },
 });

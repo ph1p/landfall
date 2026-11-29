@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { parse } from "yaml";
 import { addVolumeMount, mountOf, removeVolumeMount } from "../../src/core/site/compose-edit";
 
 const COMPOSE = `# the shop
@@ -56,6 +57,18 @@ describe("volume mounts in compose.yaml", () => {
     expect(all.from).toEqual(["web", "db"]);
     expect(all.compose).toBe(COMPOSE);
     expect(removeVolumeMount(COMPOSE, "shared")).toEqual({ compose: COMPOSE, from: [] });
+  });
+
+  test("local marks the volume x-landfall.local, also one declared already", () => {
+    const y = addVolumeMount("services:\n  app:\n    image: x\n", "app", "/app/cache", undefined, true).compose;
+    expect(parse(y).volumes).toEqual({ "app-cache": { "x-landfall": { local: true } } });
+    const z = addVolumeMount(COMPOSE.replace("other: {}", "shared: { driver: local }"), "web", "/data", "shared", true).compose;
+    expect(parse(z).volumes.shared).toEqual({ driver: "local", "x-landfall": { local: true } });
+    // a volume the service mounts already only gets the mark
+    const again = addVolumeMount(y, "app", "/app/cache", "other", true);
+    expect(again.key).toBe("app-cache");
+    expect(again.compose).toBe(y);
+    expect(() => addVolumeMount(y, "app", "/app/cache")).toThrow("app already has volume app-cache");
   });
 
   test("remove drops a volumes block it leaves empty", () => {

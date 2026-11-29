@@ -15,7 +15,11 @@ const { shq } = await import("../../src/core/ssh/ssh");
 const { actionArgv, pluginTab, RESERVED_OPTIONS } = await import("../../src/core/plugins/plugin-api");
 const { GLOBAL_OPTS, serverOpt } = await import("../../src/cli/cmd");
 const core = await import("../../src/core/plugins/plugins");
-const f2b = await import("../../src/plugins/fail2ban");
+const f2b = {
+  ...(await import("../../src/plugins/fail2ban")),
+  ...(await import("../../src/plugins/fail2ban/status")),
+  ...(await import("../../src/plugins/fail2ban/web")),
+};
 const trivy = await import("../../src/plugins/trivy");
 const { BUILTIN } = await import("../../src/plugins");
 const { scaffold } = await import("../../src/cli/commands/plugins");

@@ -7,6 +7,7 @@ A site's data lives in its named volumes.
 ```sh
 lf volume add /app/data            # keep the app's /app/data across deploys (volume app-data); then lf deploy
 lf volume add web:/data/content --as content     # a service of compose.yaml, with the volume's name
+lf volume add /app/cache --local   # a group: each server keeps its own copy, starting empty
 lf volume rm content               # unmount it again; the data stays on the server, listed as unused
 lf volume rm content --data        # delete an unused volume's data (backed up first, lf undo brings it back)
 lf volumes                         # the site's volumes: size, which service mounts them where, backups
@@ -25,6 +26,7 @@ lf volume backup rm content-20261027-181500.tar.gz   # delete a backup (cannot b
 A volume declared plainly (no `external`, `driver`, `driver_opts` or own `name:`) lives in `/opt/landfall/sites/<site>/volumes/<volume>`, next to the releases.
 The override binds it there (`driver_opts: {type: none, o: bind, device: …}`), so `docker volume ls`, `docker compose` and `lf volume` work as before.
 `lf sites rm` keeps the folder and backups; `--volumes` deletes the folder, keeping backups. `lf volume rm --data` deletes it too.
+Volumes are not shared between servers. A deploy to a group refuses them unless marked local: `lf volume add --local` ([Deploy to a group](group-deploy.md#what-a-group-deploy-refuses)).
 
 ## Add and remove
 

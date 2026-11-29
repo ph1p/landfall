@@ -1,5 +1,6 @@
-import { defineCommand, serverOpt } from "../cmd";
-import { expandDomain, loadProject, saveProject } from "../../core/lib/config";
+import { defineCommand, removal, serverOpt } from "../cmd";
+import { expandDomain } from "../../core/lib/config";
+import { loadProject, saveProject } from "../../core/lib/project";
 import { updateProjectDomains, withRedirects } from "../../core/deploy/remembered";
 import { currentRelease, type SiteMeta } from "../../core/site/meta";
 import { findRoute, siteDomains, siteMain, siteRedirects, subDomains } from "../../core/site/routing";
@@ -17,6 +18,9 @@ import { overview } from "../../core/server/overview";
 export const domains = defineCommand({
   name: "domains",
   tenant: true,
+  group: "all",
+  asksRemoval: true,
+  reads: (_, o) => !(o.add || o.rm || o.set || o.redirect),
   args: "[site]",
   summary: `Show a site's domains with their DNS and HTTPS state, or change them.
 
@@ -61,12 +65,12 @@ permanent redirect to the site's first domain, path and query kept.`,
     if (!main) fail(`no service of ${site} serves the site's domains: its compose.yaml sets them (x-landfall.domains)`);
     const plan = planDomains(meta, o, (d) => expandDomain(d, server));
     const { domains: next, redirects: nextRedirects, dropped, added, addedRedirects } = plan;
+    if (!plan.changed) return ok(plan.missing.length ? `${plan.missing.join(", ")} not on ${site}: nothing to change` : "nothing to change");
+    const left = next.length ? "" : ` ${site} keeps running, unreachable until it gets a domain again.`;
+    const question = (on: string) =>
+      `Remove ${dropped.join(", ")} from ${site} on ${on}? ${oneOrMany(dropped.length, "It stops", "They stop")} serving it.${left}`;
+    if (await removal(o, dropped.length ? { server: serverName, question } : undefined)) return;
     if (plan.missing.length) warn(`${plan.missing.join(", ")} not on ${site}`);
-    if (!plan.changed) return ok("nothing to change");
-    if (dropped.length) {
-      const left = next.length ? "" : ` ${site} keeps running, unreachable until it gets a domain again.`;
-      await confirmRemoval(`Remove ${dropped.join(", ")} from ${site}? ${oneOrMany(dropped.length, "It stops", "They stop")} serving it.${left}`);
-    }
     const services = currentRelease(meta)?.services ?? [];
     const claim = [...added, ...subDomains(services, added), ...addedRedirects];
     const move = await claimDomains(server, serverName, { site }, claim, proxy, { overview: await all });
@@ -92,6 +96,8 @@ permanent redirect to the site's first domain, path and query kept.`,
 export const auth = defineCommand({
   name: "auth",
   tenant: true,
+  group: "all",
+  reads: (_, o) => !(o.user || o.password || o["password-stdin"] || o["rm-user"] || o.off || o.public),
   args: "[site]",
   summary: `Protect a site with a password (HTTP basic auth in Traefik).
 
@@ -185,6 +191,7 @@ function showLogins(site: string, meta: SiteMeta, key?: string) {
 
 export const open = defineCommand({
   name: "open",
+  group: "primary",
   tenant: true,
   args: "[site]",
   summary: "Open a site in the browser.",

@@ -17,8 +17,8 @@ vi.mock("../../src/core/server/users", async (orig) => ({
   ...(await orig<typeof import("../../src/core/server/users")>()),
   usersLogin: async (s: unknown) => s,
 }));
-vi.mock("../../src/core/server/tenants", async (orig) => ({
-  ...(await orig<typeof import("../../src/core/server/tenants")>()),
+vi.mock("../../src/core/tenants/tenants", async (orig) => ({
+  ...(await orig<typeof import("../../src/core/tenants/tenants")>()),
   readTenants: async () => ({ tenants: [], on: false, left: false, ufw: true }),
   asRoot,
 }));

@@ -27,7 +27,7 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 | `lf disk [--json]` | Disk use: filesystems, Docker images, containers, volumes, build cache (reclaimable), sites and releases, largest volumes and logs, systemd journal. Alias: `server disk`. |
 | `lf traffic [site] [--since 24h] [--json]` | Requests, 4xx/5xx, median and 95% response time, bytes per site, from Traefik's access log. A site or host adds requests per minute/hour, top paths, failures, clients. Alias: `server traffic`. |
 | `lf certs [--since 7d] [--json]` | Certificates per domain (days left, expiry, issuer, staging), Traefik's others, recent certificate errors. Alias: `server certs`. |
-| `lf check [site\|domain…] [--resolve ip[:port]] [--json]` | HTTPS request from here: status, response time, certificate trust, days left. Exits 1 on failure. Domains need no server. Alias: `sites check`. |
+| `lf check [site\|domain…] [--resolve ip[:port]] [--json]` | HTTPS request from here: status, response time, certificate trust, days left. Exits 1 on failure. Domains need no server. With a [group](multi-server.md) (`-s a,b`), each server by its address. Alias: `sites check`. |
 | `lf prune [--all] [--logs] [--volumes] [--dry-run] [--json]` | Removes unused images, build cache and networks. Keeps images in use (stopped containers too), for rollback, and for undo. `--all`: also unused tagged images (pulled again when needed) and all build cache. `--logs`: empties container logs, shrinks the journal to 100M (root; a tenant empties only its own container logs). `--volumes`: volumes no container or site uses, and backups of removed sites. Journaled, not undoable. Alias: `server prune`. |
 | `lf reboot [--timeout 300]` | Reboots (root or passwordless sudo), waits `--timeout` seconds for ssh, checks containers came back. Alias: `server reboot`. |
 | `lf system [--json]` | Host name, time zone, clock sync, swap, Docker log limit, services, SSH keys, fail2ban bans, with hints (no swap, unlimited logs). Alias: `server system`. |
@@ -51,12 +51,13 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 | `lf server config [name] [--json]` | All landfall and ssh settings for a server. Does not connect. |
 | `lf server config [name] --cloud <provider\|none\|auto>` | Remembers the cloud provider. `none`: none. `auto`: detect again. |
 | `lf server config [name] --root-login <ssh-alias\|auto>` | An `~/.ssh/config` Host to the same machine for root work, when the login lacks passwordless sudo. `auto` forgets it. |
+| `lf server config [name] --private-ip <ip\|none>` | The server's address in a private network. An [edge](edge.md) reaches it there. `lf setup` finds it for a new server. `none` forgets it. |
 | `lf server domain [name] [domain...] [-a d] [--primary d] [--rm d] [--clear] [--tunnel-only] [--json]` | Main domains (first is primary), DNS-checked. `--tunnel-only`: new sites get no domain. |
 | `lf server use <name>` | Sets the default server. |
 | `lf config [--tunnel-only] [--email e] [--keep n] [--default name] [--unset key] [--json]` | Defaults for all servers (a server's own wins), and every place landfall writes. |
 | `lf server rm <name> [--ssh-config]` | Forgets a server locally. `--ssh-config` also removes its `Host` block. |
 | `lf server uninstall <name> [--volumes] [--keep-setup] [--force]` | Deletes sites, Traefik and `/opt/landfall`, reverts setup (deploy user, hardening, firewall), forgets the server. Docker, packages, root's key and adopted sites stay. Refuses while the server has [tenants](tenants.md#turn-tenants-off). Alias: `uninstall`. |
-| `lf ssh [name] [-- cmd]` | Shell, or one command. |
+| `lf ssh [name] [-- cmd]` | Shell, or one command. Without a name: the server of `.landfall.json` (a group's primary), else the default server. |
 | `lf keygen <name>` | Creates `~/.ssh/landfall_<name>` and prints the public key. |
 
 **Tenants** (see [Tenants](tenants.md))
@@ -81,6 +82,8 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 | `lf init [dir] [--postgres] [--port n]` | Writes `compose.yaml` and `compose.override.yaml` to run locally and deploy. |
 | `lf deploy [dir] [-d domain...] [--no-domain] [-n name] [-f file] [-b cmd] [--start cmd] [--volume path...] [--worker] [--spa] [--image img [--send-image]] [--port n] [-e K=V] [--dotenv f\|-] [--local-env] [--fill-volumes] [--build-local] [--static] [--gitignore] [--keep n] [--redirect host...] [--no-redirect] [--no-save] [--auth-user u] [--auth-password p] [--host ip [-u user] [--ssh-port p] [--password-stdin]] [--skip-hook name...] [--skip-hooks] [--ref r \| --tag t\|latest \| --for-ref r \| --git url[#ref]] [--force]` | Deploys a Compose project, app (Node.js, Bun, Deno, Python, Go, Rust, Java, .NET, Ruby, PHP, Elixir), static folder, Dockerfile or image. Sets the server up if needed. Runs [hooks](hooks.md). `--no-save`: no `.landfall.json`. `--redirect`: the site's redirect hosts, as `lf domains --redirect`; `--no-redirect` removes them. `--auth-user`: a login, as `lf auth`. |
 | `lf deploy … --ref <ref>` / `--tag <tag\|latest>` / `--for-ref <ref>` / `--force` | [Git deploys](git.md): `--ref` and `--tag` deploy a clean export of the commit. `--tag latest`: the newest tag the environment's rule allows. `--for-ref`: the environment whose git rule matches (CI). `--force`: deploy past the git rule. |
+| `lf deploy -s <a,b>` | [Deploy to a group](group-deploy.md): one release to every server of the group (`servers` in `.landfall.json`, or `-s a,b`), the primary first. Builds once and sends the images to the others. Refuses named volumes (unless `x-landfall: { local: true }`, or the service runs on the primary only with `x-landfall: { server: primary }`) and certificates by HTTP challenge. A failed server puts the others back. |
+| `lf deploy -s <one> --partial` | [Deploy to a group](group-deploy.md#deploy-to-part-of-a-group): deploys to one server of the group, or with `--partial` to the servers that answer when one does not. Without `--partial` both are refused. The group drifts; `lf sync` brings it back. |
 | `lf deploy --git <url>[#ref]` | [Git deploys](git.md#deploy-from-the-server): the server fetches the repository and deploys the commit; no local folder needed. Default ref: the repository's default branch. Works with `--ref`, `--tag` and `-E`. |
 | `lf git track [-E env] [--branch glob...] [--tag glob...] [--prerelease] [--require-clean] [--url u] [--off] [--json]` | Which refs an environment deploys, in `.landfall.json`. Without options: every rule. Changes nothing on a server. |
 | `lf git key [url] [-s server] [--rm] [--json]` | Makes the server's deploy key for a repository (once) and prints its public key. With `gh` or `glab` logged in, offers to add it as a read-only deploy key. Default URL: `git.url`, else `origin`. `--rm`: removes the key (cannot be undone). |
@@ -90,24 +93,29 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 | `lf refs [-E env] [--json]` | Per environment: its git rule, what runs, the newest matching ref and how many commits it is ahead (read only). |
 | `lf promote <from-env> <to-env> [--force]` | Deploys the commit running in one environment to another, after checking the target's git rule. |
 | `lf ls [--json] [--others]` | Sites and status, plus other containers Traefik routes (read only). `--json --others` gives `{sites, others}`. Alias: `sites list`. |
-| `lf sites info [name] [--json]` | Services, domains, release history. |
+| `lf sites info [name] [-s a,b] [--json]` | Services, domains, release history. With a [group](multi-server.md), each server's release, state and replicas, and the drift. |
 | `lf domains [name] [-a d] [--rm d] [--set d] [--redirect d] [--json]` | Domains and redirects with DNS and HTTPS state, or changes them. No domains: unrouted. `--redirect www`: `www.<first domain>` redirects to the first domain. |
 | `lf auth [name] [-r route] -u user [-p pw \| --password-stdin]` / `--rm-user u` / `--off` / `-r route --public` | Basic-auth login for a site; `-r` for one route, or none. |
 | `lf open [name]` | In the browser. |
-| `lf logs [name] [service] [-f] [-n 100]` | All services, or one. |
+| `lf logs [name] [service] [-f] [-n 100] [-s a,b]` | All services, or one. With a [group](multi-server.md), every server's, each line after its server's name. |
 | `lf env [name] [K=V...] [--dotenv f\|-] [-u K] [--reveal] [--keys] [--json] [--pull f]` | Shows `.env` (values hidden unless `--reveal`), `--pull`s it to a file, or changes it. Changes recreate services. |
 | `lf secret [name] [K=V...] [--file K=path] [--dotenv f\|-] [-u K] [--json] [--force]` | Lists or changes secret files, read at `/run/secrets/<K>`. Changes restart services using them. |
 | `lf scale [name] [service=n…] [--json]` | Shows or changes how many containers each service runs (0–100). `service=default` goes back to compose.yaml's count. Undoable. [Scaling](scaling.md) |
+| `lf autoscale [name] [service=min-max\|off…] [--cpu 70] [--now] [--json]` | Shows or sets the range a service's count follows by CPU. A cron line runs it every minute. Undoable. [Scaling](scaling.md#autoscaling) |
 | `lf weight [name] [service=w…] [--json]` | Shows or changes a traffic split's weights (0–1000). Only Traefik's routing changes. Undoable. [Scaling](scaling.md) |
 | `lf weight [name] --stats [--since 24h] [--json]` | Each service of a split: requests, matched requests, 4xx, 5xx, p50 and p95 from Traefik's access log. [Scaling](scaling.md) |
 | `lf rollback [name] [--to id] [--skip-hook name...] [--skip-hooks]` | Previous release, or `--to` one. Runs `prerollback`/`postrollback` [hooks](hooks.md). |
+| `lf sync [name] [-s a,b]` | [Sync and drift](group-sync.md#sync-a-group): brings every server of the group in line with the primary: its release (files and built images), `.env`, scale, weights and autoscale rules. Refuses when another server runs a newer release. Undoable. |
+| `lf edge [name] [server=on\|off\|weight…] [--edge e] [--force] [--stats [--since 24h]] [--json]` | [An edge in front](edge.md): shows the edge in front of a group, with each server's weight, state and health, and with `--stats` its requests, 4xx and 5xx from the edge's access log; or turns servers on, off, or weighs them (1–1000). Turning off the last server needs `--force`. Undoable. |
+| `lf edge add <edge> [name] [-s a,b]` | Puts the edge server's Traefik in front of the group: it holds the domains, gets the certificates and balances to each server's private address. Needs `--private-ip` on every server, `lf traefik behind <edge ip>` on the group and `x-landfall.tls: lb` on the main service. A public address needs `--public`. Warns for domains not pointing at the edge. Undoable. |
+| `lf edge rm [name] [--edge e]` | Takes the edge away. The servers keep `tls: lb` until you remove it and deploy. Undoable. |
 | `lf release rm [name] [id…] [--keep n]` | Deletes the given releases and their images, else all but `--keep n` newest. The live one stays. Journaled, not undoable. Alias: `releases rm`. |
 | `lf restart` / `stop` / `start [name] [service]` | The site, or one service. |
 | `lf tunnel [name] [service\|private] [--port p] [-l local] [--lan]` | SSH tunnel to localhost: a site, service, private port or any container. |
 | `lf tunnels [--json]` | Open tunnels here. |
 | `lf sites rm <name> [--volumes] [--skip-hook name...] [--skip-hooks]` | Deletes the site. Volumes and backups stay; `--volumes` deletes volumes after a backup (undoable). A failing `predestroy` [hook](hooks.md) stops it. |
 | `lf volumes [name] [--json]` | Size, mounts, backups. Alias: `volume ls`. |
-| `lf volume add [name] [service:]<path> [--as key]` | Keeps a container folder in a named volume, via `compose.yaml` or `.landfall.json`; `lf deploy` applies it. |
+| `lf volume add [name] [service:]<path> [--as key] [--local]` | Keeps a container folder in a named volume, via `compose.yaml` or `.landfall.json`; `lf deploy` applies it. `--local`: each server of a group keeps its own copy, starting empty. |
 | `lf volume rm [name] <volume> [--service s] [--data]` | Unmounts it (`--service`: from one). `--data` deletes it on the server after a backup (undoable). |
 | `lf volume backup [name] [volume] [--schedule hourly\|daily\|weekly\|off] [--keep n] [--offsite host:path]` | `.tar.gz` of a volume (default: all) in `backups/`; a database on it pauses. `--schedule`: cron. `--offsite`: mirror to another host. |
 | `lf volume backup rm [name] <backup...>` | Not undoable. |
@@ -128,6 +136,8 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 | `lf traefik use [container] [--network n --entrypoint e --resolver r]` | Use your own Traefik. |
 | `lf traefik strict-tls [on\|off] [--json]` | Alone: what port 443 answers for a hostname no site serves (refused, Traefik's default certificate, another certificate). `on` / `off`: on your own Traefik, writes or removes `landfall-tls.yml` with `sniStrict: true` in its file provider folder, adding the folder to its compose file and recreating it when it has none. Undoable. [Traefik](traefik.md#refusing-unknown-hosts-on-your-own-traefik) |
 | `lf traefik access-log [on\|off\|clear] [--json]` | Alone: whether Traefik writes the JSON access log `lf traffic` reads, the log's size and its cap. `on` / `off`: turns it on or off; on your own Traefik, adds or removes two flags in its compose file and recreates it. Undoable. `clear`: empties the container log (json-file only); cannot be undone. [Monitoring](monitoring.md#traffic) |
+| `lf traefik dns [<provider>\|off] [--token-stdin] [--json]` | Alone: how Traefik gets certificates. `<provider>`: by DNS challenge through that lego provider; the token from stdin or `$LANDFALL_SECRET_TOKEN`, written to the server only. `off`: back to the HTTP challenge. Undoable. [Traefik](traefik.md#dns-challenge) |
+| `lf traefik behind [<address>...\|off] [--proxy-protocol] [--json]` | Alone: the load balancer Traefik trusts. Addresses: trust their `X-Forwarded-*` headers (and PROXY protocol). `off`: trust no one. Undoable. [Traefik](traefik.md#behind-a-load-balancer) |
 | `lf traefik rm [--certs]` | Removes landfall's Traefik (undoable), or stops using yours. |
 | `lf traefik dashboard [-l local] [--lan] [--port p]` | Dashboard on localhost via SSH tunnel. |
 | `lf traefik status [--json]` / `logs [-f] [-n 100] [--access]` / `restart` | Container and routes, logs (`--access`: with requests), restart. `lf traefik` = `status`. |
@@ -138,11 +148,14 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 | `lf firewall allow` / `deny <port[/proto]> [--from ip] [--comment c] [--force]` | Adds a rule. Denies go first and win. |
 | `lf firewall update <n\|rule> [--port p] [--from ip] [--comment c] [--action allow\|deny\|limit] [--force]` | Changes a rule. |
 | `lf firewall rm <n\|rule> [--force]` / `enable [--force]` / `disable [--force]` | Removes a rule; ufw on/off. `--force`: even if it blocks ssh (enable: ports in use; disable: the server has tenants). |
+| `lf network [name] [--json]` | Lists the private networks; with a name, each server's address, state and peers with their last handshake. |
+| `lf network add <name> <server...> [--subnet 10.77.0.0/24] [--port 51820]` | Joins servers in a private WireGuard network, or adds servers to one. With no new server, writes it to all its servers again. Keys are made on the servers. Opens the UDP port in ufw. Needs systemd. Undoable on the servers. See [A private network](private-network.md). |
+| `lf network rm <name> [server...]` | Takes servers out of a network; without servers, or with one left, removes it. Undoable on the servers. |
 | `lf updates [--no-refresh] [--all] [--json]` | Pending packages, newer images, Docker/compose versions. |
 | `lf update [site...] [--packages] [--security] [--reboot] [--images] [--compose]` | Image and compose updates are undoable. Alias: `upgrade`. |
 | `lf scan [site...] [--all] [--fixable] [--no-others] [--json] [--remove]` | Trivy vulnerability scan of running images, with fixes. |
-| `lf history [-n 20] [--json]` | Changes, run by run. Alias: `log`. |
-| `lf undo [n \| n.m] [--all] [--force]` | The latest run, run `n`, step `n.m`, or all. Refuses when a later run changed the same site or file, unless `--force`. Alias: `revert`. |
+| `lf history [-n 20] [--json]` | Changes, run by run. Alias: `log`. On a group (`-s a,b` or `servers`): every server's runs; `--json` gives one history per server. |
+| `lf undo [n \| n.m \| run id] [--all] [--force]` | The latest run, run `n`, step `n.m`, a run by its id, or all. Refuses when a later run changed the same site or file, unless `--force`. On a group: `lf undo <run id>` reverts it on every server; no argument reverts the newest run of the group. Alias: `revert`. |
 
 **Web UI** (see [Web UI](web-ui.md))
 
@@ -226,6 +239,8 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 |---|---|
 | `name` | the site name |
 | `server` | the server to deploy to (`-s`) |
+| `servers` | a [group](multi-server.md): the servers the site runs on, the first is the primary. Instead of `server` |
+| `edge` | the [edge](edge.md) in front of `servers`. `lf edge add` sets it. A deploy takes each server out of it while it switches |
 | `domains` | the site's domains; empty means the default (`<site>.<main domain>` or sslip.io) |
 | `redirects` | hosts that redirect permanently to the first domain (`www` = `www.<first domain>`); not inherited by environments |
 | `compose` | the compose file to deploy (default: `compose.yaml`, or the one `docker compose` would pick) |
@@ -236,11 +251,12 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 | `build` | static: runs locally before the upload. An app: runs on the server, in its image |
 | `start` | an app without a Dockerfile: its start command (default: the framework's) |
 | `volumes` | app, Dockerfile or image: folders in the container that outlive deploys |
+| `localVolumes` | of `volumes`, by name (`/app/cache`: `app-cache`), those each server of a group keeps its own copy of (`lf volume add --local`) |
 | `worker` | app, Dockerfile or image: runs without a port or a domain |
 | `gitignore` | leave out of the upload what the folder's `.gitignore` files ignore |
 | `exclude` / `include` | more to leave out / to send anyway, in `.gitignore` syntax |
 | `buildLocal` | build images on this machine and send them; the server only runs them |
-| `hooks` | [lifecycle hooks](hooks.md): hook name to a shell command or a list of them |
+| `hooks` | [lifecycle hooks](hooks.md): hook name to a shell command, a list of them, or `{ "run": …, "on": "all" }` ([on a group](hooks.md#on-a-group-of-servers)) |
 | `hookService` | the compose service the server hooks of `.landfall.json` run in (default: the one serving the site's domains); `package.json`'s hooks use `landfall.service` |
 | `git` | [git rules](git.md): `branch`, `tag` (globs or lists), `prerelease`, `requireClean`; `url` at the top level. Per environment under `environments` |
 | `environments` | named targets like `staging`: any keys above that differ. The name defaults to `<name>-<env>`. Domains are never inherited. Pick one with `-E` or `$LANDFALL_ENV` |

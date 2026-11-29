@@ -9,7 +9,19 @@ import { journalCmd, parse } from "../../src/cli/cmd";
 import { findRun, laterConflicts, parseJournal, pending, removedUsers, stillNeeded } from "../../src/core/ssh/journal";
 import { assess, foreignProxy, parseProbe, parseRule, reachability, ruleFor } from "../../src/core/server/inventory";
 import { hasManagedBlock, removeHostBlock, renderHostBlock, sshAliases, upsertHostBlock } from "../../src/core/ssh/sshconfig";
-import { capabilities, checkCloud, cloudFirewall, cloudFor, isPublic4, noUfw, parseFacts, pickIp, sslipDomain, support } from "../../src/core/server/facts";
+import {
+  capabilities,
+  checkCloud,
+  cloudFirewall,
+  cloudFor,
+  detectPrivateIp,
+  isPublic4,
+  noUfw,
+  parseFacts,
+  pickIp,
+  sslipDomain,
+  support,
+} from "../../src/core/server/facts";
 import { parseDisk, parseSize, parseStats } from "../../src/core/server/stats";
 import { parsePrunePlan } from "../../src/core/server/manage";
 import { JOURNAL_KEEP_BYTES, pruneSummary, reclaimable, removable, removableVolumes } from "../../src/core/server/reclaim";
@@ -18,7 +30,8 @@ import { HOSTNAME, LOG_SIZE, TIMEZONE, UNIT, parseSwapSize, parseSystem, withLog
 import { account, checkPassword, checkTakeable, newPassword, parseUsers, USER_NAME, USERS } from "../../src/core/server/users";
 import { engineNotes, newerTag, parsePkgList, parseRef, withTag } from "../../src/core/server/updates";
 import { cmpVersion } from "../../src/core/lib/version";
-import { BOOTSTRAP, CLOUD, PRELUDE, PROBE } from "../../src/core/ssh/templates";
+import { CLOUD, PRELUDE } from "../../src/core/ssh/templates";
+import { BOOTSTRAP, PROBE } from "../../src/core/server/bootstrap";
 import { statusKind } from "../../src/core/site/status";
 
 const tmp = () => fs.mkdtempSync(join(tmpdir(), "landfall-test-"));
@@ -514,6 +527,17 @@ describe("server facts", () => {
     expect(pickIp(["192.168.1.2", "198.51.100.1"])).toBe("198.51.100.1");
     expect(pickIp(["192.168.1.2"])).toBe("192.168.1.2");
     expect(sslipDomain("blog", "198.51.100.1")).toBe("blog.198-51-100-1.sslip.io");
+  });
+  test("the private address: the default route's when private, else one on another interface", () => {
+    // Hetzner: public eth0, the private network on enp7s0
+    expect(detectPrivateIp("eth0 198.51.100.1", "eth0=198.51.100.1 enp7s0=10.0.0.2 docker0=172.17.0.1")).toBe("10.0.0.2");
+    // DigitalOcean: the anchor address on eth0 is not the VPC
+    expect(detectPrivateIp("eth0 198.51.100.1", "eth0=198.51.100.1 eth0=10.19.0.5 eth1=10.110.0.2")).toBe("10.110.0.2");
+    // a LAN or a VPC behind NAT
+    expect(detectPrivateIp("eth0 192.168.1.20", "eth0=192.168.1.20")).toBe("192.168.1.20");
+    // only Docker's, landfall's WireGuard or nothing private
+    expect(detectPrivateIp("eth0 198.51.100.1", "eth0=198.51.100.1 br-1a2b=172.18.0.1 lf-lan=10.77.0.1 tailscale0=100.64.0.2")).toBeUndefined();
+    expect(detectPrivateIp()).toBeUndefined();
   });
 });
 

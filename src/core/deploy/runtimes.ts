@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { basename, join } from "node:path";
 import { nodeStage, packageManager } from "./node";
-import { readPackage } from "../lib/config";
+import { readPackage } from "../lib/project";
 
 /**
  * An app that landfall writes the Dockerfile for:

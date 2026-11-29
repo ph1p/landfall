@@ -79,6 +79,10 @@ describe("job display masking", () => {
       ["deploy", "--auth-password", "synthetic-hidden\r\n"],
       ["deploy", "--auth-password", "***"],
     ],
+    [
+      ["traefik", "dns", "cloudflare", "--token", "synthetic-hidden", "-y"],
+      ["traefik", "dns", "cloudflare", "--token", "***", "-y"],
+    ],
   ])("masks supported syntax %j", (argv, expected) => {
     const before = [...argv];
     expect(maskJobArgs(argv)).toEqual(expected);
@@ -94,6 +98,8 @@ describe("job display masking", () => {
     ["ssh", "box", "--", "mkdir", "-p", "/srv/x"],
     ["scale", "blog", "web=3", "worker=default", "-s", "box", "-y"],
     ["weight", "blog", "stable=90", "canary=10", "-y"],
+    ["deploy", "-s", "vps1,vps2", "--partial"],
+    ["sync", "blog", "-s", "vps2,vps1", "-y"],
   ])("preserves nonsensitive arguments %j", (...argv) => {
     expect(maskJobArgs(argv)).toEqual(argv);
   });

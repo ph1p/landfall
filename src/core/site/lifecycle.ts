@@ -2,6 +2,7 @@ import type { Server } from "../lib/config";
 import { currentRelease, projectName, type SiteMeta } from "./meta";
 import { siteDomains } from "./routing";
 import { AUTODEPLOY_FILES, autodeployMark } from "../deploy/autodeploy";
+import { AUTOSCALE_FILES, autoscaleMark } from "./autoscale";
 import { hookLines, hookVars, serverCall, type Skipper } from "./hooks";
 import { backupName, backupTo, recreateFrom } from "./volumes";
 import { siteDir } from "./site";
@@ -36,10 +37,18 @@ export function removeLines(meta: SiteMeta, o: { keepDir?: boolean; volumes?: bo
   const v = o.volumes ? " -v" : "";
   const images = meta.adopted ? [] : meta.releases.flatMap((r) => builtImages(meta.name, r));
   // keepDir: the dir was there before landfall used it, so take out only landfall's files (.env is the caller's).
-  const files = ["site.json", "current", "current.new", ...AUTODEPLOY_FILES, ...meta.releases.map((r) => `releases/${r.id}`), ...(o.volumes ? ["volumes"] : [])]
+  const files = [
+    "site.json",
+    "current",
+    "current.new",
+    ...AUTODEPLOY_FILES,
+    ...AUTOSCALE_FILES,
+    ...meta.releases.map((r) => `releases/${r.id}`),
+    ...(o.volumes ? ["volumes"] : []),
+  ]
     .map(shq)
     .join(" ");
-  const marks = [cronMark(meta.name), autodeployMark(meta.name)].map((m) => `-e ${shq(m)}`).join(" ");
+  const marks = [cronMark(meta.name), autodeployMark(meta.name), autoscaleMark(meta.name)].map((m) => `-e ${shq(m)}`).join(" ");
   return [
     `cd ${shq(dir)}`,
     `log ${shq(`stopping ${meta.name}`)}`,
@@ -48,7 +57,7 @@ export function removeLines(meta: SiteMeta, o: { keepDir?: boolean; volumes?: bo
     ...images.map(rmImage),
     rmSplit(meta.name),
     // Scheduled backups stop with the site; those already made stay with the volumes.
-    // So do auto-deploys.
+    // So do auto-deploys and autoscaling.
     `! command -v crontab >/dev/null || ! crontab -l 2>/dev/null | grep -qF ${marks} || crontab -l | grep -vF ${marks} | crontab - || true`,
     // The containers' users own the volumes' files (postgres is 999): a container deletes them, no sudo needed.
     ...(o.volumes ? [`[ ! -d volumes ] || docker run --rm -q -v "$PWD/volumes:/v" ${HELPER} find /v -mindepth 1 -delete`] : []),

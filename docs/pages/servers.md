@@ -59,7 +59,7 @@ Setup skips a step when:
 - Existing sites are never touched.
 - In a terminal, setup asks about each conflict (default no). `-y` never accepts a conflict; only `--force` does.
 
-Rerunning setup is safe. If hardening removed root's key login, it logs in as the first run's sudo user.
+Rerunning setup is safe. If root can no longer log in (you turned it off yourself), setup logs in as the first run's sudo user.
 `--dashboard-user` and `--email` are checked before anything changes.
 
 ### Minimal setup: Docker only, no Traefik
@@ -121,6 +121,7 @@ lf server add vps -u root                               # log in to vps as root 
 lf server config vps                                    # show entry, Traefik settings, ssh login, keys, Host block
 lf server list --all --check                            # which servers accept a login now
 lf server use vps
+lf server config vps --private-ip 10.0.0.2              # its address in a private network, for an edge
 lf config --tunnel-only --keep 3                        # defaults for all servers; also lists landfall's paths
 lf server rm vps                                        # forget locally
 lf server uninstall vps                                 # remove landfall from the server (type the name)
@@ -151,7 +152,7 @@ lf stats blog -w         # one site's containers, refreshed every 5s (--interval
 lf disk                  # space by images, volumes, build cache, sites, container logs
 ```
 
-With [tenants](/tenants), `stats` also shows each tenant's CPU and memory against its limits. A tenant sees only its own.
+With [tenants](tenants.md), `stats` also shows each tenant's CPU and memory against its limits. A tenant sees only its own.
 `stats` samples one second over ssh; nothing runs on the server between calls. One core = 100% process CPU.
 `disk` adds up folders, so a full disk takes seconds. Without root or passwordless sudo, it may miss root-owned folders and container logs.
 
@@ -276,8 +277,8 @@ Give a sudo password once per command:
 
 ```sh
 lf setup vps -u anna -K          # asks for anna's sudo password
-lf harden vps -K                 # works on any command
-LANDFALL_SUDO_PASSWORD=… lf reboot vps -y   # without a terminal
+lf harden -s vps -K              # works on any command
+LANDFALL_SUDO_PASSWORD=… lf reboot -s vps -y   # without a terminal
 ```
 
 - A terminal prompts by itself when root work has no other way. The web UI offers **Give the sudo password** and reruns.

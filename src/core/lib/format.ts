@@ -16,6 +16,9 @@ export const duration = (s: number) => {
 /** Whole percent of used in total; 0 without a total. */
 export const pct = (used: number, total: number) => (total ? Math.round((used / total) * 100) : 0);
 
+/** A percent to one decimal: CPU, as docker stats shows it (percent of one core). */
+export const cpuPct = (v: number) => `${Math.round(v * 10) / 10}%`;
+
 /** A duration in milliseconds: 230ms, 1.4s. */
 export const ms = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}s` : `${n}ms`);
 
@@ -38,3 +41,6 @@ export const sparkline = (values: number[]) => {
 
 /** A change in percent as +12% or -3%; null (nothing to compare with) as new. */
 export const changeText = (c: number | null) => (c == null ? "new" : `${c > 0 ? "+" : ""}${c}%`);
+
+/** An IP address as the host of a host:port pair: an IPv6 address in brackets. */
+export const ipHost = (ip: string) => (ip.includes(":") ? `[${ip}]` : ip);

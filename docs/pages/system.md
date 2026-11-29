@@ -15,7 +15,8 @@ lf firewall rm 3                         # or by text: lf firewall rm "allow 808
 lf firewall enable | disable             # enable installs ufw if needed and allows ssh first
 ```
 
-- Changes run as root or with sudo, else (like `deploy`) with root's key login.
+- Changes run as root or with sudo.
+- Without sudo, landfall logs in as root with its key, as `deploy` does.
 - landfall refuses a change that would block the ssh port, and `enable` while ports in use have no rule. `--force` overrides.
 - Docker-published ports bypass ufw, so deny doesn't close them: bind them to `127.0.0.1` in their compose file.
 - ufw stops at the first match, so `update`, `rm` and its undo keep the rule's position. `update` puts the old rule back if ufw rejects the new one.
@@ -59,7 +60,7 @@ lf users rm anna                           # with its home (--keep-home keeps it
 lf keys add ~/anna2.pub -u anna            # more keys, as for any user
 ```
 
-- They need the same, plus `useradd` or busybox's `adduser`.
+- They need root or sudo, as above, plus `useradd` or busybox's `adduser`.
   Without these, or where the system manages its own users (Synology DSM), `lf users` commands fail saying why and the web UI has no Users tab.
 - landfall never removes root, its login user, or the login it manages users with, nor takes their sudo.
 - Adding users and sudo changes can be undone. Removing users and passwords cannot: the journal keeps no hashes.

@@ -1,10 +1,10 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Readable, Transform, pipeline } from "node:stream";
-import { CliError } from "../../core/lib/term";
+import { CliError, errorMessage } from "../../core/lib/term";
 
 export const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { "cache-control": "no-store" } });
 // A CliError is a refusal or a failed step the user can act on, not a crash in the server.
-export const failure = (e: any, status = e instanceof CliError ? 400 : 500) => json({ error: e?.message ?? String(e) }, status);
+export const failure = (e: any, status = e instanceof CliError ? 400 : 500) => json({ error: errorMessage(e) }, status);
 
 /** Request bodies: uploads may be a whole project, everything else is a small JSON. */
 const MAX_UPLOAD = 512 * 1024 ** 2;

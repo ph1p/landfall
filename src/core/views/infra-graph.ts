@@ -2,6 +2,7 @@
 // laid out in columns. No node imports: the web page builds it from the overviews it already reads.
 import type { Overview, Unrouted } from "../server/overview";
 import type { Remembered } from "../deploy/remembered";
+import { currentRelease } from "../site/meta";
 import { statusKind, worse, type StatusKind } from "../site/status";
 
 export type NodeKind =
@@ -37,7 +38,7 @@ export interface GraphNode {
   ref?: string;
   add?: AddAction;
 }
-export type EdgeKind = "ssh" | "proxy" | "route" | "runs" | "mount" | "serves" | "redirect" | "deploys" | "tunnel" | "passthrough";
+export type EdgeKind = "ssh" | "proxy" | "route" | "runs" | "mount" | "serves" | "redirect" | "deploys" | "tunnel" | "passthrough" | "group" | "edge" | "pin";
 export interface GraphEdge {
   id: string;
   from: string;
@@ -126,7 +127,14 @@ function foldedSummary(ov: Overview): string {
 const REACH: Record<string, Health> = { ok: "up", login: "warn", down: "down" };
 /** What a site's line says besides its status: how it gets there and who may see it. */
 const siteSub = (site: Overview["sites"][number]) =>
-  [site.kind, site.meta.adopted ? "adopted" : "", site.meta.autodeploy ? "autodeploy" : "", site.meta.auth?.length ? "login" : "", site.status || "not running"]
+  [
+    site.kind,
+    site.meta.adopted ? "adopted" : "",
+    site.meta.autodeploy ? "autodeploy" : "",
+    site.meta.auth?.length ? "login" : "",
+    site.meta.group ? "group" : "",
+    site.status || "not running",
+  ]
     .filter(Boolean)
     .join(" · ");
 
@@ -382,6 +390,36 @@ export function infraGraph(servers: ServerInput[], projects: Remembered[], o: Gr
     edge(machine, id, "ssh");
     y += STEP;
   }
+
+  // A site that runs on several servers: each server's copy links to the nearest one above it in the same group.
+  const copies: { n: GraphNode; servers: string[] }[] = [];
+  for (const n of nodes) {
+    const g = n.kind === "site" ? servers.find((s) => s.name === n.server)?.overview?.sites.find((x) => x.meta.name === n.site)?.meta.group : undefined;
+    if (!g?.servers.includes(n.server!)) continue;
+    const prev = copies.findLast((c) => c.n.site === n.site && (c.servers.includes(n.server!) || g.servers.includes(c.n.server!)));
+    if (prev) edge(prev.n.id, n.id, "group");
+    copies.push({ n, servers: g.servers });
+  }
+
+  // An edge server's Traefik sends a site's requests to its copies on the servers of the group.
+  const ids = new Set(nodes.map((n) => n.id));
+  for (const s of servers)
+    for (const st of s.overview?.edges ?? [])
+      for (const m of st.servers) {
+        const [from, to] = [`proxy:${s.name}`, `site:${m.name}:${st.site}`];
+        if (ids.has(from) && ids.has(to)) edge(from, to, "edge", m.off || m.drain ? "" : "up");
+      }
+
+  // A service pinned to one server of a group: the site's copies on the other servers reach it there.
+  for (const s of servers)
+    for (const site of s.overview?.sites ?? []) {
+      const g = site.meta.group;
+      if (!g?.self) continue;
+      for (const p of currentRelease(site.meta)?.services ?? []) {
+        const [from, to] = [`site:${s.name}:${site.meta.name}`, `service:${p.pin?.server}:${site.meta.name}:${p.name}`];
+        if (p.pin && p.pin.server !== g.self && ids.has(from) && ids.has(to)) edge(from, to, "pin");
+      }
+    }
 
   // Local projects sit beside the site they deploy, below the machine; one that lost its site points at its server.
   const at = new Map(nodes.map((n) => [n.id, n]));

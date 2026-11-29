@@ -3,8 +3,9 @@ import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { defineCommand } from "../cmd";
-import { ciKeyScript, ciPlan, ciView, knownHosts, type CiPlan } from "../../core/deploy/ci";
-import { configDir, PROJECT_FILE, resolveServer } from "../../core/lib/config";
+import { ciKeyScript, ciPlan, ciServers, ciView, knownHosts, type CiPlan } from "../../core/deploy/ci";
+import { configDir, resolveServer } from "../../core/lib/config";
+import { PROJECT_FILE } from "../../core/lib/project";
 import { FORGES, loggedIn } from "../../core/deploy/forge";
 import { onStop } from "../../core/lib/job";
 import { adminLogin } from "../../core/ssh/privilege";
@@ -13,13 +14,13 @@ import { runScript } from "../../core/ssh/ssh";
 import { c, confirm, confirmRemoval, fail, info, ok, printJson, step, warn } from "../../core/lib/term";
 
 /** The servers the job logs in to, as the config names them, beside the job's view of each (same order). */
-const logins = (p: CiPlan) => [...new Set(p.targets.map((t) => t.server))].map((name, i) => ({ name, ci: p.servers[i] }));
+const logins = (p: CiPlan) => ciServers(p.targets).map((name, i) => ({ name, ci: p.servers[i] }));
 
 /** What the job deploys, one line per environment, on stderr. */
 function describe(p: CiPlan) {
   for (const t of p.targets) {
     const what = p.fallbackBranch ? `pushes to ${p.fallbackBranch}` : ruleText({ branch: t.branches, tag: t.tags, prerelease: t.prerelease });
-    info(`${t.env || c.dim("(project)")}: ${what} ${c.dim("→")} ${t.server}`);
+    info(`${t.env || c.dim("(project)")}: ${what} ${c.dim("→")} ${t.servers?.join(", ") ?? t.server}`);
   }
 }
 

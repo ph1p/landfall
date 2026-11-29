@@ -104,10 +104,11 @@ export function stillNeeded(runs: Run[], steps: Step[]): { user: string; runs: R
     .filter((x) => x.runs.length);
 }
 
-export async function readJournal(s: Server): Promise<Run[]> {
+export async function readJournal(s: Server, o: { batch?: boolean } = {}): Promise<Run[]> {
   const unreadable = `echo "cannot read ${JOURNAL}: log in as its owner, or with passwordless sudo" >&2; exit 1`;
   const { stdout } = await runScript(s, `cat ${JOURNAL} 2>/dev/null || sudo -n cat ${JOURNAL} 2>/dev/null || [ ! -e ${JOURNAL} ] || { ${unreadable}; }`, {
     capture: true,
+    batch: o.batch,
   });
   return parseJournal(stdout);
 }
@@ -184,4 +185,13 @@ export async function undoSteps(s: Server, steps: Step[]) {
     used.push(login);
   }
   return todo.length;
+}
+
+/**
+ * Takes back what run `id` (a run id, as LANDFALL_RUN) did on `s` and is still pending: a group deploy that failed
+ * on a later server puts the ones it already switched back this way, as lf undo would. Returns the steps reverted.
+ */
+export async function undoRun(s: Server, id: string): Promise<number> {
+  const steps = (await readJournal(s)).filter((r) => r.id === id).flatMap((r) => r.steps);
+  return steps.some((x) => x.undo && !x.undone) ? undoSteps(s, steps) : 0;
 }

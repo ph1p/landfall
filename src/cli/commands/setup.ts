@@ -6,9 +6,10 @@ import { migrateScript } from "../../core/ssh/migrations";
 import { canLogin, runScript } from "../../core/ssh/ssh";
 import { effectiveSsh, hasManagedBlock, sshAliases } from "../../core/ssh/sshconfig";
 import { assess, printChecks, probeServer, type Check, type Part } from "../../core/server/inventory";
-import { checkCloud, cloudFirewall, cloudFor, cloudOf, PLATFORM, support } from "../../core/server/facts";
+import { checkCloud, cloudFirewall, cloudFor, cloudOf, detectPrivateIp, PLATFORM, support } from "../../core/server/facts";
 import { ensureKey, ensureKeyLogin, loginFrom, loginPassword, serverEntry } from "../../core/ssh/login";
-import { BOOTSTRAP, DEFAULT_TRAEFIK_IMAGE, PRELUDE } from "../../core/ssh/templates";
+import { DEFAULT_TRAEFIK_IMAGE, PRELUDE } from "../../core/ssh/templates";
+import { BOOTSTRAP } from "../../core/server/bootstrap";
 import { latestCompose, latestDocker } from "../../core/server/updates";
 import { askSudo, rootLogin, sudoNote } from "../../core/ssh/privilege";
 import { ask, c, confirm, confirmRisky, fail, info, interactive, ok, report, step, warn } from "../../core/lib/term";
@@ -255,6 +256,12 @@ dashboard unless given as flags.`,
     if (cloudSet) entry.cloud = cloudSet;
     else delete entry.cloud;
     if (eff.user !== "root" && effectiveSsh(target).user !== eff.user) entry.admin = eff.user;
+    // Only on a new server: afterwards the address is what lf server config or lf network made it, also none.
+    const privateIp = existing ? undefined : detectPrivateIp(probe.values.route4, probe.values.addrs4);
+    if (privateIp) {
+      entry.privateIp = privateIp;
+      info(`private address: ${privateIp} ${c.dim(`(lf server config ${name} --private-ip <ip|none> changes it)`)}`);
+    }
     await updateConfig((fresh) => {
       patchServer(fresh, name, existing, entry);
       fresh.default ??= name;

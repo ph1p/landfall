@@ -76,6 +76,31 @@ export function providerDialog(n: string) {
   });
 }
 
+/** The address an edge reaches n at, on a network between the servers: lf server config --private-ip. */
+export function privateIpDialog(n: string) {
+  const saved = serverNamed(n)?.saved?.privateIp ?? "";
+  dialog({
+    title: `Private address of ${n}`,
+    text: "An edge server reaches it at this address, on a network between your servers. landfall remembers it in its config. Nothing changes on the server.",
+    fields: [
+      {
+        name: "ip",
+        label: "Private IP",
+        value: saved,
+        placeholder: "10.0.0.2",
+        hint: "Empty forgets it.",
+        check: (ip) => ip.trim() !== "" && !/^[\d.]+$|:/.test(ip.trim()) && "An IPv4 or IPv6 address",
+      },
+    ],
+    ok: "Save",
+    onOk: (v) => {
+      const ip = v.ip.trim();
+      if (ip === saved) return;
+      run(["server", "config", n, `--private-ip=${ip || "none"}`], { server: n, after: ifOk(() => load(n, "settings", true)) });
+    },
+  });
+}
+
 export function defaultsDialog() {
   const d = S.state.defaults;
   dialog({

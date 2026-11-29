@@ -28,6 +28,27 @@ export interface HostTraffic extends Detail {
   site?: string;
   /** Latency histogram: bucket k counts requests up to 2^(k/4) ms. */
   hist: Record<string, number>;
+  /** The backends (Traefik's ServiceAddr, ip:port) that answered, with their errors: on an edge, the group's servers. */
+  upstreams?: Upstream[];
+}
+
+export interface Upstream {
+  addr: string;
+  count: number;
+  "4xx": number;
+  "5xx": number;
+}
+
+/** What hosts' backends answered, summed by address without the port ("10.0.0.2", "fd00::2"). */
+export function upstreamsByIp(hosts: HostTraffic[]): Map<string, Omit<Upstream, "addr">> {
+  const out = new Map<string, Omit<Upstream, "addr">>();
+  for (const h of hosts)
+    for (const u of h.upstreams ?? []) {
+      const ip = u.addr.replace(/:\d+$/, "").replace(/^\[(.*)\]$/, "$1");
+      const x = out.get(ip) ?? { count: 0, "4xx": 0, "5xx": 0 };
+      out.set(ip, { count: x.count + u.count, "4xx": x["4xx"] + u["4xx"], "5xx": x["5xx"] + u["5xx"] });
+    }
+  return out;
 }
 
 /**
@@ -164,8 +185,11 @@ export function mergeHosts(hosts: HostTraffic[], keys: string[]): Detail {
 }
 
 /** One site's (or a host's) requests out of a server's traffic. */
+/** The hosts of t that belong to site: its own domains, or a host named like it. */
+export const siteHosts = (t: Traffic, site: string) => t.hosts.filter((h) => h.site === site || h.host === site);
+
 export function siteTraffic(t: Traffic, site: string): Detail | null {
-  const hs = t.hosts.filter((h) => h.site === site || h.host === site);
+  const hs = siteHosts(t, site);
   return hs.length
     ? mergeHosts(
         hs,

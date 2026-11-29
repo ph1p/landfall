@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { join, resolve } from "node:path";
-import { configDir, environmentOf, loadProject, saveProject, tildify, writeAtomic, type ProjectConfig } from "../lib/config";
+import { configDir, tildify, writeAtomic } from "../lib/config";
+import { environmentOf, loadProject, saveProject, type ProjectConfig } from "../lib/project";
 import type { SiteKind } from "../site/meta";
 import { warn } from "../lib/term";
 

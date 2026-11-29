@@ -6,7 +6,8 @@ import { describe, expect, test } from "vitest";
 import { portScheme, routerPort } from "../../src/core/ssh/tunnel";
 import { htpasswd, traefikSettings } from "../../src/core/traefik/traefik";
 import { containerPorts, dashboardHosts, hasDashboardTunnel } from "../../src/core/server/overview";
-import { DEFAULT_TRAEFIK_IMAGE, parseProxy, proxyFile, TLS_FILE, traefikCompose } from "../../src/core/ssh/templates";
+import { DEFAULT_TRAEFIK_IMAGE, parseProxy, proxyFile } from "../../src/core/ssh/templates";
+import { TLS_FILE, traefikCompose } from "../../src/core/traefik/compose";
 import { adoptCompose } from "../../src/core/site/compose-edit";
 import { analyze, ruleHosts } from "../../src/core/site/analyze";
 import { besideCompose, generatedCompose, nginxConf } from "../../src/core/site/generate";
@@ -216,6 +217,8 @@ describe("templates", () => {
     const worker = generatedCompose("dockerfile", { app: "Python", volumes: ["/app/data"] });
     expect(worker).not.toContain("x-landfall");
     expect(YAML.parse(worker)).toMatchObject({ services: { app: { volumes: ["app-data:/app/data"] } }, volumes: { "app-data": {} } });
+    const local = YAML.parse(generatedCompose("dockerfile", { volumes: ["/app/data", "/app/cache"], local: ["app-cache"] }));
+    expect(local.volumes).toEqual({ "app-data": {}, "app-cache": { "x-landfall": { local: true } } });
     expect(analyze(YAML.parse(worker), "/x")).toMatchObject({ errors: [], warnings: [expect.stringMatching(/no service is routed/)] });
     // backing services keep their settings (uninterpolated), lose their published ports, and the app depends on them
     const raw =

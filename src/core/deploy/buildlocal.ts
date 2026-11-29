@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import type { Server } from "../lib/config";
+import type { ServerRef } from "../lib/config";
 import { builtImage } from "../site/meta";
 import { exposedPorts } from "../site/analyze";
 import { onStop } from "../lib/job";
@@ -76,11 +77,11 @@ export function localBuilds(
 }
 
 /** Builds `builds` here for the server's platform, then loads them into the server's Docker. */
-export async function buildLocally(server: Server, builds: LocalBuild[]) {
+export async function buildLocally(servers: Server[], builds: LocalBuild[]) {
   if (!builds.length) return;
   if (spawnSync("docker", ["version", "--format", "{{.Server.Version}}"], { stdio: "ignore" }).status !== 0)
     fail("--build-local needs Docker running on this machine");
-  const { platform } = await serverImage(server);
+  const platform = await samePlatforms(servers);
   const tags = builds.map((b) => b.tag);
   // Here they would only take up space: the server has them now, or the deploy failed.
   await dropAfter(tags, async () => {
@@ -89,10 +90,63 @@ export async function buildLocally(server: Server, builds: LocalBuild[]) {
       const r = spawnSync("docker", ["build", "--pull", "--platform", platform, "-t", b.tag, "-f", b.dockerfile, ...b.args, b.context], { stdio: "inherit" });
       if (r.status !== 0) fail(`building ${b.service} failed`);
     }
-    step(`sending ${tags.length === 1 ? "the image" : `${tags.length} images`} to ${server.host}`);
-    await pipeImages(server, tags);
+    for (const server of servers) {
+      step(`sending ${tags.length === 1 ? "the image" : `${tags.length} images`} to ${server.host}`);
+      await pipeImages(server, tags);
+    }
   });
   info(c.dim(`built here, sent: ${tags.join(", ")}`));
+}
+
+/** The one platform of `servers`: a group's servers run the same image, so they must share it. */
+export async function samePlatforms(servers: Server[]): Promise<string> {
+  const found = await Promise.all(servers.map(async (s) => ({ host: s.host, platform: (await serverImage(s)).platform })));
+  const other = found.find((f) => f.platform !== found[0].platform);
+  if (other)
+    fail(
+      `${found[0].host} runs ${found[0].platform}, ${other.host} runs ${other.platform}: the servers of a group run one image, so they need the same platform`,
+    );
+  return found[0].platform;
+}
+
+/**
+ * Images `from` built (a group's primary) to the other servers, through this machine: saved once into a temp
+ * file, loaded on each. Never built twice: two builds of one commit are not the same image.
+ */
+export async function relayImages(from: Server, to: Server[], tags: string[]) {
+  if (!tags.length) return;
+  await relay(
+    from,
+    to.map((s) => ({ name: s.host, server: s })),
+    {
+      what: tags.length === 1 ? "the image" : `${tags.length} images`,
+      down: `docker save ${tags.map(shq).join(" ")} | gzip -1`,
+      up: "gzip -dc | docker load -q >/dev/null",
+    },
+  );
+}
+
+/**
+ * Streams `down`'s output from one server into a local temp file once, then into `up` on each target: one download
+ * however many targets. `before` runs on a target ahead of its upload (a journal record, say).
+ */
+export async function relay<T extends ServerRef>(from: Server, to: T[], o: { what: string; down: string; up: string; before?: (t: T) => Promise<unknown> }) {
+  if (!to.length) return;
+  const tmp = buildTmp();
+  const off = onStop(async () => fs.rmSync(tmp, { recursive: true, force: true }));
+  try {
+    const file = join(tmp, "relay.gz");
+    step(`fetching ${o.what} from ${from.host}`);
+    await sshPipe(from, o.down, { file }, "down").catch((e) => fail(`fetching ${o.what} from ${from.host} failed: ${e?.message ?? e}`));
+    for (const t of to) {
+      step(`sending ${o.what} to ${t.name}`);
+      await o.before?.(t);
+      await sshPipe(t.server, o.up, { file }, "up").catch((e) => fail(`sending ${o.what} to ${t.name} failed: ${e?.message ?? e}`));
+    }
+  } finally {
+    off();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 }
 
 /**

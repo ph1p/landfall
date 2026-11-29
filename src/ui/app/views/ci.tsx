@@ -117,7 +117,7 @@ function CiDialog({ path }: { path: string }) {
                 <li key={t.env}>
                   <b>{t.env || "the project"}</b>:{" "}
                   {v.fallbackBranch ? `pushes to ${v.fallbackBranch}` : ruleText({ branch: t.branches, tag: t.tags, prerelease: t.prerelease })}{" "}
-                  <span className="dim">→ {t.server}</span>
+                  <span className="dim">→ {t.servers?.join(", ") ?? t.server}</span>
                 </li>
               ))}
             </ul>

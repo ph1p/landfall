@@ -192,10 +192,44 @@ The pieces above make a simple A/B test.
 
 landfall splits traffic by chance and counts requests. It does not target users or measure conversions. Use a feature flag service or your analytics for that.
 
+## Autoscaling
+
+`lf autoscale` changes a service's count by its CPU use, between a minimum and a maximum.
+
+```sh
+# run 2 to 8 containers of web, each at about 70% of one core
+lf autoscale blog web=2-8
+# aim at 50% of one core per container
+lf autoscale blog web=2-8 --cpu 50
+# show the rules, the counts and the log
+lf autoscale blog
+# measure once now and show what it did
+lf autoscale blog --now
+# stop autoscaling: web keeps the count it has
+lf autoscale blog web=off
+```
+
+- A crontab line runs `/opt/landfall/sites/<site>/autoscale.sh` every minute. Nothing else runs on the server.
+- The script measures the service's containers with `docker stats`: three samples, averaged.
+- It adds containers when they use more than 110% of the target. It adds enough to bring each one back to the target.
+- It removes one container when one fewer would still use less than 90% of the target. It waits 5 minutes after a change before it removes one.
+- It never goes below the minimum or above the maximum.
+- It changes the count with `docker compose up --scale`, the way `lf scale` does. The count goes into `site.json` and the release's `compose.override.yaml`.
+- Deploys, rollbacks and `docker compose up -d` on the server keep the last count.
+- It skips a run while a deploy or change of the site runs, and leaves a stopped site stopped.
+- Each change goes into `/opt/landfall/sites/<site>/autoscale.log`. `lf autoscale <site>` shows its end.
+- Turning it on or off, and changing a range, are undoable with `lf undo`. The script's own changes are not journaled.
+- `lf scale` refuses a service that autoscales. Change its range with `lf autoscale` instead.
+- The script reads `site.json` with jq. `lf autoscale` installs jq when the server has none.
+- `lf autoscale --json` prints `{site, services, cron, log}`: each service with `min`, `max`, `cpu` and `replicas`.
+- On a group of servers, `lf autoscale <site>` shows the rules once, each server's count and the total. `--json` reads the primary. `-s <server>` shows one server's log. See [Several servers](multi-server.md).
+
 ## Limits
 
 - A traffic split, `match` and `--stats` need landfall's own Traefik (`lf traefik setup`). `match` needs Traefik v3.
 
 - `lf restart <site> <service>` restarts every container of the service at once.
 - `lf tunnel` reaches one container of a service.
+- Autoscaling measures only CPU. It scales one server's containers; it adds no servers.
+- An auto-deploy (`lf autodeploy`) starts the count it had when its script was written. The next autoscale run corrects it.
 - A rolling deploy stops old containers with SIGTERM. Requests still running on them can fail unless the app finishes them first. `retry` hides most of these.

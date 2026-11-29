@@ -9,7 +9,7 @@ import type { SiteMeta } from "../../src/core/site/meta";
 import { parseCertError, parseCerts, readCert } from "../../src/core/traefik/certs";
 import { covers } from "../../src/core/lib/domain-match";
 import { parseServiceTraffic, parseSince, parseTraffic, SERVICE_TRAFFIC, spanLabel, splitStats, TRAFFIC } from "../../src/core/traefik/traffic";
-import { mergeHosts, siteTraffic } from "../../src/core/traefik/traffic-merge";
+import { mergeHosts, siteTraffic, upstreamsByIp } from "../../src/core/traefik/traffic-merge";
 
 const now = new Date("2026-10-25T15:30:00Z");
 
@@ -45,6 +45,23 @@ function runTraffic(lines: string[], secs = 3600, site?: object, base = TRAFFIC(
 }
 
 describe("traffic", () => {
+  test("an edge's access log names the server that answered (ServiceAddr)", () => {
+    const via = (addr: string, status: number) => line({ host: "app.test", status, ms: 2 }).replace(/}$/, `,"ServiceAddr":"${addr}"}`);
+    const out = runTraffic([
+      via("10.0.0.2:80", 200),
+      via("10.0.0.2:80", 502),
+      via("10.0.0.3:80", 404),
+      via("[fd00::4]:80", 200),
+      line({ host: "app.test", status: 200, ms: 1 }),
+    ]);
+    const t = parseTraffic(out, 3600, now);
+    expect(t.hosts[0].upstreams).toHaveLength(3);
+    const by = upstreamsByIp(t.hosts);
+    expect(by.get("10.0.0.2")).toEqual({ count: 2, "4xx": 0, "5xx": 1 });
+    expect(by.get("10.0.0.3")).toEqual({ count: 1, "4xx": 1, "5xx": 0 });
+    expect(by.get("fd00::4")).toEqual({ count: 1, "4xx": 0, "5xx": 0 });
+  });
+
   test("since", () => {
     expect(parseSince("24h")).toBe(86400);
     expect(parseSince("30m")).toBe(1800);

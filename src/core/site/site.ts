@@ -1,10 +1,11 @@
-import { loadProject, type Server } from "../lib/config";
+import { type Server } from "../lib/config";
+import { loadProject } from "../lib/project";
 import { isSiteMeta, type SiteMeta } from "./meta";
 import { onStop } from "../lib/job";
 import { runScript, shq } from "../ssh/ssh";
 import { OWN_PROXY, parseProxy, PROXY_FILE, SITES, TRAEFIK_DIR, type Proxy } from "../ssh/templates";
-import { fail } from "../lib/term";
-import { mineLine, mineOf } from "../server/tenant";
+import { fail, warn } from "../lib/term";
+import { mineLine, mineOf } from "../tenants/login";
 
 export const siteDir = (name: string) => `${SITES}/${name}`;
 
@@ -100,19 +101,25 @@ export function parseSiteMeta(s: Server, name: string, json: string): SiteMeta |
   return meta;
 }
 
+/**
+ * A change to one server that the local .landfall.json does not place in a group (no project here, or another site):
+ * requireSite says once when the server's site.json does, since the others keep what they have.
+ */
+export const groupHint = { on: false };
+
 export async function requireSite(s: Server, name: string, o: { deployed?: string } = {}): Promise<{ meta: SiteMeta; env: string; proxy: Proxy }> {
   const site = await readSite(s, name);
   if (!site.meta) await noSite(s, name);
   const meta = site.meta!;
   if (o.deployed && meta.adopted) fail(`${name} is adopted (${meta.adopted}): landfall does not ${o.deployed} it; change its compose files there`);
+  const group = meta.group?.servers ?? [];
+  if (groupHint.on && group.length > 1) {
+    groupHint.on = false;
+    warn(`${name} runs on ${group.join(", ")}: this changes only one of them. -s ${group.join(",")} changes all.`);
+  }
   return site as { meta: SiteMeta; env: string; proxy: Proxy };
 }
 
-/**
- * Hold a site for one deploy: a second one at the same time would build into the same folder and switch
- * `current` under the first. A lock older than an hour is from a deploy that was cut off. Returns the
- * server's clock as a release id, so ids follow each other even when this machine's clock is off.
- */
 /** fn on site.json as read under the deploy lock: a deploy or change in between would be lost on write. */
 export async function withSite<T>(
   s: Server,
@@ -128,6 +135,11 @@ export async function withSite<T>(
   }
 }
 
+/**
+ * Hold a site for one deploy: a second one at the same time would build into the same folder and switch
+ * `current` under the first. A lock older than an hour is from a deploy that was cut off. Returns the
+ * server's clock as a release id, so ids follow each other even when this machine's clock is off.
+ */
 export async function lockSite(s: Server, name: string): Promise<{ now: string; unlock: () => Promise<void> }> {
   const lock = `${SITES}/.${validName(name)}.deploying`;
   const { stdout } = await runScript(

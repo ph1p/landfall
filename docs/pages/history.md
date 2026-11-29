@@ -1,18 +1,21 @@
 # History and undo
 
+Every change landfall makes on a server is written to a journal there. `lf history` shows it, `lf undo` reverts it.
+
 landfall appends every change to `/opt/landfall/journal.log` on the server: when, which local user and command, what changed, and the shell that reverts it.
 
 ```sh
 lf history -s vps       # newest first; ↺ undoable, · not undoable, ✓ already undone
 lf undo -s vps          # revert the latest run with something left to undo
-lf undo 4               # run #4
-lf undo 4.2             # only its second step
-lf undo --all           # everything, newest first
+lf undo 4 -s vps        # run #4
+lf undo 4.2 -s vps      # only its second step
+lf undo --all -s vps    # everything, newest first
 ```
 
 **Undoable:** setup (packages and Docker stay installed), firewall rules and on/off, deploys and rollbacks (previous release and env), env and secret changes, stop/start, domains, logins, Traefik setup, `traefik use`, `traefik access-log on/off`, `traefik strict-tls on/off`, `traefik rm`, image and compose updates.
 
-**Not undoable:** `sites rm` (its volumes are: `--volumes` backs them up first), `volume backup rm`, restarts, package upgrades, a firewall rule that replaced an existing one.
+**Not undoable:** `sites rm` (it deletes the site's volumes for good; `--volumes` backs them up first), `volume backup rm`, restarts, package upgrades, a firewall rule that replaced an existing one.
+The full list is in [Scripts, CI and AI agents](automation.md#what-cannot-be-undone).
 
 ## How undo works
 
@@ -24,3 +27,4 @@ lf undo --all           # everything, newest first
 - Apart from that login, undo changes only the server. Local `~/.config/landfall` and `.landfall.json` stay as they are.
 - Overwritten files are backed up as `.<name>.landfall-<run>-<n>`; the newest 10 per file are kept.
 - Two undos on one server wait for each other. A step already undone is skipped.
+- On a group, `lf history` lists every server's runs and `lf undo <run id>` reverts a run on every server that has it ([Several servers](multi-server.md#history-and-undo)).

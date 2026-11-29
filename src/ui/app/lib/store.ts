@@ -21,6 +21,8 @@ export const S = {
   git: {} as Store<T.GitInfo>, // project folder -> {data: /api/git}: its checkout and git rules
   refs: {} as Store<T.RefsView>, // project folder -> {data: /api/git/envs}: what runs in each environment (lf refs --json)
   pipeline: null as string | null, // the project folder whose pipeline (#git/<folder>) is shown
+  group: null as string | null, // the site whose group view (#group/<site>) is shown
+  groups: {} as Store<T.GroupSiteView>, // site -> {data: /api/group/<site>, lf sites info <site> --json for a group}
   det: {} as Record<string, T.Detected | null | false>, // project folder -> what /api/fs detected there (null while reading, false if it failed)
   system: {} as Store<T.SystemInfo>, // name -> {data: lf system --json}
   users: {} as Store<T.Users>, // name -> {data: lf users --json}
@@ -40,6 +42,7 @@ export const S = {
   errs: {} as Store<T.Traffic>, // name -> {data: lf traffic --json --since 24h}, for the sites' errors card
   certs: {} as Store<T.Certs>, // name -> {data: lf certs --json}
   proxy: {} as Store<T.TraefikStatus>, // name -> {data: lf traefik status --json}, for the Traefik tab
+  networks: {} as Store<T.ServerNetwork[]>, // name -> {data: the networks it is in, lf network}, for the Settings tab
   registries: {} as Store<string[]>, // name -> {data: lf registries --json}, for the Settings tab
   plugin: {} as Store<UiBlock[]>, // "<name>\0<plugin>" -> {data: the plugin panel's blocks}
   pluginView: {} as Record<string, string>, // plugin -> the view its panel shows (one of its views' ids), same on every server
@@ -85,4 +88,4 @@ export const isTenant = (n: string | null | undefined) => !!serverNamed(n)?.save
 /** The open server. */
 export const server = () => serverNamed(S.sel);
 export const tilde = (p: string) => p.replace(/^\/(Users|home)\/[^/]+/, "~");
-export const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
+export { errorMessage } from "../../../core/lib/fail";

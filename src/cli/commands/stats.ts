@@ -72,9 +72,17 @@ function printStats(name: string, s: Stats, site?: string) {
   }
 }
 
+async function loadStats([site]: string[], o: Record<string, any>) {
+  const { name, server } = serverTarget(o);
+  const s = await stats(server);
+  return () => (o.json ? printJson(s) : printStats(name, s, site));
+}
+
 export const statsCmd = defineCommand({
   name: "stats",
   tenant: true,
+  group: "read",
+  primaryWhen: (_, o) => !!o.watch,
   args: "[site]",
   summary: "Show live CPU, memory, disk, network, the busiest processes and each container's usage.\nWith a site, only its containers.",
   options: {
@@ -83,13 +91,12 @@ export const statsCmd = defineCommand({
     interval: { type: "string", desc: "seconds between refreshes with --watch", default: "5" },
     json: { type: "boolean", desc: "machine-readable output" },
   },
-  async run([site], o) {
+  load: loadStats,
+  async run(pos, o) {
+    if (o.watch && o.json) fail("--watch and --json do not go together: run lf stats --json in a loop");
+    if (!o.watch) return (await loadStats(pos, o))();
+    const [site] = pos;
     const { name, server } = serverTarget(o);
-    if (o.json) {
-      if (o.watch) fail("--watch and --json do not go together: run lf stats --json in a loop");
-      return void printJson(await stats(server));
-    }
-    if (!o.watch) return printStats(name, await stats(server), site);
     const every = checkInt(o.interval, "--interval", 1, 3600) * 1000;
     for (;;) {
       const s = await stats(server);
@@ -142,13 +149,13 @@ function printDisk(name: string, d: DiskUsage) {
 
 export const diskCmd = defineCommand({
   name: "disk",
+  group: "read",
   tenant: true,
   summary: "Show where a server's disk space goes: filesystems, Docker images, volumes, build cache, sites and container logs.",
   options: { server: serverOpt, json: { type: "boolean", desc: "machine-readable output" } },
-  async run(_, o) {
+  async load(_, o) {
     const { name, server } = serverTarget(o);
     const d = await diskUsage(server);
-    if (o.json) return void printJson(d);
-    printDisk(name, d);
+    return () => (o.json ? printJson(d) : printDisk(name, d));
   },
 });

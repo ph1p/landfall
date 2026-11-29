@@ -1,8 +1,9 @@
 import { parse as parseYaml } from "yaml";
 import type { Server } from "../lib/config";
+import type { ServerRef } from "../lib/config";
 import { SECRETS_DIR } from "./meta";
 import { noSite, siteDir } from "./site";
-import { runScript, shq, sshExec } from "../ssh/ssh";
+import { runScript, shq, sshExec, sshLines } from "../ssh/ssh";
 import { PRELUDE } from "../ssh/templates";
 
 /** Run `dc <args>` in a site's live release, after an optional setup snippet in the site's folder. */
@@ -14,13 +15,33 @@ export async function composeCmd(s: Server, name: string, args: string, before =
 /** Exit code of a remote command that found no site folder: the caller reports it with noSite. */
 const NO_SITE = 79;
 
-export async function siteLogs(s: Server, name: string, o: { service?: string; tail?: string; follow?: boolean }) {
-  const dir = shq(siteDir(name) + "/current");
-  const code = await sshExec(s, [
-    `{ [ -d ${dir} ] || exit ${NO_SITE}; } && cd -P ${dir} && docker compose logs --tail ${shq(o.tail ?? "100")} ${o.follow ? "-f " : ""}${o.service ? shq(o.service) : ""}`,
-  ]);
+export async function siteLogs(s: Server, name: string, o: LogOpts) {
+  const code = await sshExec(s, [logsCmd(name, o)]);
   if (code === NO_SITE) await noSite(s, name);
   return code;
+}
+
+type LogOpts = { service?: string; tail?: string; follow?: boolean };
+const logsCmd = (name: string, o: LogOpts) => {
+  const dir = shq(siteDir(name) + "/current");
+  return `{ [ -d ${dir} ] || exit ${NO_SITE}; } && cd -P ${dir} && docker compose logs --tail ${shq(o.tail ?? "100")} ${o.follow ? "-f " : ""}${o.service ? shq(o.service) : ""}`;
+};
+
+/**
+ * A group's logs: every server at once, each line after its server's name (`vps1 │ …`). A server without the site
+ * says so in one line; the others go on. Exits with the first failure's code.
+ */
+export async function groupLogs(servers: ServerRef[], name: string, o: LogOpts) {
+  const width = Math.max(...servers.map((s) => s.name.length));
+  const codes = await Promise.all(
+    servers.map(async ({ name: label, server }) => {
+      const prefix = `${label.padEnd(width)} │ `;
+      const code = await sshLines(server, logsCmd(name, o), (l, err) => (err ? process.stderr : process.stdout).write(prefix + l + "\n"));
+      if (code === NO_SITE) process.stderr.write(`${prefix}no site ${name} here\n`);
+      return code;
+    }),
+  );
+  return codes.find((c) => c !== 0) ?? 0;
 }
 
 /** The files of a site's .secrets folder with their sizes; never their content. */

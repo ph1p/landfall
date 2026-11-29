@@ -60,7 +60,9 @@ export const TINT: Partial<Record<NodeKind, string>> = {
 
 export const STROKE: Record<Health, string> = { up: "var(--ok)", warn: "var(--warn)", down: "var(--bad)", "": "var(--line-strong)" };
 
-export const DASHED = new Set(["tunnel", "deploys", "redirect"]);
+export const DASHED = new Set(["tunnel", "deploys", "redirect", "pin"]);
+/** An edge server balancing to a group's copies of a site. */
+export const EDGE_DASH = "8 3 2 3";
 
 export const LAYERS: [Exclude<keyof GraphOptions, "folded">, string][] = [
   ["containers", "Containers"],

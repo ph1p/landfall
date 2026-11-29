@@ -1,7 +1,8 @@
 import { parseArgs } from "node:util";
 import { statusKind } from "../core/site/status";
 import { secretEnv } from "../core/lib/job";
-import { c, fail } from "../core/lib/term";
+import { c, confirmRemoval, fail } from "../core/lib/term";
+import type { ServerRef } from "../core/lib/config";
 
 type OptSpec = {
   type: "string" | "boolean";
@@ -21,17 +22,72 @@ export interface Command<O extends Record<string, OptSpec> = Record<string, OptS
   options?: O;
   /** A tenant login may run it: it touches only the tenant's own sites, Docker and files. Admin logins only otherwise. */
   tenant?: boolean;
+  /**
+   * On a site that runs on several servers (.landfall.json's servers, or -s a,b): "all" runs it on each server in turn
+   * under one run id and reverts what it changed when one fails; "each" does the same without reverting; "primary" runs
+   * it on the first server only; "read" reads every server at once with `load` and prints a block per server, in
+   * order (a server that does not answer gets its error). A `refuse` text refuses it. Without `group`, the command
+   * needs -s <server>.
+   */
+  group?: "all" | "each" | "read" | "primary" | { refuse: string };
+  /** This call only reads (no change asked for): on a group it changes nothing, so nothing to revert and no drift. */
+  reads?: (pos: string[], opts: Record<string, any>) => boolean;
+  /** A read on a group as one: instead of one output per server (not with --json, which reads the primary). */
+  groupRead?: (site: string, group: ServerRef[], opts: Record<string, any>) => Promise<void>;
+  /** A change on a group: what it comes to on `servers` servers, added to the closing line (scale: 3 per server, 6 in all). */
+  groupDone?: (pos: string[], servers: number) => string | undefined;
+  /** It asks before it removes, through `removal`: on a group, the question is asked once for every server. */
+  asksRemoval?: true;
+  /** This call cannot run once per server (one local file like env --pull, a live redraw): on a group it reads the primary, as --json does. */
+  primaryWhen?: (pos: string[], opts: Record<string, any>) => boolean;
+  /**
+   * group "read": reads one server (opts.server) and returns what prints it. Apart, so a group reads its servers at
+   * once and prints them one after another. Without `run`, run is load, then print.
+   */
+  load?: (pos: string[], opts: Record<string, any>) => Promise<() => void>;
   /** Everything after `--` is handed to run untouched. */
   passthrough?: boolean;
   run(pos: string[], opts: Record<string, any>, rest: string[]): Promise<void | number>;
 }
 
-export const defineCommand = <O extends Record<string, OptSpec>>(cmd: Command<O>) => cmd;
+/** A command as written: `run`, or `load` alone (run is then load, then print). */
+type CommandSpec<O extends Record<string, OptSpec>> = Omit<Command<O>, "run" | "load"> &
+  ({ run: Command<O>["run"]; load?: Command<O>["load"] } | { run?: undefined; load: NonNullable<Command<O>["load"]> });
+
+export const defineCommand = <O extends Record<string, OptSpec>>(cmd: CommandSpec<O>): Command<O> => ({
+  ...cmd,
+  run: cmd.run ?? (async (pos, o) => (await cmd.load!(pos, o))()),
+});
 
 /** Runs a command from another one, with its option defaults for what `o` leaves out. */
 export function runWith(cmd: Command, pos: string[], o: Record<string, unknown>) {
   const defaults = Object.fromEntries(Object.entries(cmd.options ?? {}).flatMap(([k, v]) => ("default" in v ? [[k, v.default]] : [])));
   return cmd.run(pos, { ...defaults, ...o }, []);
+}
+
+/** A site command's positionals: names (the site), and KEY=VALUE assignments. */
+export function splitAssignments(pos: string[]): { names: string[]; pairs: string[] } {
+  const names: string[] = [];
+  const pairs: string[] = [];
+  for (const p of pos) (p.includes("=") ? pairs : names).push(p);
+  return { names, pairs };
+}
+
+/** What a server would be asked: the question for the servers it names (one, or several of a group), and the name to type. */
+export type Removal = { server: string; question: (on: string) => string; typed?: string };
+/** The options key runOnGroup sets: a collector (each server runs up to its question), or "asked" (answered for all). */
+export const REMOVAL = Symbol("removal");
+
+/**
+ * Where a removal asks: undefined when nothing is to remove. Alone it asks with confirmRemoval. On a group, runOnGroup
+ * first runs every server up to here to collect the questions, asks once, then runs each again past it. True: stop.
+ */
+export async function removal(o: Record<string | symbol, any>, ask: Removal | undefined): Promise<boolean> {
+  const at = o[REMOVAL] as ((r: Removal | undefined) => void) | "asked" | undefined;
+  if (at === "asked") return false;
+  if (at) return (at(ask), true);
+  if (ask) await confirmRemoval(ask.question(ask.server), ask.typed);
+  return false;
 }
 
 export const serverOpt = { type: "string", short: "s", desc: "server name or ssh alias" } as const;
@@ -71,9 +127,9 @@ export function tokenize(cmd: Command, argv: string[]) {
 export function parse(cmd: Command, argv: string[]) {
   try {
     const { values, positionals, rest } = tokenize(cmd, argv);
-    // Passwords may come from the environment instead: argv shows in `ps`.
+    // Passwords and tokens may come from the environment instead: argv shows in `ps`.
     for (const k of Object.keys(cmd.options ?? {})) {
-      if (/(^|-)password$/.test(k) && values[k] === undefined && process.env[secretEnv(k)]) values[k] = process.env[secretEnv(k)];
+      if (/(^|-)(password|token)$/.test(k) && values[k] === undefined && process.env[secretEnv(k)]) values[k] = process.env[secretEnv(k)];
     }
     return { values: values as Record<string, any>, positionals, rest };
   } catch (e: any) {

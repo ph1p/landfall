@@ -4,7 +4,7 @@ import { rep, run, type Job } from "../lib/jobs";
 import { ACTS, Actions, Badge, Btn, Card, CardHead, HIDE, MONO, Note, SR, Sub, cx, pending, Table } from "../ui/kit";
 import { MenuBtn } from "../ui/menu";
 import { confirmDlg, dialog, keyError, passwordError, userNameError, type Values } from "../ui/dialog";
-import { addKeyDlg } from "./system";
+import { addKeyDlg } from "./system/dialogs";
 
 // ---- users -------------------------------------------------------------------
 // Every change is an lf users command: the page checks what the CLI would refuse, the CLI decides.

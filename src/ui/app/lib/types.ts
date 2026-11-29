@@ -3,12 +3,13 @@ import type { browse } from "../../server/local";
 import type { state } from "../../server/api";
 import type { ciView } from "../../../core/deploy/ci";
 import type { configView, dnsView, gitView, factsView, firewallView, historyBrief, systemView, updatesView } from "../../../core/views/views";
-export type { ProjectConfig } from "../../../core/lib/config";
+export type { ProjectConfig } from "../../../core/lib/project";
 import type { Stats } from "../../../core/server/stats";
+import type { ServerNetworkView } from "../../../core/server/network";
 import type { Advice } from "../../../core/server/security";
 import type { JobInfo } from "./jobs";
 import type { volumes } from "../../../core/site/volumes";
-import type { tenantsView } from "../../../core/server/tenants";
+import type { tenantsView } from "../../../core/tenants/tenants";
 
 type View<F extends (...args: any) => any> = Awaited<ReturnType<F>>;
 
@@ -26,6 +27,7 @@ export type { ImageStatus, PkgUpdate } from "../../../core/server/updates";
 export type { ContainerStats, DiskUsage } from "../../../core/server/stats";
 export type { ImageScan, Severity, TrivyState, Vuln } from "../../../core/server/scan";
 export type { PrunePlan } from "../../../core/server/reclaim";
+export type { GroupEntry, GroupServer, GroupSiteView } from "../../../core/views/group";
 export type { Cert, CertError, Certs } from "../../../core/traefik/certs";
 export type { Detail, HostTraffic, StatusClass, Summary, Traffic } from "../../../core/traefik/traffic-merge";
 export type { Account, Users } from "../../../core/server/users";
@@ -98,4 +100,7 @@ export interface Report {
   sudo?: string;
   password?: string;
   keyFile?: string;
+  /** A group deploy: each server's phase. */
+  servers?: Record<string, "waiting" | "switching" | "done" | "failed" | "back">;
 }
+export type ServerNetwork = ServerNetworkView;

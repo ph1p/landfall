@@ -167,6 +167,8 @@ export async function certs(s: Server, secs = 7 * 86400): Promise<Certs> {
 export interface Check {
   domain: string;
   site?: string;
+  /** For a group (-s a,b): the server it was sent to. */
+  server?: string;
   ok: boolean;
   status?: number;
   /** Until the response headers arrived, connection and TLS included. */

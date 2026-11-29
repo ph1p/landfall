@@ -8,7 +8,7 @@ The same `compose.yaml` runs locally (`docker compose up`) and on the server (`l
 lf init --postgres                 # compose.yaml (app + db + volume) and compose.override.yaml (local ports)
 echo POSTGRES_PASSWORD=dev > .env  # local only
 docker compose up --build          # http://localhost:3000
-lf deploy -e POSTGRES_PASSWORD=$(openssl rand -hex 16)   # the first time; later just lf deploy
+echo POSTGRES_PASSWORD=$(openssl rand -hex 16) | lf deploy --dotenv -   # the first time; later just lf deploy
 ```
 
 A compose file next to an app holding only a database or cache is not a Compose site:
@@ -117,6 +117,40 @@ x-landfall:
 
 See [Scaling and load balancing](scaling.md).
 
+### One server of a group
+
+In a group of servers, `server: primary` runs a service on the primary only.
+`expose` lists the ports the other servers reach it on.
+
+```yaml
+x-landfall:
+  server: primary
+  expose: [5432]
+```
+
+See [Deploy to a group](group-deploy.md#run-a-service-on-the-primary-only).
+
+### TLS at a load balancer
+
+`tls: lb` serves a service over plain HTTP on port 80, with no certificate and no redirect to HTTPS.
+Use it when a load balancer in front ends TLS and forwards HTTP.
+
+```yaml
+x-landfall:
+  port: 3000
+  tls: lb
+```
+
+- Set `lf traefik behind <address>` on the server first. Without it, `lf deploy` warns and visitors still get redirected.
+- The service needs a `port`. Tenant logins cannot use it.
+- Only the addresses of `lf traefik behind` and the server itself get the service on port 80. Every other address gets 403.
+- With `--proxy-protocol`, or without `lf traefik behind`, Traefik cannot tell the balancer apart. Close port 80 to everyone else in your cloud firewall.
+- A Traefik set up by an older landfall needs `lf traefik setup` once: the deploy refuses until then.
+
+See [Traefik: Certificates](traefik.md#certificates).
+
+Behind an edge, `drain: <seconds>` sets how long a group deploy waits for a server's open requests ([An edge in front](edge.md#deploys-behind-an-edge)).
+
 ## A compose.yaml without `x-landfall`
 
 It deploys as it is. landfall routes the HTTP ports its services publish (`ports:`) or `expose:`.
@@ -144,6 +178,7 @@ Named volumes keep your data across deploys and rollbacks.
 - `lf sites rm` keeps them, so a redeploy finds the data. `--volumes` deletes them, each backed up first; `lf undo` brings them back.
 - `lf volume` backs them up and copies them to and from your machine ([Volumes and backups](volumes.md)).
 - Each deploy gets a new release folder, so a writable bind mount like `./data` is refused: use a named volume. Read-only `./dist:…:ro` is fine.
+- A deploy to several servers refuses named volumes: each server would keep its own copy. Mark a volume that may start empty on each server with `x-landfall: { local: true }` ([Deploy to a group](group-deploy.md#what-a-group-deploy-refuses)).
 
 ## Images, variables and labels
 

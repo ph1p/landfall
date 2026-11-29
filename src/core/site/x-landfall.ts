@@ -6,7 +6,22 @@ import type { Match, Route, RouteOpts } from "./meta";
 const SUBDOMAIN = /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 const PRIVATE_NAME = /^[a-z0-9][a-z0-9_.-]*$/i;
 export const OPT_KEYS = ["sticky", "healthcheck", "ratelimit", "compress", "headers", "retry"];
-export const X_KEYS = ["port", "domains", "publish", "routes", "private", "allow", ...OPT_KEYS, "weight", "match", "update"];
+export const X_KEYS = [
+  "port",
+  "domains",
+  "publish",
+  "routes",
+  "private",
+  "allow",
+  ...OPT_KEYS,
+  "weight",
+  "match",
+  "update",
+  "tls",
+  "drain",
+  "server",
+  "expose",
+];
 const DURATION = /^\d+(ms|s|m|h)$/;
 /** An HTTP token (RFC 7230): header and cookie names. */
 const TOKEN = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/;

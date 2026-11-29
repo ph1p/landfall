@@ -13,7 +13,7 @@ cleanup() {
   [ -z "${UI_PID:-}" ] || kill "$UI_PID" 2>/dev/null || true
   [ -z "${TUNNEL_PID:-}" ] || kill "$TUNNEL_PID" 2>/dev/null || true
   [ "${KEEP:-}" = 1 ] && { echo "kept container $NAME and $WORK"; return; }
-  docker rm -fv "$NAME" "$NAME-tn" "$NAME-fresh" "$NAME-deb" "$NAME-fedora" "$NAME-rocky" >/dev/null 2>&1 || true
+  docker rm -fv "$NAME" "$NAME-tn" "$NAME-fresh" "$NAME-deb" "$NAME-fedora" "$NAME-rocky" "$NAME-m1" "$NAME-m2" "$NAME-m3" "$NAME-w1" "$NAME-w2" >/dev/null 2>&1 || true
   [ -z "${FRESH_PORT:-}" ] || ssh-keygen -R "[127.0.0.1]:$FRESH_PORT" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
@@ -21,10 +21,20 @@ trap cleanup EXIT
 
 pass() { printf '\033[32mPASS\033[0m %s\n' "$*"; }
 die() { printf '\033[31mFAIL\033[0m %s\n' "$*"; exit 1; }
+# lf ui in the background on $UI_PORT, logging to $WORK/<name>.log; sets UI, JAR (cookies-<name>) and UI_PID.
+# node itself, not the lf function: $! of a backgrounded function is a subshell that kill leaves node behind.
+start_ui() {
+  UI_PORT=${UI_PORT:-4799}
+  UI="http://127.0.0.1:$UI_PORT" JAR="$WORK/cookies-$1"
+  node "$ROOT/dist/cli.mjs" ui --port "$UI_PORT" --no-open >"$WORK/$1.log" 2>&1 &
+  UI_PID=$!
+  for _ in $(seq 1 30); do [ -s "$LANDFALL_CONFIG_DIR/ui-token" ] && curl -s "$UI/" >/dev/null && return; sleep 0.2; done
+  cat "$WORK/$1.log"; die "lf ui did not start"
+}
 
 # E2E_ONLY="volumes ui" runs setup, then only these sections and the ones whose sites they use.
-SECTIONS="static exposure spa dockerfile secrets environments node image compose volumes domains main updates stats traffic prune
-  system versions git security traefik remove firewall undo ui fail2ban-web undo-all uninstall tenants fresh debian dnf"
+SECTIONS="static exposure spa dockerfile secrets environments node image autoscale compose volumes domains main updates stats traffic prune
+  system versions git security traefik remove firewall undo ui fail2ban-web undo-all uninstall tenants multi edge pin network fresh debian dnf"
 needs() {
   case $1 in
     environments) echo secrets ;;
@@ -35,6 +45,10 @@ needs() {
     undo) echo static dockerfile main firewall ;;
     # security leaves fail2ban installed and stopped: the advice whose fix button ui presses.
     ui) echo dockerfile image domains security ;;
+    # The edge sits in front of multi's two servers.
+    edge) echo multi ;;
+    # The pinned service runs on multi's first server.
+    pin) echo multi ;;
   esac
 }
 ONLY=" "
@@ -57,9 +71,13 @@ code() {
 }
 # Traefik answers only hosts it has a certificate for, and Let's Encrypt cannot issue one for
 # *.test: give it a self-signed one, the way users drop their own certs into dynamic/.
-trust_test_hosts() {
-  docker exec "$NAME" sh -c 'd=/opt/landfall/traefik/dynamic && cp /e2e/cert.pem /e2e/key.pem $d/ &&
+trust_test_hosts() { # [container]
+  docker exec "${1:-$NAME}" sh -c 'd=/opt/landfall/traefik/dynamic && cp /e2e/cert.pem /e2e/key.pem $d/ &&
     printf "tls:\n  certificates:\n    - certFile: /etc/traefik/dynamic/cert.pem\n      keyFile: /etc/traefik/dynamic/key.pem\n" > $d/e2e.yml'
+}
+# preload <container>: hand it box's images, so its setup and deploys skip the registry. A missing image is pulled as usual.
+preload() {
+  for i in traefik:v3 busybox:1.37; do docker exec "$NAME" docker save "$i" 2>/dev/null | docker exec -i "$1" docker load >/dev/null 2>&1 || true; done
 }
 expect() { # expect <host> <path> <needle>
   for _ in $(seq 1 20); do get "$1" "$2" | has "$3" && { pass "https://$1$2 contains '$3'"; return; }; sleep 1; done
@@ -296,6 +314,30 @@ expect sent.test / "Hostname"
 pass "send a local image"
 docker image rm -f lf-e2e-local:1 >/dev/null
 lf sites rm who2 -y >/dev/null 2>&1 && lf sites rm sent -y >/dev/null 2>&1 || die "remove who2 and sent"
+fi
+
+if want autoscale; then echo "== autoscale"
+cd "$WORK"
+lf deploy --no-save -n auto --image traefik/whoami:v1.11 --port 80 -d auto.test -y >/dev/null 2>&1 || die "deploy auto"
+running() { srv docker ps -q --filter label=com.docker.compose.project=auto --filter label=com.docker.compose.service=app | wc -l | tr -d ' '; }
+lf autoscale auto app=2-3 -y >"$WORK/as.log" 2>&1 || { cat "$WORK/as.log"; die "autoscale on"; }
+{ [ "$(running)" = 2 ] && srv crontab -u deploy -l | has -F "# landfall autoscale auto:" && srv test -x /opt/landfall/sites/auto/autoscale.sh; } || die "autoscale on: min count, cron line, script"
+srv grep -q "replicas: 2 # lf autoscale app" /opt/landfall/sites/auto/current/compose.override.yaml || die "the override marks the count"
+pass "autoscale on starts the minimum and adds the cron line"
+{ ! lf scale auto app=3 -y >"$WORK/as.log" 2>&1 && has "scales on its own" "$WORK/as.log"; } || die "lf scale refuses an autoscaled service"
+lf autoscale auto app=1-3 -y >/dev/null 2>&1 || die "autoscale new range"
+lf autoscale auto --now >"$WORK/as.log" 2>&1 || { cat "$WORK/as.log"; die "autoscale --now"; }
+{ [ "$(running)" = 1 ] && has "app: 2 -> 1" "$WORK/as.log"; } || { cat "$WORK/as.log"; die "an idle service goes down to one fewer"; }
+srv grep -q "replicas: 1 # lf autoscale app" /opt/landfall/sites/auto/current/compose.override.yaml || die "the script rewrites the override's count"
+[ "$(lf autoscale auto --json | jq -r '.services[0].replicas')" = 1 ] || die "site.json keeps the script's count"
+expect auto.test / "Hostname"
+pass "an idle service scales down, site.json and the override follow"
+lf autoscale auto app=off -y >/dev/null 2>&1 || die "autoscale off"
+{ ! srv crontab -u deploy -l 2>/dev/null | has -F "# landfall autoscale auto:" && ! srv test -e /opt/landfall/sites/auto/autoscale.sh; } || die "off removes the cron line and the script"
+lf undo -s box -y >/dev/null 2>&1 && srv crontab -u deploy -l | has -F "# landfall autoscale auto:" || die "undo turns it back on"
+lf sites rm auto -y >/dev/null 2>&1 || die "remove auto"
+{ ! srv crontab -u deploy -l 2>/dev/null | has -F "# landfall autoscale auto:"; } || die "sites rm removes the cron line"
+pass "autoscale off and undo; sites rm removes its cron line"
 fi
 
 if want compose; then echo "== compose"
@@ -929,6 +971,22 @@ out=$(lf traefik status 2>&1); { echo "$out" | has 'network host'; } || { echo "
 lf traefik setup --no-host-network >/dev/null 2>&1 || die "traefik back to published ports"
 expect who.test / "Hostname"
 pass "traefik back to published ports"
+echo "== traefik dns and behind"
+printf %s fake-e2e-token | lf traefik dns cloudflare --token-stdin -y >/dev/null 2>&1 || die "traefik dns cloudflare"
+docker exec "$NAME" sh -c 'grep -q dnschallenge.provider=cloudflare /opt/landfall/traefik/docker-compose.yml && [ "$(stat -c %a /opt/landfall/traefik/dns.env)" = 600 ]' \
+  || die "dns challenge flag and dns.env (600)"; pass "dns challenge flag and dns.env (600)"
+{ ! lf history 2>&1 | has fake-e2e-token; } || die "token kept out of the journal"; pass "token kept out of the journal"
+expect who.test / "Hostname"
+lf traefik dns off -y >/dev/null 2>&1 || die "traefik dns off"
+docker exec "$NAME" sh -c '[ ! -e /opt/landfall/traefik/dns.env ] && grep -q httpchallenge /opt/landfall/traefik/docker-compose.yml' || die "dns off"; pass "dns off removes the credentials"
+lf undo -y >/dev/null 2>&1 || die "undo dns off"
+docker exec "$NAME" grep -q fake-e2e-token /opt/landfall/traefik/dns.env || die "undo restores dns.env"; pass "undo restores dns.env"
+lf traefik dns off -y >/dev/null 2>&1 || die "traefik dns off again"
+lf traefik behind 10.0.0.0/8 -y >/dev/null 2>&1 || die "traefik behind"
+docker exec "$NAME" grep -q 'forwardedHeaders.trustedIPs=10.0.0.0/8' /opt/landfall/traefik/docker-compose.yml || die "behind trusts the range"
+expect who.test / "Hostname"
+pass "behind trusts the range"
+lf traefik behind off -y >/dev/null 2>&1 || die "traefik behind off"
 lf traefik rm -y >/dev/null 2>&1 || die "traefik rm"
 docker exec "$NAME" sh -c '! docker inspect traefik >/dev/null 2>&1 && [ ! -e /opt/landfall/traefik/docker-compose.yml ] && [ -d /opt/landfall/traefik/letsencrypt ]' \
   || die "traefik rm stops traefik, certificates stay"; pass "traefik rm stops traefik, certificates stay"
@@ -1041,13 +1099,7 @@ pass "undo refuses to remove the ssh rule while ufw is on"
 fi
 
 if want ui; then echo "== web dashboard"
-UI_PORT=${UI_PORT:-4799}
-# node itself, not the lf function: $! of a backgrounded function is a subshell that kill leaves node behind.
-node "$ROOT/dist/cli.mjs" ui --port "$UI_PORT" --no-open >"$WORK/ui.log" 2>&1 &
-UI_PID=$!
-for _ in $(seq 1 30); do [ -s "$LANDFALL_CONFIG_DIR/ui-token" ] && curl -s "http://127.0.0.1:$UI_PORT/" >/dev/null && break; sleep 0.2; done
-UI="http://127.0.0.1:$UI_PORT"
-JAR="$WORK/cookies"
+start_ui ui
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$UI/api/state")" = 401 ] || die "ui needs the login link"
 curl -s -c "$JAR" -o /dev/null "$UI/login?t=$(cat "$LANDFALL_CONFIG_DIR/ui-token")"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -H 'Host: evil.test' "$UI/api/state")" = 403 ] || die "ui refuses a foreign Host"
@@ -1203,11 +1255,271 @@ lf server uninstall box --volumes -y >"$WORK/uninstall.log" 2>&1 || { cat "$WORK
 pass "server uninstall removes sites, traefik and /opt/landfall, forgets the server"
 fi
 
+if want multi; then echo "== multi: one site on a group of two servers"
+# Two servers of their own: the group's changes stay out of box, and E2E_ONLY=multi needs only setup.
+# Ports no other section uses: ssh keeps one host key per port in $WORK/known_hosts.
+M1_SSH=${M1_SSH:-2229} M2_SSH=${M2_SSH:-2230} M1_HTTPS=${M1_HTTPS:-18447} M2_HTTPS=${M2_HTTPS:-18448}
+ssh_of() { if [ "$1" = m1 ]; then echo "$M1_SSH"; else echo "$M2_SSH"; fi; }
+https_of() { if [ "$1" = m1 ]; then echo "$M1_HTTPS"; else echo "$M2_HTTPS"; fi; }
+for n in m1 m2; do
+  docker rm -fv "$NAME-$n" >/dev/null 2>&1 || true
+  docker run -d --privileged --name "$NAME-$n" -p "$(ssh_of $n):22" -p "$(https_of $n):443" -e AUTHORIZED_KEY="$(cat "$WORK/key.pub")" landfall-e2e >/dev/null
+done
+for n in m1 m2; do
+  for _ in $(seq 1 30); do docker exec "$NAME-$n" docker info >/dev/null 2>&1 && break; sleep 1; done
+  preload "$NAME-$n"
+  lf setup "$n" --host 127.0.0.1 --port "$(ssh_of $n)" --key "$WORK/key" --email test@example.com --staging --no-firewall -y >"$WORK/$n.log" 2>&1 \
+    || { cat "$WORK/$n.log"; die "setup $n"; }
+  trust_test_hosts "$NAME-$n"
+done
+# The containers' addresses on Docker's bridge are their private addresses.
+ip_of() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$NAME-$1"; }
+for n in m1 m2; do
+  [ "$(jq -r ".servers.$n.privateIp" "$LANDFALL_CONFIG_DIR/config.json")" = "$(ip_of $n)" ] || die "setup finds $n's private address"
+done
+pass "setup finds the private addresses"
+# tls: lb routes plain HTTP (the balancer in front ends TLS): ask each server's port 80 from inside its container.
+expect_on() { # expect_on <server> <host> <path> <needle>
+  for _ in $(seq 1 20); do docker exec "$NAME-$1" curl -s --max-time 10 -H "Host: $2" "http://127.0.0.1$3" | has "$4" && { pass "$1: http://$2$3 contains '$4'"; return; }; sleep 1; done
+  die "$1: http://$2$3 does not contain '$4'"
+}
+both() { expect_on m1 "$@"; expect_on m2 "$@"; }
+release_of() { docker exec "$NAME-$1" readlink /opt/landfall/sites/grp/current | xargs basename; }
+health() { lf sites info grp --json | jq -r .health; }
+mkdir -p "$WORK/grp" && cd "$WORK/grp"
+grp_app() { printf 'FROM busybox:1.37\nEXPOSE 8000\nCMD sh -c "mkdir -p /www && echo grp %s \\$GREETING > /www/index.html && httpd -f -p 8000 -h /www"\n' "$1" > Dockerfile; }
+grp_app v1
+# postdeploy with "on": "all" runs in the running container of every server, once both run the release.
+echo '{"servers":["m1","m2"],"hooks":{"postdeploy":{"run":"echo $LANDFALL_SERVER $LANDFALL_SERVERS > /tmp/pd","on":"all"}}}' > .landfall.json
+postdeployed() { docker exec "$NAME-$1" sh -c 'docker exec "$(docker ps -q --filter label=com.docker.compose.project=grp | head -1)" cat /tmp/pd'; }
+
+{ ! lf deploy -d grp.test -y >"$WORK/grp.log" 2>&1 && has "by HTTP challenge" "$WORK/grp.log" && has "tls: lb in a compose.yaml" "$WORK/grp.log"; } \
+  || { cat "$WORK/grp.log"; die "group deploy refuses HTTP challenge"; }
+pass "a group deploy refuses domains whose certificates come by HTTP challenge"
+# Behind a load balancer that ends TLS: the compose file says so, each server trusts the balancer.
+printf 'services:\n  app:\n    build: .\n    env_file: [.env]\n    x-landfall: { port: 8000, tls: lb }\n' > compose.yaml
+for n in m1 m2; do lf traefik behind 127.0.0.1 -s "$n" -y >/dev/null 2>&1 || die "traefik behind $n"; done
+
+lf deploy -d grp.test -e GREETING=hi -y >"$WORK/grp.log" 2>&1 || { cat "$WORK/grp.log"; die "group deploy"; }
+both grp.test / "grp v1 hi"
+has "switching m1 (primary)" "$WORK/grp.log" || { cat "$WORK/grp.log"; die "the primary switches first"; }
+# health ok: both answer, run the site and match the primary's release.
+{ [ "$(health)" = ok ] && jq -e '.servers == ["m1","m2"]' .landfall.json >/dev/null; } || die "both servers on one release"
+v1=$(release_of m1)
+pass "a group deploy builds on the primary, relays the image and switches both"
+for n in m1 m2; do [ "$(postdeployed $n)" = "$n m1,m2" ] || { cat "$WORK/grp.log"; die "postdeploy on: all runs on $n"; }; done
+pass "a postdeploy hook with on: all runs on every server"
+
+# m2 refuses to start the next release once: m1 goes back to the release it ran, m2 keeps it.
+grp_app v2
+docker exec "$NAME-m2" sh -c 'mv /usr/local/bin/docker /usr/local/bin/docker.real && touch /e2e/fail-up && cat > /usr/local/bin/docker <<"EOF"
+#!/bin/sh
+if [ -e /e2e/fail-up ] && [ "$1" = compose ]; then case " $* " in *" up "*) rm -f /e2e/fail-up; echo "e2e: up refused" >&2; exit 1 ;; esac; fi
+exec /usr/local/bin/docker.real "$@"
+EOF
+chmod +x /usr/local/bin/docker'
+{ ! lf deploy -y >"$WORK/grp.log" 2>&1 && has "putting m1 back" "$WORK/grp.log"; } || { cat "$WORK/grp.log"; die "a failed switch fails the group deploy"; }
+both grp.test / "grp v1 hi"
+{ [ "$(release_of m1)" = "$v1" ] && [ "$(release_of m2)" = "$v1" ] && [ "$(health)" = ok ]; } || die "both back on $v1"
+docker exec "$NAME-m2" mv /usr/local/bin/docker.real /usr/local/bin/docker
+pass "a server that fails to switch puts the servers before it back"
+
+# --partial: m2 alone gets v3 and the group drifts. A plain lf sync would take v3 back: it refuses.
+grp_app v3
+{ ! lf deploy -s m2 -y >/dev/null 2>&1; } || die "-s one server of the group needs --partial"
+lf deploy -s m2 --partial -y >"$WORK/grp.log" 2>&1 || { cat "$WORK/grp.log"; die "partial deploy"; }
+expect_on m1 grp.test / "grp v1 hi"
+expect_on m2 grp.test / "grp v3 hi"
+[ "$(health)" = drift ] || die "partial deploy shows drift"
+{ ! lf sync grp -y >"$WORK/grp.log" 2>&1 && has "newer than m1" "$WORK/grp.log"; } || { cat "$WORK/grp.log"; die "sync refuses to take a newer release back"; }
+lf sync grp -s m2,m1 -y >"$WORK/grp.log" 2>&1 || { cat "$WORK/grp.log"; die "lf sync"; }
+expect_on m1 grp.test / "grp v3 hi"
+[ "$(health)" = ok ] || die "sync brings m1 in line"
+pass "--partial drifts the group, lf sync from the newer server brings it back"
+
+# A change runs on every server under one run id; lf undo reverts it on each.
+lf env GREETING=there -y >"$WORK/grp.log" 2>&1 || { cat "$WORK/grp.log"; die "group env"; }
+both grp.test / "grp v3 there"
+run=$(lf history --json -s m1 | jq -r '.[0].id')
+[ "$(lf history --json -s m2 | jq -r '.[0].id')" = "$run" ] || die "one run id on both servers"
+lf undo "$run" -y >"$WORK/grp.log" 2>&1 || { cat "$WORK/grp.log"; die "group undo"; }
+both grp.test / "grp v3 hi"
+pass "lf env changes every server under one run, lf undo <run> reverts both"
+
+lf sites rm grp -y >/dev/null 2>&1 || die "remove grp on the group"
+for n in m1 m2; do ! docker exec "$NAME-$n" test -e /opt/landfall/sites/grp || die "sites rm on $n"; done
+pass "sites rm removes the site from every server of the group"
+
+if want edge; then echo "== edge: a third server's Traefik in front of the group"
+M3_SSH=${M3_SSH:-2231} M3_HTTPS=${M3_HTTPS:-18449}
+docker rm -fv "$NAME-m3" >/dev/null 2>&1 || true
+docker run -d --privileged --name "$NAME-m3" -p "$M3_SSH:22" -p "$M3_HTTPS:443" -e AUTHORIZED_KEY="$(cat "$WORK/key.pub")" landfall-e2e >/dev/null
+for _ in $(seq 1 30); do docker exec "$NAME-m3" docker info >/dev/null 2>&1 && break; sleep 1; done
+preload "$NAME-m3"
+lf setup m3 --host 127.0.0.1 --port "$M3_SSH" --key "$WORK/key" --email test@example.com --staging --no-firewall -y >"$WORK/m3.log" 2>&1 \
+  || { cat "$WORK/m3.log"; die "setup m3"; }
+trust_test_hosts "$NAME-m3"
+for n in m1 m2 m3; do lf server config "$n" --private-ip "$(ip_of $n)" >/dev/null 2>&1 || die "private ip of $n"; done
+EDGE_IP=$(ip_of m3)
+mkdir -p "$WORK/edg" && cd "$WORK/edg"
+# Each copy answers with its container's name: requests through the edge show which server took them.
+edg_app() {
+  printf 'services:\n  web:\n    image: busybox:1.37\n    command: sh -c "mkdir -p /www && echo edg %s $$HOSTNAME > /www/index.html && httpd -f -p 8000 -h /www"\n    x-landfall: { port: 8000, tls: lb, healthcheck: / }\n' "$1" > compose.yaml
+}
+edg_app v1
+echo '{"servers":["m1","m2"]}' > .landfall.json
+lf deploy -d edg.test -y >"$WORK/edg.log" 2>&1 || { cat "$WORK/edg.log"; die "deploy edg to the group"; }
+{ ! lf edge add m3 >"$WORK/edg.log" 2>&1 && has "lf traefik behind $EDGE_IP -s m1" "$WORK/edg.log"; } || { cat "$WORK/edg.log"; die "edge add refuses a server that does not trust it"; }
+for n in m1 m2; do lf traefik behind 127.0.0.1 "$EDGE_IP" -s "$n" -y >/dev/null 2>&1 || die "traefik behind the edge on $n"; done
+lf edge add m3 -y >"$WORK/edg.log" 2>&1 || { cat "$WORK/edg.log"; die "edge add"; }
+[ "$(jq -r .edge .landfall.json)" = m3 ] || die ".landfall.json keeps the edge"
+pass "lf edge add puts m3 in front of m1 and m2 once both trust it"
+via_edge() { HTTPS_PORT=$M3_HTTPS get edg.test; }
+# Six requests through the edge: the round robin reaches both servers, a server gone makes the rest answer.
+answers() { for _ in 1 2 3 4 5 6; do via_edge; done | sort -u | wc -l | tr -d ' '; }
+# Traefik reloads the edge's file a moment after it changes.
+answers_become() { for _ in $(seq 1 20); do [ "$(answers)" = "$1" ] && return; sleep 1; done; false; }
+answers_become 2 || { via_edge; die "the edge sends requests to both servers"; }
+pass "the edge sends requests to both servers"
+# The edge's access log names the server behind each answer: the web UI's Edge card counts them per server.
+ups=$(lf traffic -s m3 --json | jq -r '[.hosts[] | select(.host == "edg.test") | .upstreams[]?.addr | sub(":[0-9]+$"; "")] | unique | join(",")')
+[ "$ups" = "$(printf '%s\n' "$(ip_of m1)" "$(ip_of m2)" | LC_ALL=C sort | paste -sd, -)" ] || die "lf traffic on the edge names both servers (got $ups)"
+pass "the edge's traffic says which server answered"
+ev=$(lf edge --stats --since 1h --json)
+jq -e '.since == 3600 and .healthcheck.interval != null and ([.servers[].requests.count > 0] | all)' >/dev/null <<<"$ev" || { echo "$ev"; die "lf edge --stats counts each server's requests"; }
+pass "lf edge --stats counts what each server answered"
+[ "$(jq -r '[.servers[].name] | join(",")' <<<"$ev")" = m1,m2 ] || die "lf edge --json lists both"
+lf edge m2=off -y >/dev/null 2>&1 || die "lf edge m2=off"
+answers_become 1 || die "m2 off: one server answers"
+{ ! lf edge m1=off -y >"$WORK/edg.log" 2>&1 && has -- "--force" "$WORK/edg.log"; } || die "the last server on needs --force"
+lf edge m2=on -y >/dev/null 2>&1 || die "lf edge m2=on"
+pass "lf edge turns a server off and on, never the last one without --force"
+# The health check takes a stopped server out; the other keeps answering.
+docker exec "$NAME-m2" sh -c 'docker stop $(docker ps -q --filter label=com.docker.compose.project=edg)' >/dev/null
+for _ in $(seq 1 20); do lf edge --json | jq -e '.servers[] | select(.name == "m2") | .healthy == false' >/dev/null && break; sleep 1; done
+codes=$(for _ in 1 2 3 4 5 6; do HTTPS_PORT=$M3_HTTPS code edg.test; echo; done | sort -u | tr -d '\n')
+[ "$codes" = 200 ] || die "with m2 down the edge answers from m1 (got $codes)"
+docker exec "$NAME-m2" sh -c 'docker start $(docker ps -aq --filter label=com.docker.compose.project=edg)' >/dev/null
+pass "the edge's health check takes a stopped server out"
+# A deploy drains each server while it switches: a client asking all the while gets no error.
+edg_app v2
+( while [ ! -e "$WORK/edg.done" ]; do HTTPS_PORT=$M3_HTTPS code edg.test; echo; sleep 0.2; done ) >"$WORK/edg.codes" &
+LOOP=$!
+lf deploy -y >"$WORK/edg.log" 2>&1 || { touch "$WORK/edg.done"; cat "$WORK/edg.log"; die "group deploy behind the edge"; }
+touch "$WORK/edg.done"; wait $LOOP
+{ lf history -s m3 --json | has "edge edg: drain m1" && lf history -s m3 --json | has "edge edg: drain m2"; } || die "the deploy takes each server out of the edge"
+bad=$(grep -cv '^200$' "$WORK/edg.codes" || true)
+[ "$bad" = 0 ] || { sort "$WORK/edg.codes" | uniq -c; die "requests failed during the deploy behind the edge"; }
+HTTPS_PORT=$M3_HTTPS expect edg.test / "edg v2"
+[ "$(lf edge --json | jq -r '[.servers[] | select(.drain or .off)] | length')" = 0 ] || die "both back on the edge"
+pass "a group deploy drains each server: $(wc -l <"$WORK/edg.codes" | tr -d ' ') requests, no error"
+# The web UI's group view reads the same: the group with its edge, and the edge's traffic per server.
+start_ui ui-edge
+curl -s -c "$JAR" -o /dev/null "$UI/login?t=$(cat "$LANDFALL_CONFIG_DIR/ui-token")"
+gv=$(curl -s -b "$JAR" "$UI/api/group/edg")
+[ "$(jq -r '[.edge.server, (.edge.view.servers | map(.name) | join(","))] | join(" ")' <<<"$gv")" = "m3 m1,m2" ] || { echo "$gv"; die "ui reads the group with its edge"; }
+{ curl -s -b "$JAR" "$UI/api/servers/m3/traffic?since=1h" | jq -e '[.hosts[] | select(.host == "edg.test") | .upstreams[]?] | length > 0' >/dev/null; } \
+  || die "ui reads the edge's traffic per server"
+# The same group view in a browser: its edge card, and which servers each dialog's command goes to.
+node "$ROOT/test/e2e/group-view.mjs" "$UI" "$(cat "$LANDFALL_CONFIG_DIR/ui-token")" edg m3 || die "the group view in a browser"
+kill "$UI_PID"; wait "$UI_PID" 2>/dev/null || true; UI_PID=
+pass "the web UI reads the group, its edge and which server answered"
+lf edge rm -y >/dev/null 2>&1 || die "lf edge rm"
+for _ in $(seq 1 20); do [ "$(HTTPS_PORT=$M3_HTTPS code edg.test)" = 404 ] && break; sleep 1; done
+[ "$(HTTPS_PORT=$M3_HTTPS code edg.test)" = 404 ] || die "edge rm stops routing edg"
+[ "$(jq -r '.edge // empty' .landfall.json)" = "" ] || { cat .landfall.json; die "edge rm forgets the edge in .landfall.json"; }
+pass "lf edge rm takes the edge away"
+lf sites rm edg -y >/dev/null 2>&1 || die "remove edg"
+lf server rm m3 -y >/dev/null 2>&1 || true
+docker rm -fv "$NAME-m3" >/dev/null 2>&1 || true
+ssh-keygen -R "[127.0.0.1]:$M3_SSH" -f "$WORK/known_hosts" >/dev/null 2>&1 || true
+fi
+
+if want pin; then echo "== pin: a service that runs only on the group's primary"
+mkdir -p "$WORK/pin" && cd "$WORK/pin"
+# db keeps its data in a volume on m1; web runs on both servers and reaches db by its name.
+cat > compose.yaml <<'EOF2'
+services:
+  web:
+    image: busybox:1.37
+    command: sh -c "mkdir -p /www && echo pin web > /www/index.html && httpd -f -p 8000 -h /www"
+    x-landfall: { port: 8000, tls: lb }
+  db:
+    image: busybox:1.37
+    command: sh -c "httpd -f -p 5000 -h /data"
+    volumes: [data:/data]
+    x-landfall: { server: primary, expose: [5000] }
+volumes:
+  data:
+EOF2
+echo '{"servers":["m1","m2"]}' > .landfall.json
+lf server config m1 --private-ip none >/dev/null 2>&1 || die "forget m1's private ip"
+{ ! lf deploy -d pin.test -y >"$WORK/pin.log" 2>&1 && has "lf server config m1 --private-ip" "$WORK/pin.log"; } || { cat "$WORK/pin.log"; die "a pin needs the primary's private address"; }
+for n in m1 m2; do lf server config "$n" --private-ip "$(ip_of $n)" >/dev/null 2>&1 || die "private ip of $n"; done
+lf deploy -d pin.test -y >"$WORK/pin.log" 2>&1 || { cat "$WORK/pin.log"; die "deploy pin to the group"; }
+has "pulling on m2 by digest" "$WORK/pin.log" || { cat "$WORK/pin.log"; die "m2 pulls by the digests m1 got"; }
+for n in m1 m2; do docker exec "$NAME-$n" grep -q 'image: "busybox@sha256:' /opt/landfall/sites/pin/current/compose.override.yaml || die "$n runs busybox by the digest m1 got"; done
+both pin.test / "pin web"
+pinned() { docker exec "$NAME-$1" docker ps -q --filter label=com.docker.compose.project=pin --filter "label=com.docker.compose.service=$2"; }
+{ [ -n "$(pinned m1 db)" ] && [ -z "$(pinned m2 db)" ]; } || die "db runs on m1 only"
+docker exec "$NAME-m1" sh -c "docker exec $(pinned m1 db) sh -c 'echo shared > /data/index.html'"
+for n in m1 m2; do
+  got=$(docker exec "$NAME-$n" sh -c "docker exec \$(docker ps -q --filter label=com.docker.compose.project=pin --filter label=com.docker.compose.service=web | head -1) wget -qO- http://db:5000/")
+  [ "$got" = shared ] || die "web on $n reads db on m1 (got $got)"
+done
+pass "a pinned service runs on the primary; web on both servers reaches it by its name"
+{ ! lf scale pin db=2 -y >"$WORK/pin.log" 2>&1 && has "pinned to m1" "$WORK/pin.log"; } || { cat "$WORK/pin.log"; die "scale refuses more than one pinned container"; }
+pass "lf scale refuses to run a pinned service more than once"
+lf sites rm pin -y >/dev/null 2>&1 || die "remove pin"
+fi
+
+cd "$WORK"
+for n in m1 m2; do
+  lf server rm "$n" -y >/dev/null 2>&1 || true
+  docker rm -fv "$NAME-$n" >/dev/null 2>&1 || true
+  ssh-keygen -R "[127.0.0.1]:$(ssh_of $n)" -f "$WORK/known_hosts" >/dev/null 2>&1 || true
+done
+fi
+
+if want network; then echo "== network: WireGuard between two servers"
+# Ubuntu boxes with systemd: wg-quick@ needs it. Both are reached at 127.0.0.1, so each names the other's
+# endpoint wrong and no handshake happens here; the check is that the interfaces, keys and journal are right.
+W1_SSH=${W1_SSH:-2232} W2_SSH=${W2_SSH:-2233}
+docker build -q -t landfall-e2e-tenants "$ROOT/test/e2e/ubuntu" >/dev/null
+for n in w1 w2; do
+  p=$W1_SSH; [ $n = w2 ] && p=$W2_SSH
+  docker rm -fv "$NAME-$n" >/dev/null 2>&1 || true
+  docker run -d --name "$NAME-$n" --privileged --cgroupns=private -p "$p:22" -e AUTHORIZED_KEY="$(cat "$WORK/key.pub")" landfall-e2e-tenants >/dev/null
+  for _ in $(seq 1 60); do ssh-keyscan -p "$p" 127.0.0.1 >/dev/null 2>&1 && break; sleep 1; done
+  lf server add $n --host 127.0.0.1 --port "$p" --user root -i "$WORK/key" </dev/null >"$WORK/net.log" 2>&1 || { cat "$WORK/net.log"; die "server add $n"; }
+done
+wg_on() { docker exec "$NAME-$1" wg show lf-lan "${@:2}"; }
+lf network add lan w1 w2 >"$WORK/net.log" 2>&1 || { cat "$WORK/net.log"; die "network add"; }
+for n in w1 w2; do
+  docker exec "$NAME-$n" systemctl is-active --quiet wg-quick@lf-lan || die "wg-quick@lf-lan runs on $n"
+  docker exec "$NAME-$n" grep -q PrivateKey /etc/wireguard/lf-lan.conf && die "the file on $n holds no private key"
+  [ "$(wg_on $n peers | wc -l)" -eq 1 ] || die "$n has the other server as its one peer"
+done
+[ "$(wg_on w1 public-key)" = "$(docker exec "$NAME-w2" sed -n 's/^PublicKey = //p' /etc/wireguard/lf-lan.conf)" ] || die "w2 knows w1's public key"
+lf network lan --json | jq -e '[.servers[] | .up] == [true, true]' >/dev/null || die "lf network lan: both up"
+[ "$(jq -r .servers.w1.privateIp "$LANDFALL_CONFIG_DIR/config.json")" = 10.77.0.1 ] || die "w1's private address is its network address"
+pass "network add: wg-quick up on both, each the other's peer, keys stayed on the servers"
+
+lf network rm lan w2 -y >"$WORK/net.log" 2>&1 || { cat "$WORK/net.log"; die "network rm"; }
+for n in w1 w2; do docker exec "$NAME-$n" test -e /etc/wireguard/lf-lan.key && die "the key on $n is gone"; done
+lf network --json | jq -e 'length == 0' >/dev/null || die "a network of one server is removed"
+lf undo -s w1 -y >"$WORK/net.log" 2>&1 || { cat "$WORK/net.log"; die "undo on w1"; }
+docker exec "$NAME-w1" systemctl is-active --quiet wg-quick@lf-lan || die "lf undo brings the network back on w1"
+pass "network rm: both left, lf undo brings it back"
+docker rm -fv "$NAME-w1" "$NAME-w2" >/dev/null 2>&1 || true
+fi
+
 if want fresh; then echo "== fresh server with password"
 FRESH_PORT=${FRESH_PORT:-2223}
 docker rm -fv "$NAME-fresh" >/dev/null 2>&1 || true
 docker run -d --privileged --name "$NAME-fresh" -p "$FRESH_PORT:22" -e ROOT_PASSWORD=hunter2 landfall-e2e >/dev/null
 for _ in $(seq 1 30); do docker exec "$NAME-fresh" docker info >/dev/null 2>&1 && break; sleep 1; done
+preload "$NAME-fresh"
 # Things setup must not break: a password user and a service on port 80.
 docker exec "$NAME-fresh" sh -c 'adduser -D alice && echo alice:pw | chpasswd' >/dev/null 2>&1
 docker exec -d "$NAME-fresh" nc -lk -p 80
@@ -1310,6 +1622,7 @@ docker run -d --name "$NAME-tn" --privileged --cgroupns=private \
   -v /var/lib/docker -v /var/lib/containerd -v /opt/landfall/tenants -p "$TN_SSH:22" -p "$TN_HTTPS:443" \
   -e AUTHORIZED_KEY="$(cat "$WORK/key.pub")" landfall-e2e-tenants >/dev/null
 for _ in $(seq 1 60); do docker exec "$NAME-tn" docker info >/dev/null 2>&1 && ssh-keyscan -p "$TN_SSH" 127.0.0.1 >/dev/null 2>&1 && break; sleep 1; done
+preload "$NAME-tn"
 tn() { docker exec "$NAME-tn" "$@"; }
 as() { ssh -F "$LANDFALL_SSH_CONFIG" -o BatchMode=yes "$@"; }
 tdocker() { local u=$1; shift; as "$u" "docker -H unix:///run/user/\$(id -u)/docker.sock $*"; }

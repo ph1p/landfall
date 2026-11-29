@@ -37,3 +37,6 @@ export const wantedReplicas = (meta: Pick<SiteMeta, "scale">, s: Service) => met
 
 /** A row that uses replicas, rolling deploys or a split: worth showing. */
 export const scales = (r: Pick<ScaleRow, "replicas" | "update" | "split">) => r.replicas !== 1 || r.update === "rolling" || !!r.split;
+
+/** The comment on a service's count in compose.override.yaml that autoscale.sh changes in place. */
+export const autoscaleComment = (service: string) => `# lf autoscale ${service}`;

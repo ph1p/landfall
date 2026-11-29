@@ -180,4 +180,62 @@ describe("infraGraph", () => {
     expect(g.nodes.find((n) => n.id === "server:down")).toMatchObject({ health: "down", sub: "cannot read it" });
     expect(edge(g, "machine", "server:down")?.health).toBe("down");
   });
+
+  it("links the same site on the servers of its group, and not on a server that left it", () => {
+    const on = (name: string, servers: string[]): ServerInput => ({
+      name,
+      target: name,
+      reach: "ok",
+      overview: overview({ sites: [site("blog", { meta: { name: "blog", volumes: [], group: { servers } } as never })] }),
+    });
+    const g = infraGraph([on("a", ["a", "b"]), on("b", ["a", "b"]), on("c", ["c"])], []);
+    expect(g.edges.filter((e) => e.kind === "group").map((e) => e.id)).toEqual(["group:site:a:blog>site:b:blog"]);
+    expect(g.nodes.find((n) => n.id === "site:a:blog")?.sub).toContain("group");
+  });
+
+  it("links a site's copies on the other servers to the service pinned to one of them", () => {
+    const release = {
+      id: "1",
+      at: "",
+      services: [
+        { name: "web", networks: [] },
+        { name: "db", networks: [], pin: { server: "a", expose: [5432] } },
+      ],
+    };
+    const on = (name: string, services: string[]): ServerInput => ({
+      name,
+      target: name,
+      reach: "ok",
+      overview: overview({
+        sites: [
+          site("blog", {
+            meta: { name: "blog", volumes: [], current: "1", releases: [release], group: { servers: ["a", "b"], self: name, ips: { a: "10.0.0.2" } } } as never,
+            services: services.map((x) => ({ service: x, container: `blog-${x}-1`, status: "Up 2 hours" })),
+          }),
+        ],
+      }),
+    });
+    const g = infraGraph([on("a", ["web", "db"]), on("b", ["web"])], []);
+    expect(g.edges.filter((e) => e.kind === "pin").map((e) => e.id)).toEqual(["pin:site:b:blog>service:a:blog:db"]);
+  });
+
+  it("links an edge's Traefik to the site's copies it sends requests to; off ones grey", () => {
+    const on = (name: string): ServerInput => ({
+      name,
+      target: name,
+      reach: "ok",
+      overview: overview({ sites: [site("blog", { meta: { name: "blog", volumes: [], group: { servers: ["a", "b"] } } as never })] }),
+    });
+    const servers = [
+      { name: "a", ip: "10.0.0.2", weight: 1 },
+      { name: "b", ip: "10.0.0.3", weight: 1, off: true as const },
+      { name: "gone", ip: "10.0.0.4", weight: 1 },
+    ];
+    const e: ServerInput = { name: "e", target: "e", reach: "ok", overview: overview({ edges: [{ site: "blog", hosts: ["blog.test"], servers }] }) };
+    const g = infraGraph([e, on("a"), on("b")], []);
+    expect(g.edges.filter((x) => x.kind === "edge").map((x) => [x.id, x.health])).toEqual([
+      ["edge:proxy:e>site:a:blog", "up"],
+      ["edge:proxy:e>site:b:blog", ""],
+    ]);
+  });
 });

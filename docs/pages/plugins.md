@@ -473,4 +473,4 @@ blocks with `--json`.
 ### More examples
 
 The built-in plugins in [`src/plugins/`](https://github.com/ph1p/landfall/tree/main/src/plugins) use the same API.
-`fail2ban.ts` changes a server and journals it. `trivy.ts` keeps data per server and asks before a large download.
+`fail2ban/` changes a server and journals it. `trivy.ts` keeps data per server and asks before a large download.

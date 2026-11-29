@@ -3,6 +3,7 @@ import type { Server } from "../../src/core/lib/config";
 
 const servers: Record<string, Server> = {
   admin: { host: "admin.example" } as Server,
+  admin2: { host: "admin2.example" } as Server,
   shared: { host: "shared.example", tenant: { uid: 1001, root: "/home/t/landfall", port: 8081 } } as Server,
 };
 
@@ -10,16 +11,28 @@ vi.mock("../../src/core/lib/config", async (orig) => ({
   ...(await orig<typeof import("../../src/core/lib/config")>()),
   resolveServer: (name: string) => ({ name, server: servers[name] }),
 }));
+vi.mock("../../src/core/lib/project", async (orig) => ({
+  ...(await orig<typeof import("../../src/core/lib/project")>()),
+  tenantIn: (names: string[]) => names.find((n) => servers[n]?.tenant),
+}));
 vi.mock("../../src/core/views/views", async (orig) => ({
   ...(await orig<typeof import("../../src/core/views/views")>()),
   firewallView: async () => ({ rules: [] }),
+}));
+
+vi.mock("../../src/core/views/group", async (orig) => ({
+  ...(await orig<typeof import("../../src/core/views/group")>()),
+  knownGroups: () => [
+    { site: "blog", servers: ["admin", "admin2"], path: "/p/blog" },
+    { site: "mixed", servers: ["admin", "shared"], path: "/p/mixed" },
+  ],
 }));
 
 const { READS, api } = await import("../../src/ui/server/api");
 const { SECTIONS, TENANT_SECTIONS, URLS, showSection } = await import("../../src/ui/app/lib/sections");
 const { CAPS, tenantCaps } = await import("../../src/core/server/facts");
 
-const DENY = ["firewall", "users", "system", "updates", "tenants"];
+const DENY = ["firewall", "networks", "users", "system", "updates", "tenants"];
 
 describe("ui server reads", () => {
   test("only the admin's views are closed to tenants", () => {
@@ -40,6 +53,15 @@ describe("ui server reads", () => {
     const a = await get(["servers", "admin", "firewall"]);
     expect(a.status).toBe(200);
     expect(await a.json()).toEqual({ rules: [] });
+  });
+
+  test("a group read: only a known group, and none with a tenant login", async () => {
+    const none = await get(["group", "nope"]);
+    expect(none.status).toBe(404);
+    expect((await none.json()).error).toMatch(/^no group named nope/);
+    const mixed = await get(["group", "mixed"]);
+    expect(mixed.status).toBe(403);
+    expect((await mixed.json()).error).toBe("shared is a tenant login, which reads one server at a time");
   });
 
   test("an unknown route is still not found", async () => {

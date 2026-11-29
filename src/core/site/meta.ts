@@ -48,6 +48,15 @@ export interface Service {
   update?: "rolling";
   /** x-landfall.match: requests with this cookie or header go to this member of a traffic split, whatever the weights. */
   match?: Match;
+  /** x-landfall.tls: lb. A load balancer in front ends TLS: the router listens on web (port 80) and asks for no certificate. */
+  tls?: "lb";
+  /** x-landfall.drain: the seconds an edge waits for a server's open requests before a group deploy switches it. */
+  drain?: number;
+  /**
+   * x-landfall.server: in a group it runs on that server only (the primary, which switches first), published on its
+   * private address at these ports. The other servers run none of it and reach it by its name at that address.
+   */
+  pin?: { server: string; expose: number[] };
 }
 
 /** Each a name=value pair; a request that has either one matches. */
@@ -111,6 +120,10 @@ export interface Release {
   landfall?: string;
   /** package.json's server hooks as deployed: rollback and removal run the ones of the release they leave or reach. */
   hooks?: ReleaseHooks;
+  /** A group deploy's run id (lf undo <run>): the same on every server it went to. */
+  run?: string;
+  /** A group deploy's pulled images, by service, as the primary got them (repo@sha256:…): every server runs these. */
+  digests?: Record<string, string>;
 }
 
 /** "a1b2c3d4e5f6 main, uncommitted changes" for a release deployed from git. */
@@ -131,6 +144,14 @@ export interface AutodeploySetting {
   url: string;
   /** The project's folder in the repository; "" for its root. */
   dir: string;
+}
+
+export interface AutoscaleRule {
+  /** Fewest and most containers. */
+  min: number;
+  max: number;
+  /** CPU per container it aims for, in percent of one core (docker stats): 70. */
+  cpu: number;
 }
 
 /** What the site was deployed from: static, image and dockerfile get a generated compose.yaml. */
@@ -164,6 +185,19 @@ export interface SiteMeta {
   weights?: Record<string, number>;
   /** lf autodeploy: the server's crontab runs autodeploy.sh, which deploys new commits of the rule's branch or tags. */
   autodeploy?: AutodeploySetting;
+  /** lf autoscale, per service: the server's crontab runs autoscale.sh, which keeps `scale` between min and max by CPU. */
+  autoscale?: Record<string, AutoscaleRule>;
+  /**
+   * The group the site was last deployed or synced to, as \`lf deploy\` named its servers. \`left\`: servers that were in it
+   * before; \`lf sites info\` checks them for a copy of the site that still runs. A deploy to one server (no --partial) drops it.
+   */
+  group?: {
+    servers: string[];
+    left?: string[];
+    /** With a pinned service: this server's name, and the private address of the server each pin runs on. */
+    self?: string;
+    ips?: Record<string, string>;
+  };
   createdAt: string;
   updatedAt: string;
 }

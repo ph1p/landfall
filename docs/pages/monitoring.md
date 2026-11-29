@@ -1,5 +1,7 @@
 # Traffic, certificates and checks
 
+See how your sites are used and whether they answer. Traffic comes from Traefik's access log on the server. Checks run from your machine.
+
 ```sh
 lf traffic                          # last 24h per site: requests, 4xx/5xx, median and 95% response time, bytes sent
 lf traffic blog --since 1h          # one site (or a host): requests per minute, busiest paths, failing requests, clients

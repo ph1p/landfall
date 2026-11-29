@@ -1,10 +1,12 @@
 import { defineCommand, serverOpt } from "../cmd";
-import { serverTarget } from "../target";
+import { groupTarget, serverTarget } from "../target";
+import { effectiveSsh } from "../../core/ssh/sshconfig";
+import type { Server } from "../../core/lib/config";
 import { DOMAIN } from "../../core/lib/config";
 import { bytes } from "../../core/server/facts";
 import { ms } from "../../core/lib/format";
 import { overview } from "../../core/server/overview";
-import { CERT_DAYS_BAD, certs, checkUrl, type Cert, type Check } from "../../core/traefik/certs";
+import { CERT_DAYS_BAD, certs, checkUrl, type Cert, type Certs, type Check } from "../../core/traefik/certs";
 import { parseSince, spanLabel, traffic } from "../../core/traefik/traffic";
 import { ACCESS_LOG_HINT, accessLogIssue, siteTraffic, type Detail, type Summary, type Traffic } from "../../core/traefik/traffic-merge";
 import { c, fail, info, table, warn, printJson } from "../../core/lib/term";
@@ -62,6 +64,7 @@ function printDetail(d: Detail, what: string, f2bWeb = false) {
 export const trafficCmd = defineCommand({
   name: "traffic",
   tenant: true,
+  group: "read",
   args: "[site]",
   summary: "Show requests, errors, response times, busiest paths and clients from Traefik's access log.\nWith a site (or a domain), only its requests.",
   options: {
@@ -69,48 +72,53 @@ export const trafficCmd = defineCommand({
     since: { type: "string", desc: "how far back: 30m, 24h, 7d (up to what the container log still holds)", default: "24h" },
     json: { type: "boolean", desc: "machine-readable output" },
   },
-  async run([site], o) {
+  async load([site], o) {
     const { name, server } = serverTarget(o);
     const secs = parseSince(o.since);
     const t = await traffic(server, secs);
     if (!t.proxy) fail(`no traefik on ${name} (lf traefik setup)`);
-    const one = site ? siteTraffic(t, site) : null;
-    if (o.json) return void printJson(site ? siteTrafficView(t, site) : t);
-    // A log landfall cannot read: say why, and how to fix it, before "no requests".
-    const problem = accessLogProblem(t, name, o.server ? ` -s ${name}` : "");
-    if (problem) {
-      warn(problem);
-      if (t.format !== "json") return;
-    }
-    const span = spanLabel(secs);
-    if (t.format === "none") {
-      return info(
-        `no requests on ${name} in the last ${span}${t.accessLog === "unknown" && t.own ? c.dim(` (or its traefik has no access log: ${ACCESS_LOG_HINT})`) : ""}`,
-      );
-    }
-    // The container log is capped (lf log-limit): it may not reach back the whole span.
-    const short = t.from && new Date(t.from).getTime() - (Date.now() - secs * 1000) > (t.bucket === "hour" ? 3_600_000 : 60_000) * 2;
-    console.log(`${c.bold(name)}${c.dim(` · last ${span}${short ? ` · the log reaches back to ${new Date(t.from!).toLocaleString()}` : ""}`)}`);
-    if (site) {
-      if (!one) fail(`no requests for "${site}" on ${name} in the last ${span}`);
-      return printDetail(one!, t.bucket, t.f2bWeb);
-    }
-    const other = t.hosts.filter((h) => !h.site);
-    table([
-      ["site", "requests", "4xx", "5xx", "p50", "p95", "sent"].map(c.dim),
-      ...t.sites.map((s) => [c.bold(s.site), ...classCells(s)]),
-      ...other.slice(0, 8).map((h) => [c.dim(h.host), ...classCells(h)]),
-      ...(other.length > 8 ? [[c.dim(`${other.length - 8} more hosts`), ...classCells(mergeSummary(other.slice(8)))]] : []),
-      [c.dim("total"), ...classCells(t.total)],
-    ]);
-    console.log(`\n${c.dim(`requests per ${t.bucket}`)}  ${sparkline(t.total.series)}`);
-    if (t.total.errors.length) {
-      console.log(`\n${c.bold("Errors")}`);
-      table(t.total.errors.slice(0, 5).map((e) => [num(e.count), e.status >= 500 ? c.red(String(e.status)) : c.yellow(String(e.status)), e.path]));
-    }
-    console.log(c.dim(`\nlf traffic <site> for its paths, errors and clients`));
+    if (o.json) return () => printJson(site ? siteTrafficView(t, site) : t);
+    return () => printTraffic(t, name, site, secs, o.server ? ` -s ${name}` : "");
   },
 });
+
+/** lf traffic's text: one server's log, or one site's part of it. */
+function printTraffic(t: Traffic, name: string, site: string | undefined, secs: number, sflag: string) {
+  const one = site ? siteTraffic(t, site) : null;
+  // A log landfall cannot read: say why, and how to fix it, before "no requests".
+  const problem = accessLogProblem(t, name, sflag);
+  if (problem) {
+    warn(problem);
+    if (t.format !== "json") return;
+  }
+  const span = spanLabel(secs);
+  if (t.format === "none") {
+    return info(
+      `no requests on ${name} in the last ${span}${t.accessLog === "unknown" && t.own ? c.dim(` (or its traefik has no access log: ${ACCESS_LOG_HINT})`) : ""}`,
+    );
+  }
+  // The container log is capped (lf log-limit): it may not reach back the whole span.
+  const short = t.from && new Date(t.from).getTime() - (Date.now() - secs * 1000) > (t.bucket === "hour" ? 3_600_000 : 60_000) * 2;
+  console.log(`${c.bold(name)}${c.dim(` · last ${span}${short ? ` · the log reaches back to ${new Date(t.from!).toLocaleString()}` : ""}`)}`);
+  if (site) {
+    if (!one) fail(`no requests for "${site}" on ${name} in the last ${span}`);
+    return printDetail(one!, t.bucket, t.f2bWeb);
+  }
+  const other = t.hosts.filter((h) => !h.site);
+  table([
+    ["site", "requests", "4xx", "5xx", "p50", "p95", "sent"].map(c.dim),
+    ...t.sites.map((s) => [c.bold(s.site), ...classCells(s)]),
+    ...other.slice(0, 8).map((h) => [c.dim(h.host), ...classCells(h)]),
+    ...(other.length > 8 ? [[c.dim(`${other.length - 8} more hosts`), ...classCells(mergeSummary(other.slice(8)))]] : []),
+    [c.dim("total"), ...classCells(t.total)],
+  ]);
+  console.log(`\n${c.dim(`requests per ${t.bucket}`)}  ${sparkline(t.total.series)}`);
+  if (t.total.errors.length) {
+    console.log(`\n${c.bold("Errors")}`);
+    table(t.total.errors.slice(0, 5).map((e) => [num(e.count), e.status >= 500 ? c.red(String(e.status)) : c.yellow(String(e.status)), e.path]));
+  }
+  console.log(c.dim(`\nlf traffic <site> for its paths, errors and clients`));
+}
 
 /** Why lf traffic shows nothing from this proxy's access log, and the command or edit that fixes it. */
 function accessLogProblem(t: Traffic, name: string, sflag: string): string | undefined {
@@ -145,42 +153,48 @@ function certCell(x?: Cert) {
 export const certsCmd = defineCommand({
   name: "certs",
   tenant: true,
+  group: "read",
   summary: "Show each site domain's HTTPS certificate: when it expires, who issued it, and why getting one failed.",
   options: {
     server: serverOpt,
     since: { type: "string", desc: "how far back to look for certificate errors", default: "7d" },
     json: { type: "boolean", desc: "machine-readable output" },
   },
-  async run(_, o) {
+  async load(_, o) {
     const { name, server } = serverTarget(o);
     const r = await certs(server, parseSince(o.since));
-    if (o.json) return void printJson(r);
+    if (o.json) return () => printJson(r);
     if (!r.proxy) fail(`no traefik on ${name} (lf traefik setup)`);
-    if (r.domains.length) {
-      table([
-        ["domain", "site", "certificate", "expires", "issuer"].map(c.dim),
-        ...r.domains.map((d) => [
-          d.domain,
-          c.dim(d.site ?? `→ ${d.redirect}`),
-          certCell(d.cert),
-          d.cert ? d.cert.expires.slice(0, 10) : "",
-          c.dim(d.cert?.issuer ?? ""),
-        ]),
-      ]);
-      for (const d of r.domains.filter((d) => d.error && (!d.cert || d.cert.days < 30)))
-        warn(`${d.domain}: ${d.error!.error}${d.error!.at ? c.dim(` (${new Date(d.error!.at).toLocaleString()})`) : ""}`);
-    } else info(`no site domains on ${name}`);
-    const used = new Set(r.domains.map((d) => d.cert));
-    const rest = r.certs.filter((x) => !used.has(x));
-    if (rest.length) {
-      console.log(`\n${c.bold("Other certificates")}`);
-      table(rest.map((x) => [x.domains.join(" "), certCell(x), c.dim(x.path ?? "acme.json")]));
-    }
-    const loose = r.errors.filter((e) => !e.domains.some((d) => r.domains.some((x) => x.domain === d))).slice(-3);
-    for (const e of loose) warn(`${e.domains.join(" ") || "acme"}: ${e.error}`);
-    if (r.denied.length) warn(`${r.denied.join(", ")} needs root to read: ${name}'s login has no passwordless sudo`);
+    return () => printCerts(r, name);
   },
 });
+
+/** lf certs's text: each site domain's certificate, then the others and the errors. */
+function printCerts(r: Certs, name: string) {
+  if (r.domains.length) {
+    table([
+      ["domain", "site", "certificate", "expires", "issuer"].map(c.dim),
+      ...r.domains.map((d) => [
+        d.domain,
+        c.dim(d.site ?? `→ ${d.redirect}`),
+        certCell(d.cert),
+        d.cert ? d.cert.expires.slice(0, 10) : "",
+        c.dim(d.cert?.issuer ?? ""),
+      ]),
+    ]);
+    for (const d of r.domains.filter((d) => d.error && (!d.cert || d.cert.days < 30)))
+      warn(`${d.domain}: ${d.error!.error}${d.error!.at ? c.dim(` (${new Date(d.error!.at).toLocaleString()})`) : ""}`);
+  } else info(`no site domains on ${name}`);
+  const used = new Set(r.domains.map((d) => d.cert));
+  const rest = r.certs.filter((x) => !used.has(x));
+  if (rest.length) {
+    console.log(`\n${c.bold("Other certificates")}`);
+    table(rest.map((x) => [x.domains.join(" "), certCell(x), c.dim(x.path ?? "acme.json")]));
+  }
+  const loose = r.errors.filter((e) => !e.domains.some((d) => r.domains.some((x) => x.domain === d))).slice(-3);
+  for (const e of loose) warn(`${e.domains.join(" ") || "acme"}: ${e.error}`);
+  if (r.denied.length) warn(`${r.denied.join(", ")} needs root to read: ${name}'s login has no passwordless sudo`);
+}
 
 const isDomain = (s: string) => s.includes(".") && DOMAIN.test(s.toLowerCase());
 
@@ -191,32 +205,55 @@ export const checkCmd = defineCommand({
   summary:
     "Request each site over HTTPS from this machine: status, response time and days left on the certificate.\nExits 1 when one fails: use it from cron or CI.",
   options: {
-    server: serverOpt,
+    server: { ...serverOpt, desc: "server name or ssh alias; several (a,b) check each server of a group by its address" },
     resolve: { type: "string", desc: "connect to this ip[:port] instead of what DNS says (test before DNS points here)" },
     json: { type: "boolean", desc: "machine-readable output" },
   },
   async run(args, o) {
     // Domains need no server: lf check example.com works anywhere.
-    let targets = args.filter(isDomain).map((domain) => ({ domain, site: undefined as string | undefined }));
+    const domains = args.filter(isDomain);
     const sites = args.filter((a) => !isDomain(a));
-    if (!args.length || sites.length) {
-      const { name, server } = serverTarget(o);
+    // A group: every domain once per server, sent to that server's address, whatever DNS says.
+    const group = !args.length || sites.length || o.server?.includes(",") ? groupTarget(o.server) : undefined;
+    if (group && o.resolve) fail("--resolve sends every request to one address: with several servers, each gets its own");
+    type Target = { domain: string; site?: string; server?: string; resolve?: string };
+    let targets: Target[] = domains.map((domain) => ({ domain, resolve: o.resolve }));
+    const forServer = async (name: string, server: Server, resolve?: string): Promise<Target[]> => {
       const ov = await overview(server);
       for (const s of sites) if (!ov.sites.some((x) => x.meta.name === s)) fail(`no site "${s}" on ${name}. See \`lf ls\``);
       const pick = ov.sites.filter((x) => !sites.length || sites.includes(x.meta.name));
-      targets = [...targets, ...pick.flatMap((x) => x.domains.filter((d) => !d.startsWith("*.")).map((domain) => ({ domain, site: x.meta.name })))];
+      return pick.flatMap((x) => x.domains.filter((d) => !d.startsWith("*.")).map((domain) => ({ domain, site: x.meta.name, resolve })));
+    };
+    if (group) {
+      const each = await Promise.all(
+        group.map(async ({ name, server }) => {
+          const addr = effectiveSsh(server).hostname || server.host;
+          const own = await forServer(name, server, addr);
+          return [...domains.map((domain) => ({ domain, resolve: addr })), ...own].map((t) => ({ ...t, server: name }));
+        }),
+      );
+      targets = each.flat();
+      if (!targets.length) return info(`no site on ${group.map((g) => g.name).join(", ")} has a domain`);
+    } else if (!args.length || sites.length) {
+      const { name, server } = serverTarget(o);
+      targets = [...targets, ...(await forServer(name, server, o.resolve))];
       if (!targets.length) return info(`no site on ${name} has a domain`);
     }
     const res: Check[] = await Promise.all(
-      targets.map(async (t) => ({ ...(await checkUrl(t.domain, { resolve: o.resolve })), ...(t.site && { site: t.site }) })),
+      targets.map(async (t) => ({
+        ...(await checkUrl(t.domain, { resolve: t.resolve })),
+        ...(t.site && { site: t.site }),
+        ...(t.server && { server: t.server }),
+      })),
     );
     if (o.json) printJson(res);
     else {
       table([
-        ["", "domain", "site", "status", "time", "certificate"].map(c.dim),
+        ["", "domain", ...(group ? ["server"] : []), "site", "status", "time", "certificate"].map(c.dim),
         ...res.map((r) => [
           r.ok ? c.green("✓") : c.red("✗"),
           r.domain,
+          ...(group ? [r.server ?? ""] : []),
           c.dim(r.site ?? ""),
           r.error ? c.red(r.error) : (r.status ?? 0) >= 500 ? c.red(String(r.status)) : String(r.status),
           r.ms === undefined ? "" : r.ms > 1000 ? c.yellow(ms(r.ms)) : ms(r.ms),

@@ -25,18 +25,22 @@ This page is the contract for running `lf` unattended. For CI, see also [Deploy 
 
 | area | commands |
 |---|---|
-| sites | `ls`, `sites info`, `domains`, `env`, `secret`, `volumes`, `tunnels`, `check`, `scale`, `weight`, `refs`, `git track`, `git key`, `ci init`, `ci rm`, `autodeploy` |
+| sites | `ls`, `sites info`, `edge`, `domains`, `env`, `secret`, `volumes`, `tunnels`, `check`, `scale`, `autoscale`, `weight`, `refs`, `git track`, `git key`, `ci init`, `ci rm`, `autodeploy` |
 | servers | `server list`, `server info`, `server upgrade`, `server config`, `server domain`, `config`, `tenant ls`, `tenant rights` |
 | monitoring | `stats`, `disk`, `traffic`, `certs` |
-| system | `system`, `services`, `keys`, `users`, `swap`, `log-limit`, `security`, `firewall` |
-| maintenance | `updates`, `scan`, `prune`, `traefik status`, `traefik access-log`, `traefik strict-tls`, `redirects`, `history` |
+| system | `system`, `services`, `keys`, `users`, `swap`, `log-limit`, `security`, `firewall`, `network` |
+| maintenance | `updates`, `scan`, `prune`, `traefik status`, `traefik access-log`, `traefik strict-tls`, `traefik dns`, `traefik behind`, `redirects`, `history` |
 | plugins | `plugins`, `analytics report`, `analytics path`, `analytics events`, `analytics vitals`, `analytics funnels`, `analytics storage`, `exposure check`, `fail2ban` (alias `bans`), `trivy`, `trivy images`, `trivy files`, and `lf <plugin>` for a plugin that prints its web UI section |
 
 - `ls --others` adds containers landfall did not deploy: `{sites, others}`.
+- `edge` prints an `EdgeView`: `{site, edge, hosts, servers, healthcheck, sticky}`. `healthcheck` is `{path, interval}`, or null without one. With `--stats`, each server also has `requests` (`count`, `4xx`, `5xx`) and the view has `since` (seconds). Each server has `name`, `ip`, `weight`, `off` or `drain` when set, and `healthy` when the edge's Traefik knows it.
+- `history` on a group (`-s a,b` or `servers` in `.landfall.json`) prints a list: one history per server, each with its `server`.
+- `network` lists `{name, subnet, port, servers}`, `servers` mapping each server to its address. `network <name>` prints a `NetworkView`: each server's `ip`, `up` (null and `error` when it did not answer) and `peers`, each with `handshake` (ISO time or null), `rx` and `tx`.
 - `domains` lists the server's addresses under `ips`, and redirect hosts under `redirects`, each with `to`.
 - `redirects` lists `{server, ips, redirects}`, and `error` when the redirects file is not landfall's; each redirect has `host`, `to`, `permanent`, `path` and its DNS and HTTPS state.
 - `certs` lists each domain under `domains` with its `site`. A server redirect's host has no `site`; its `redirect` is the target.
 - `scale` and `weight` print `{site, services}`; each service has `replicas`, `source`, `update`, and `weight` and `split` in a traffic split, and `match` when it has one.
+- `autoscale` prints `{site, services, cron, log}`; each service has `min`, `max`, `cpu` and `replicas`. `cron` is missing when the crontab has no line for the site.
 - `git key` prints `{url, server, publicKey, created, added}`; with `--rm`, `{url, server, removed}`. It never prints the private key.
 - `ci init --dry-run` prints the plan: `forge`, `cli`, `name`, `repo`, `file` (from the repository's root), `here` (from this folder), `exists` (`false`, `ours` or `other`), `yaml`, `secrets` (names only), `servers`, `targets`, `loggedIn`, `runsPage`, `secretsPage`, and `fallbackBranch`, `include` and `untracked` when they apply. `ci init` prints the same, plus `secretsSet`, and `secretFiles` when it wrote the secrets to files. It never prints the private key.
 - `ci rm` prints `{repo, servers, secretsRemoved}`.
@@ -45,8 +49,12 @@ This page is the contract for running `lf` unattended. For CI, see also [Deploy 
 - `traefik status` includes `unknownHosts` when there is a container: what port 443 answers for a made-up hostname. `state` is `refused`, `default-cert` (browsers warn), `cert` (with `subject`) or `unreachable` (with `error`).
 - `traefik strict-tls` prints `{container, own, unknownHosts}`, with `unknownHosts` as in `traefik status`.
 - `traffic <site>` lists `ips`, each with `count` and `errors` (answers 400-405 outside `/_lf/`, what fail2ban's `landfall-http` jail counts). `f2bWeb` is `true` when `lf fail2ban web on` is in place, never for a tenant login.
+- Each host in `traffic` has `upstreams` when Traefik logged the backend that answered: `addr` (ip:port), `count`, `4xx` and `5xx`. On an edge, `addr` is a server of the group.
 - `fail2ban web` prints `{fail2ban, on, flood, ignore, mode, stale, jails, noIpv6}`, and `problem` when `web on` would refuse. `mode` is `bridge` or `host`; `stale` means the jails read the log of a Traefik that is gone.
+- `traefik dns` prints `{server, challenge, provider, vars}`. `challenge` is `http` or `dns`; `vars` are the variable names, never their values.
+- `traefik behind` prints `{server, behind, proxyProtocol}`. `behind` lists the trusted addresses.
 - `traefik access-log` prints `{container, own, accessLog, log}`. `log` is as in `traffic`, or `null` without a proxy.
+- `sites info` on a [group](multi-server.md) prints a `GroupSiteView`: `{site, primary, domains, tls, servers, edge?, drift, health}`. Each server has `server`, `reachable`, `release`, `state` (`missing` without the site, `unreachable` with `error`), `replicas`, `pinned` and `env` (the start of its `.env`'s sha256, `none` without one or with an empty one). `drift` lists `{kind, server, detail}`, `kind` one of `release`, `scale`, `env`, `missing`, `outside`, `edge`. A server with `outside: true` left the group but still runs the site. `health` is `ok`, `drift` or `down`. `tls` is `dns` or `lb` when every server uses it, else `http`; `edge` when an edge is in front. `edge` is `{server, view?, error?}`, with `view` an `EdgeView`, for a project with `edge` in `.landfall.json`.
 - `ls` and `sites info` add `scale` to a site that uses replicas, rolling deploys or a split: per service, its `replicas` wanted and `running`.
 - `autodeploy` prints `{site, server, enabled, every, env, rule, url, dir, last, log, cron}`. `last` is the last commit it looked at: `{sha, result, at, ref}`, `result` one of `deployed`, `deploying`, `failed`, `running`, `older`, `skipped-config`. `cron` is missing when the crontab has no line for it.
 - `refs` prints `{repo, url, envs}`. Each environment has `env`, `site`, `server`, `rule`, `ruleText`, `matching` (tags newest first, then branches), `running` (`null`: no release; missing: never deployed), `newest`, `behind` (commits), `auto` (the interval, when it [deploys itself](git.md#auto-deploy-the-server-deploys-new-commits)) and `error` when its server cannot be read.
@@ -95,6 +103,7 @@ Without a terminal landfall does not check for a newer version of itself; `LANDF
 | what is pending? | `lf updates --json`, `lf scan --json` |
 | what would prune remove? | `lf prune --dry-run --json` |
 | what did landfall change? | `lf history --json` |
+| revert a deploy to several servers | `lf undo <run id> -y` (the run id ends the deploy's output) |
 | which registries can the server pull from? | `lf registries --json` |
 | which landfall changed the server, what upgrades are pending? | `lf server upgrade --json` (changes nothing) |
 | what runs in each environment, what is newer? | `lf refs --json` (see [Git deploys](git.md)) |
@@ -110,6 +119,7 @@ Without a terminal landfall does not check for a newer version of itself; `LANDF
 - `lf users rm`, `lf users passwd`
 - `lf swap off`, `lf services restart`, plain restarts
 - `lf traefik access-log clear` (the emptied log is gone)
+- a DNS token replaced or removed by `lf traefik dns` stays valid at the provider: revoke it there
 - `lf server uninstall`
 - `lf tenant rm --purge` (the tenant's user, sites, volumes and images are deleted)
 - the packages `lf tenant add` installs on the first tenant, and `lf tenant off --remove-packages` removing them
@@ -120,7 +130,9 @@ Without a terminal landfall does not check for a newer version of itself; `LANDF
 - `lf analytics uninstall` (the collector and its files are removed; without `--keep-data` also the collected analytics)
 - `lf registry logout` (log in again with `lf registry login`)
 - `lf git key --rm` (the private key is gone: make a new one and add it to the repository again)
-- installing git or jq on the server (`lf deploy --git`, `lf autodeploy`)
+- installing `wireguard-tools` (`lf network add`)
+- installing git or jq on the server (`lf deploy --git`, `lf autodeploy`, `lf autoscale`)
+- each count `autoscale.sh` sets on its own (`lf autoscale <site> <service>=off` stops it; `lf scale` then sets the count)
 - the forge secrets `lf ci init` sets (it overwrites earlier values), and `lf ci rm` deleting them
 - whatever a plugin does without journaling it; `lf plugin add` and `lf plugin rm` change only this computer
 - a firewall rule that replaced an existing one

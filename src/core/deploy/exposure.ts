@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import { open, type FileHandle } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { loadProject, type ProjectConfig } from "../lib/config";
+import { loadProject, type ProjectConfig } from "../lib/project";
 import { fail } from "../lib/fail";
 import { isPlain } from "../site/analyze";
 import { isLoopback } from "../server/inventory";

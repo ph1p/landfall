@@ -9,10 +9,11 @@ import { BUILTIN } from "../plugins";
 import { JOB_INPUT, readJobInput } from "../core/lib/job-input";
 import { exitWithParent } from "../core/lib/job";
 import { journal, setSudoPassword } from "../core/ssh/ssh";
-import { adminOnly } from "../core/server/tenant-policy";
+import { adminOnly } from "../core/tenants/policy";
 import { askSecret, c, CliError, report, setAssumeYes } from "../core/lib/term";
 import { refreshUpdate, updateCheckOff, updateNotice } from "../core/lib/self-update";
 import { VERSION } from "../core/lib/version";
+import { runOnGroup } from "./group";
 
 function help(print: (text: string) => void = console.log) {
   const groups: [string, string[]][] = [
@@ -83,6 +84,8 @@ function help(print: (text: string) => void = console.log) {
         "traefik dashboard",
         "traefik logs",
         "traefik access-log",
+        "traefik dns",
+        "traefik behind",
         "traefik strict-tls",
         "traefik restart",
         "traefik rm",
@@ -92,6 +95,7 @@ function help(print: (text: string) => void = console.log) {
       ],
     ],
     ["Firewall", ["firewall status", "firewall enable", "firewall disable", "firewall allow", "firewall deny", "firewall update", "firewall rm"]],
+    ["Network", ["network", "network add", "network rm"]],
     [
       "Sites",
       [
@@ -115,8 +119,13 @@ function help(print: (text: string) => void = console.log) {
         "env",
         "secret",
         "scale",
+        "autoscale",
         "weight",
         "rollback",
+        "sync",
+        "edge",
+        "edge add",
+        "edge rm",
         "release rm",
         "restart",
         "stop",
@@ -168,6 +177,8 @@ function help(print: (text: string) => void = console.log) {
     `  lf history -s vps && lf undo -s vps                  ${c.dim("# what landfall changed, and revert the last of it")}`,
     "",
     c.dim("Servers are ssh targets: any ~/.ssh/config alias works as --server."),
+    c.dim("Every command takes -h (help), -y (yes to prompts), -K (ask for the sudo password once)"),
+    c.dim("and -E <env> (an environment of .landfall.json, or $LANDFALL_ENV)."),
   );
   print(lines.join("\n"));
 }
@@ -197,7 +208,7 @@ async function main(argv: string[], sudoPassword?: string): Promise<number> {
   if (values.environment !== undefined) process.env.LANDFALL_ENV = values.environment;
   journal.cmd = journalCmd(cmd, positionals, values);
   adminOnly.cmd = cmd.tenant ? undefined : cmd.name;
-  const code = await cmd.run(positionals, values, passthrough);
+  const code = await runOnGroup(cmd, positionals, values, passthrough);
   return typeof code === "number" ? code : 0;
 }
 

@@ -1,9 +1,10 @@
 import { S, http, plural, sv, tilde } from "../../lib/store";
 import { expandHost, redirectHosts } from "../../../../core/traefik/redirects";
+import { httpCert } from "../../../../core/traefik/cert-mode";
 import type { Detected, ExposureCheck, GitInfo, Redeploy } from "../../lib/types";
 import { loadGit } from "../../lib/api";
 import { run } from "../../lib/jobs";
-import { Btn, BtnGroup, cx } from "../../ui/kit";
+import { Btn, BtnGroup, Note, cx } from "../../ui/kit";
 import { allows, hasRule, namesAt, ruleText } from "../../../../core/deploy/refs";
 import { dialog, invalid, siteNameError, words, domainOk, userError, passwordError, type Values } from "../../ui/dialog";
 import { EnvTable, envUrl, NO_ENV_CHANGE, type EnvChange } from "../env";
@@ -34,15 +35,20 @@ interface DeployOpts {
 export async function deployDialog(det: Detected, o: DeployOpts = {}) {
   const p = det.project;
   const re = o.site;
-  const servers = S.state.servers.map((s) => ({ value: s.name, label: s.name }));
-  const target = o.server ?? re?.server ?? p?.server ?? defaultServer() ?? "";
+  const given = o.server ?? re?.server;
+  const target = given ?? p?.server ?? defaultServer() ?? "";
+  // A group project deploys to its servers, also from a site or a drop on one of them; else to the one target.
+  const group = p?.servers && (!given || p.servers.includes(given)) ? p.servers : target ? [target] : [];
+  /** The servers picked, in order: the first is the primary. */
+  const on = (v: Values) => v.servers as string[];
+  const at = (v: Values) => on(v)[0];
   const name = re?.name ?? o.name ?? det.name;
   const image = det.kind === "image";
   // An image deploy without a name: the image's, as blog for ghcr.io/me/blog:1.2.
   const siteName = (v: Values): string => v.name.trim() || (image ? imageName(v.image ?? "") : "");
   // A redeploy keeps the site's domains unless .landfall.json or the field names others.
   const keeps = re && !p?.domains ? re.domains : null;
-  const keeping = (v: Values) => keeps && siteName(v) === re?.name && v.server === re?.server;
+  const keeping = (v: Values) => keeps && siteName(v) === re?.name && at(v) === re?.server;
   const { fields: buildFields, argv: buildArgv, served } = buildForm(det);
   // An example's key with a value is only suggested (askable in core/site/env-vars): the CLI says it, the form leaves it out.
   const required = (det.required ?? []).filter((r) => r.example === undefined);
@@ -54,21 +60,21 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
     for (const x of d?.vars ?? []) if (x.length) has.add(x.key);
   }
   const seeds = det.seeds ?? [];
-  const sameTarget = (v: Values) => siteName(v) === name && v.server === target;
+  const sameTarget = (v: Values) => siteName(v) === name && at(v) === target;
   // A static site has no .env; the mode field, when there is one, says which it deploys as.
   const hasEnv = (v: Values) => (v.mode || (det.kind === "static" ? "static" : "node")) === "node";
   // Images to build: a compose.yaml's build: services, a Dockerfile, or the one landfall writes for an app.
   const builds = (v: Values) => hasEnv(v) && (det.kind === "compose" ? Object.values(det.analysis?.about ?? {}).some((x) => x.build) : det.kind !== "image");
   /** What the domains field deploys to, as the CLI expands it: [domains] or an error. */
   const addresses = (v: Values): [string[], string?] => {
-    const main = mainDomain(v.server);
-    const given = words(v.domains);
-    if (!given.length) return [keeping(v) ? keeps! : [siteName(v) && autoDomain(v.server, siteName(v))].filter(Boolean)];
-    const out = given.map((d) => expandHost(d, main));
-    if (out.includes(undefined)) return [[], `@ means the main domain, and ${v.server} has none`];
+    const main = mainDomain(at(v));
+    const typed = words(v.domains);
+    if (!typed.length) return [keeping(v) ? keeps! : [siteName(v) && autoDomain(at(v), siteName(v))].filter(Boolean)];
+    const out = typed.map((d) => expandHost(d, main));
+    if (out.includes(undefined)) return [[], `@ means the main domain, and ${at(v)} has none`];
     const bad = out.find((d) => !domainOk(d!));
     if (bad) return [out as string[], `Not a domain: ${bad}`];
-    return [out as string[], out.map((d) => domainTaken(v.server, d!)).find(Boolean)];
+    return [out as string[], out.map((d) => domainTaken(at(v), d!)).find(Boolean)];
   };
   const hooks = hookChoice(det.hooks?.run, DEPLOY_HOOKS, "deploy", `From ${hookSource(det.hooks?.pm).file}.`);
   // What the deploy redirects without --redirect: .landfall.json's, else the site's.
@@ -130,19 +136,22 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
         legend: "Site",
         fields: [
           {
-            row: [
-              {
-                name: "name",
-                label: "Site name",
-                value: name,
-                required: !image && "Give the site a name",
-                placeholder: image ? "the image's name" : undefined,
-                check: (x: string) => x && siteNameError(x),
-                preview: (v: Values) => !v.name.trim() && siteName(v) && `→ ${siteName(v)}`,
-                hint: re ? "Another name deploys a new site." : "",
-              },
-              { name: "server", label: "Server", type: "select", options: servers, value: target, required: "Pick a server" },
-            ],
+            name: "name",
+            label: "Site name",
+            value: name,
+            required: !image && "Give the site a name",
+            placeholder: image ? "the image's name" : undefined,
+            check: (x: string) => x && siteNameError(x),
+            preview: (v: Values) => !v.name.trim() && siteName(v) && `→ ${siteName(v)}`,
+            hint: re ? "Another name deploys a new site." : "",
+          },
+          {
+            name: "servers",
+            label: "Servers",
+            type: "custom",
+            value: group,
+            check: (x: string[]) => !x.length && "Pick a server",
+            render: (x: string[], set: (v: string[]) => void) => <ServerPicker value={x} set={set} group={p?.servers} det={det} />,
           },
         ],
       },
@@ -282,7 +291,8 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
       const n = siteName(v);
       if (!n) return invalid("name", "Give the site a name");
       if (siteNameError(n)) return invalid("name", `${n} is no site name: lowercase letters, digits and dashes`);
-      const argv = ["deploy", "-y", ...sv(v.server), "-n", n];
+      const argv = ["deploy", "-y", ...sv(on(v).join(",")), "-n", n];
+      if (partial(on(v), p?.servers)) argv.push("--partial");
       if (image) {
         const ref = v.image.trim();
         if (ref !== p?.image) argv.push("--image", ref);
@@ -291,8 +301,8 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
       if (served(v)) {
         const domains = words(v.domains);
         // The server's default would leave it unrouted though the box is unticked.
-        if (!v.noDomain && !domains.length && !p?.domains?.length && !keeping(v) && tunnelOnly(v.server))
-          return invalid("domains", `${v.server} gives new sites no domain: name one, or tick No domain`);
+        if (!v.noDomain && !domains.length && !p?.domains?.length && !keeping(v) && tunnelOnly(at(v)))
+          return invalid("domains", `${at(v)} gives new sites no domain: name one, or tick No domain`);
         argv.push(...(v.noDomain ? ["--no-domain"] : domains.flatMap((d) => ["-d", d])));
         const redirects = words(v.redirects);
         if (!v.noDomain && redirects.join(" ") !== savedRedirects)
@@ -311,9 +321,69 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
       if (o.upload || o.images) argv.push("--no-save");
       argv.push(...hooks.skip(v));
       if (source && v.source === "ref") argv.push(...refArgs(v.ref as PickedRef));
-      run(argv, { server: v.server, cwd: det.path, after: openAfter });
+      run(argv, { server: on(v).join(","), cwd: det.path, after: openAfter });
     },
   });
+}
+
+/** One server of the project's group: lf deploy --partial, which leaves the others behind. */
+const partial = (on: string[], group?: string[]) => !!group && group.length > 1 && on.length === 1 && group.includes(on[0]);
+
+/**
+ * The servers a deploy goes to, in the order picked: the first is the primary (pinned services run there).
+ * Several make a group; what lf deploy refuses for one is said before the start.
+ */
+function ServerPicker({ value, set, group, det }: { value: string[]; set: (v: string[]) => void; group?: string[]; det: Detected }) {
+  const toggle = (n: string) => set(value.includes(n) ? value.filter((x) => x !== n) : [...value, n]);
+  const several = value.length > 1;
+  // lf deploy's rule: a service with its own certificate (not tls: lb) gets it by HTTP challenge on the server DNS points at only.
+  const own = det.kind !== "compose" || !!det.analysis?.ownCerts;
+  const http = several && own ? value.filter((n) => httpCert(S.state.servers.find((s) => s.name === n)?.saved ?? {})) : [];
+  const kept = several ? (det.analysis?.groupKept ?? []) : [];
+  return (
+    <div className="grid gap-1.5">
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Servers">
+        {S.state.servers.map((s) => {
+          const i = value.indexOf(s.name);
+          return (
+            <Btn key={s.name} cls={cx("sm", i >= 0 && "primary")} aria-pressed={i >= 0} on={() => toggle(s.name)}>
+              {s.name}
+              {several && i === 0 && " · primary"}
+            </Btn>
+          );
+        })}
+      </div>
+      <span className="text-sm text-dim">
+        {several
+          ? `A group: the same site on ${value.length} servers, ${value[0]} first. lf deploy -s ${value.join(",")}`
+          : partial(value, group)
+            ? `Only ${value[0]} of ${group!.join(", ")} (--partial): the others keep the release they run; lf sync brings them in line.`
+            : "Pick more to run it on several servers."}
+      </span>
+      {http.length > 0 && (
+        <Note kind="warn">
+          {http.join(", ")} {http.length > 1 ? "get" : "gets"} certificates by HTTP challenge: only the server DNS points at would get one, so a deploy with
+          domains is refused. Put an edge in front (lf edge add), mark the routed services <code>tls: lb</code> behind your own load balancer, or set up a DNS
+          challenge under Traefik → Certificates on{" "}
+          {http.map((n, i) => (
+            <span key={n}>
+              {i > 0 && ", "}
+              <a href={`#/${encodeURIComponent(n)}/traefik`}>{n}</a>
+            </span>
+          ))}
+          .
+        </Note>
+      )}
+      {kept.length > 0 && (
+        <Note kind="warn">
+          Each server would hold its own copy, so lf deploy refuses: {kept.join("; ")}. Pin the service that owns it to the primary (
+          <code>x-landfall.server: primary</code>), keep the data outside the servers, or mark a volume <code>x-landfall: {"{ local: true }"}</code> if each
+          server may start empty.
+        </Note>
+      )}
+      {several && <span className="text-sm text-dim">A group does not autodeploy: Deploy from CI (lf ci init) writes a job that deploys every server.</span>}
+    </div>
+  );
 }
 
 /** Why the project's git rule refuses the working tree (lf deploy without --ref), if it does. */

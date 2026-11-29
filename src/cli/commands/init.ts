@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { defineCommand, serverOpt } from "../cmd";
-import { checkInt, loadProject } from "../../core/lib/config";
+import { checkInt } from "../../core/lib/config";
+import { loadProject } from "../../core/lib/project";
 import { adoptCompose, volumeName } from "../../core/site/compose-edit";
 import { currentRelease } from "../../core/site/meta";
 import { EJECT_FILE, localCompose, OVERRIDE_FILES } from "../../core/site/compose-config";
@@ -110,7 +111,7 @@ ${app}${
         ? `
 # Survive deploys and rollbacks; \`lf sites rm --volumes\` deletes them.
 volumes:
-${[...(db ? ["db"] : []), ...volumes.map(volumeName)].map((v) => `  ${v}:\n`).join("")}`
+${db ? "  db:\n" : ""}${volumes.map((v) => `  ${volumeName(v)}:\n${d.project?.localVolumes?.includes(volumeName(v)) ? "    x-landfall:\n      local: true\n" : ""}`).join("")}`
         : ""
     }`;
     if (worker) delete files["compose.override.yaml"];
@@ -165,6 +166,7 @@ function adopt(root: string, file: string, a: NonNullable<ReturnType<typeof dete
 
 export const eject = defineCommand({
   name: "eject",
+  group: "primary",
   tenant: true,
   args: "[site]",
   summary: `Write what landfall adds to a site into its project, to run it behind your own Traefik.

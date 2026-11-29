@@ -9,8 +9,8 @@ type HookRun = ProjectHooks["run"];
 export const definedHooks = (run: HookRun | undefined, only: readonly Hook[] = HOOKS): Hook[] => HOOKS.filter((h) => only.includes(h) && run?.[h]?.length);
 
 /** One line per hook: name, scripts, where and when it runs. */
-export function HookList({ hooks, only }: { hooks: Pick<ProjectHooks, "run" | "service"> & { pm?: string }; only?: readonly Hook[] }) {
-  const { run, pm, service } = hooks;
+export function HookList({ hooks, only }: { hooks: Pick<ProjectHooks, "run" | "service" | "onAll"> & { pm?: string }; only?: readonly Hook[] }) {
+  const { run, pm, service, onAll } = hooks;
   const list = definedHooks(run, only);
   if (!list.length) return null;
   const { what } = hookSource(pm);
@@ -21,6 +21,7 @@ export function HookList({ hooks, only }: { hooks: Pick<ProjectHooks, "run" | "s
           <code>{h}</code> <span className="break-all">{what(run[h]!)}</span>{" "}
           <span className="dim">
             {isLocalHook(h) ? "here" : `on the server${service ? `, in ${service}` : ""}`}, {HOOK_WHEN[h]}
+            {(onAll as readonly Hook[] | undefined)?.includes(h) && ", on every server of a group"}
           </span>
         </li>
       ))}

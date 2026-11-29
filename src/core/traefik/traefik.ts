@@ -26,14 +26,14 @@ import {
   proxyFile,
   ROOT,
   SITES,
-  TLS_FILE,
   TRAEFIK_DIR,
-  traefikCompose,
   type Proxy,
   OWN_TRAEFIK,
 } from "../ssh/templates";
+import { TLS_FILE, traefikCompose, DNS_ENV } from "./compose";
 import { askSecret, c, fail, info, ok, step, warn } from "../lib/term";
 import { adminLogin } from "../ssh/privilege";
+import { dnsEnvFile, dnsVarsText } from "./dns";
 
 export interface TraefikInstall {
   /** Optional; falls back to what the server entry remembers. */
@@ -48,6 +48,12 @@ export interface TraefikInstall {
   dashboardPassword?: string;
   /** Overwrite a docker-compose.yml edited by hand. */
   force?: boolean;
+  /** Certificates by DNS challenge (lf traefik dns); null goes back to the HTTP challenge. Unset: as remembered. */
+  dns?: Server["dns"] | null;
+  /** The DNS provider's credentials to write to dns.env; unset keeps the file on the server as it is. */
+  dnsEnv?: Record<string, string>;
+  /** A load balancer in front (lf traefik behind); null: none. Unset: as remembered. */
+  behind?: Server["behind"] | null;
 }
 
 /** Traefik expects bcrypt as $2y$; bcryptjs emits $2b$ which is the same algorithm. */
@@ -69,7 +75,12 @@ export async function newLogin(user: string, password?: string, flag = "user") {
 }
 
 /** What `installTraefik` will run with: flags first, then what the server entry remembers. */
-export function traefikSettings(server: Server, o: Pick<TraefikInstall, "email" | "staging" | "image" | "hostNetwork" | "http3" | "accessLog">) {
+export function traefikSettings(
+  server: Server,
+  o: Pick<TraefikInstall, "email" | "staging" | "image" | "hostNetwork" | "http3" | "accessLog" | "dns" | "behind">,
+) {
+  const dns = o.dns === null ? undefined : (o.dns ?? server.dns);
+  const behind = o.behind === null ? undefined : (o.behind ?? server.behind);
   return {
     email: o.email ?? server.email ?? defaults().email,
     staging: !!(o.staging ?? server.staging),
@@ -77,6 +88,8 @@ export function traefikSettings(server: Server, o: Pick<TraefikInstall, "email" 
     hostNetwork: !!(o.hostNetwork ?? server.hostNetwork),
     http3: (o.http3 ?? server.http3) !== false,
     accessLog: (o.accessLog ?? server.accessLog) !== false,
+    dns,
+    behind,
   };
 }
 
@@ -93,7 +106,7 @@ export function centralCompose(server: Server) {
 
 /** The one place that turns settings into the compose file: lf traefik setup and the first tenant write the same. */
 const composeOf = (t: ReturnType<typeof traefikSettings>, dashboard: Server["dashboard"], tenant?: ReturnType<typeof tenantTraefik>) =>
-  traefikCompose({ ...t, dashboard, tenant });
+  traefikCompose({ ...t, dnsProvider: t.dns?.provider, dashboard, tenant });
 
 export const describeTraefik = (t: ReturnType<typeof traefikSettings>) =>
   [
@@ -102,9 +115,35 @@ export const describeTraefik = (t: ReturnType<typeof traefikSettings>) =>
     t.http3 ? "HTTP/3" : "no HTTP/3",
     !t.accessLog && "no access log",
     t.staging && "LE staging",
+    t.dns && `DNS challenge via ${t.dns.provider}`,
+    t.behind && `behind ${t.behind.ips.join(",")}${t.behind.proxyProtocol ? " (PROXY protocol)" : ""}`,
   ]
     .filter(Boolean)
     .join(", ");
+
+/**
+ * The shell that writes or removes dns.env after the compose file. Journaled after it, so lf undo (which goes
+ * backwards) puts the credentials back before the compose file and the restart. The journal names the variables only.
+ */
+function dnsEnvScript(dns: Server["dns"], vars?: Record<string, string>): string {
+  if (vars)
+    return `${writeFileCmd(`.${DNS_ENV}.new`, dnsEnvFile(vars), "600")}
+if cmp -s .${DNS_ENV}.new ${DNS_ENV}; then rm -f .${DNS_ENV}.new
+else
+  if [ -e ${DNS_ENV} ]; then u=$(saved ${DNS_ENV}); else u="rm -f ${DNS_ENV}"; fi
+  mv -f .${DNS_ENV}.new ${DNS_ENV}
+  record ${shq(`set traefik's DNS credentials (${dnsVarsText(Object.keys(vars))})`)} "cd ${TRAEFIK_DIR} && $u"
+fi
+`;
+  if (dns) return "";
+  // Back to the HTTP challenge: the credentials go too, but stay restorable.
+  return `if [ -e ${DNS_ENV} ]; then
+  u=$(saved ${DNS_ENV})
+  rm -f ${DNS_ENV}
+  record "removed traefik's DNS credentials" "cd ${TRAEFIK_DIR} && $u"
+fi
+`;
+}
 
 /** Install traefik and remember its settings on the lf server entry `name` (if registered). */
 export async function installTraefik(name: string, server: Server, o: TraefikInstall) {
@@ -128,8 +167,10 @@ export async function installTraefik(name: string, server: Server, o: TraefikIns
   if (tenant) {
     if (o.hostNetwork) fail("a tenant's Traefik runs behind the server's own; it cannot take the host network");
     if (dashboard) fail("a tenant's Traefik has no dashboard domain; lf traefik dashboard opens it through a tunnel");
+    if (t.dns || t.behind) fail("a tenant's Traefik gets its certificates from the server's own; ask the admin for lf traefik dns or behind");
     Object.assign(t, { hostNetwork: false, http3: false });
   }
+  if (o.dnsEnv && !t.dns) fail("DNS credentials without a DNS provider");
   const compose = composeOf(t, dashboard, tenant || undefined);
   if (t.hostNetwork) await openHostPorts(server, t.http3);
   await runScript(
@@ -138,7 +179,12 @@ export async function installTraefik(name: string, server: Server, o: TraefikIns
 ensure_network ${NETWORK}
 [ -w ${TRAEFIK_DIR} ] || { $SUDO install -d -o "$(id -un)" ${TRAEFIK_DIR}; }
 mkdir -p ${TRAEFIK_DIR}/letsencrypt ${DYNAMIC_DIR} && cd ${TRAEFIK_DIR}
-${writeFileCmd("dynamic/landfall.yml", TLS_FILE)}
+${
+  t.dns && !o.dnsEnv
+    ? `[ -f ${DNS_ENV} ] || { echo "${TRAEFIK_DIR}/${DNS_ENV} is missing: give the DNS provider's credentials again with lf traefik dns ${t.dns.provider} --token-stdin" >&2; exit 1; }
+`
+    : ""
+}${writeFileCmd("dynamic/landfall.yml", TLS_FILE)}
 # The dashboard tunnel arrives from the gateway of the network (bridge mode): only it may use the tunnel entrypoint.
 gw=$(docker network inspect ${NETWORK} -f '{{range .IPAM.Config}}{{.Gateway}} {{end}}' 2>/dev/null | tr ' ' '\\n' | grep -m1 '[.]' || true)
 printf 'LANDFALL_GATEWAY=%s\\n' "\${gw:-127.0.0.1}" > .env
@@ -168,7 +214,7 @@ else
   # Certificates in letsencrypt/ stay, a later install reuses them.
   record ${shq(`installed traefik (${describeTraefik(t)})`)} "cd ${TRAEFIK_DIR} && dc down --remove-orphans && rm -f docker-compose.yml .env .landfall.sha256 dynamic/landfall.yml && { rmdir dynamic 2>/dev/null || true; }"
 fi
-# Written now: a start that fails below must not make landfall's own file look edited by hand.
+${dnsEnvScript(t.dns, o.dnsEnv)}# Written now: a start that fails below must not make landfall's own file look edited by hand.
 sha256sum docker-compose.yml > .landfall.sha256
 log "starting traefik"
 traefik_up --remove-orphans --quiet-pull
@@ -186,13 +232,15 @@ ensure_running traefik`,
       hostNetwork: t.hostNetwork || undefined,
       http3: t.http3 ? undefined : false,
       accessLog: t.accessLog ? undefined : false,
+      dns: t.dns,
+      behind: t.behind,
       dashboard,
     };
     await updateConfig((cfg) => {
       patchServer(cfg, name, before, next);
     });
   }
-  ok(`traefik running (${describeTraefik(t)}) — HTTPS certificates from Let's Encrypt`);
+  ok(`traefik running (${describeTraefik(t)}) — HTTPS certificates from Let's Encrypt${t.dns ? ` by DNS challenge (${t.dns.provider})` : ""}`);
   if (t.hostNetwork) info(c.dim("host network: ufw now decides who reaches 80/443"));
   if (dashboard) {
     ok(`dashboard: https://${dashboard.host}`);

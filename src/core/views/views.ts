@@ -5,22 +5,8 @@
 import fs from "node:fs";
 import { join } from "node:path";
 import { firewallState } from "../server/firewall";
-import {
-  CONFIG_PATH,
-  configDir,
-  DEFAULT_KEEP,
-  expandHome,
-  gitRules,
-  isTunnelOnly,
-  loadConfig,
-  projectFor,
-  readProjectFiles,
-  PROJECT_FILE,
-  resolveServer,
-  tildify,
-  type ProjectConfig,
-  type Server,
-} from "../lib/config";
+import { CONFIG_PATH, configDir, DEFAULT_KEEP, expandHome, isTunnelOnly, loadConfig, resolveServer, tildify, type Server } from "../lib/config";
+import { gitRules, projectFor, readProjectFiles, PROJECT_FILE, projectGroup, type ProjectConfig } from "../lib/project";
 import { currentRelease, type ReleaseGit } from "../site/meta";
 import { git, inCheckout, listRefs, repoInfo, type RepoInfo } from "../deploy/git";
 import { loadProjects } from "../deploy/remembered";
@@ -39,9 +25,9 @@ import { siteTraffic, type Traffic } from "../traefik/traffic-merge";
 import { TUNNELS_DIR } from "../ssh/tunnel";
 import { effectiveSsh, findHostBlock, sameMachineLogins, SSH_CONFIG } from "../ssh/sshconfig";
 import { DYNAMIC_DIR, JOURNAL, PROXY_FILE, ROOT, SITES, SSHD_CONF, SSHD_OPTIONS_CONF, SYSCTL_CONF, TRAEFIK_DIR } from "../ssh/templates";
-import { fail } from "../lib/term";
+import { errorMessage, fail } from "../lib/term";
 import { listUsers } from "../server/users";
-import { detectTenant } from "../server/tenant";
+import { detectTenant } from "../tenants/login";
 import { readRedirects } from "../traefik/server-redirects";
 import { engineNotes, engineStatus, imageStatus, pkgStatus } from "../server/updates";
 
@@ -236,7 +222,10 @@ export interface EnvRefs {
   /** "" for the project itself. */
   env: string;
   site: string;
+  /** The server it runs on; for a group, the primary, whose release this shows. */
   server?: string;
+  /** A group's servers (.landfall.json `servers`), the primary first: deploys and promotes go to all of them. */
+  servers?: string[];
   rule?: RefRule;
   ruleText: string;
   /** The release live there, with its git source; null when the site has none, undefined when unread. */
@@ -278,9 +267,11 @@ export async function refsView(cwd: string, only?: string, g?: GitView): Promise
       if (!project.name) return out;
       let server: ReturnType<typeof resolveServer>;
       try {
-        server = resolveServer(project.server);
+        const group = projectGroup(project);
+        if (group.length > 1) out.servers = group;
+        server = resolveServer(group[0]);
       } catch (e: any) {
-        return { ...out, error: e?.message ?? String(e) };
+        return { ...out, error: errorMessage(e) };
       }
       out.server = server.name;
       try {
@@ -291,7 +282,7 @@ export async function refsView(cwd: string, only?: string, g?: GitView): Promise
           ? { id: live.id, at: live.at, ...(live.by && { by: live.by }), ...(live.landfall && { landfall: live.landfall }), ...(live.git && { git: live.git }) }
           : null;
       } catch (e: any) {
-        out.error = e?.message ?? String(e);
+        out.error = errorMessage(e);
       }
       const running = out.running?.git;
       // A branch rule follows the branch deployed last, else the most recent one it allows.

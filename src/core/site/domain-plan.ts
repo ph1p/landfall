@@ -1,4 +1,5 @@
-import { DOMAIN, editList, PROJECT_FILE } from "../lib/config";
+import { DOMAIN, editList } from "../lib/config";
+import { PROJECT_FILE } from "../lib/project";
 import type { SiteMeta } from "./meta";
 import { redirectHosts } from "../traefik/redirects";
 import { fail } from "../lib/term";

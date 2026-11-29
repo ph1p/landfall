@@ -1,5 +1,8 @@
 # Deploy a site
 
+`lf deploy` puts the current folder on a server as a site, with HTTPS.
+It needs a server set up with `lf setup` or registered with `lf server add` (see [Servers](servers.md)). `-s vps` names that server.
+
 Point the domain's A/AAAA record at the server first. Let's Encrypt needs ports 80 and 443.
 No domain yet? Leave out `-d`: landfall offers `<name>.<ip-with-dashes>.sslip.io` (`-y` accepts it), with HTTPS right away.
 
@@ -9,7 +12,7 @@ lf deploy -d example.com -d www.example.com -s vps      # static, name = folder 
 lf deploy -b "npm run build"                            # build locally first (a detected Vite/Astro/… build runs anyway)
 lf deploy --start "node server.js" --port 8080          # an app: landfall writes its Dockerfile (Node.js, Python, Go, Java…)
 lf deploy --start "python bot.py" --worker --volume /app/data   # a worker, no domain; /app/data outlives deploys
-lf deploy -d app.example.com -e DATABASE_URL=postgres://… --dotenv .env.production   # Dockerfile app
+lf deploy -d app.example.com --dotenv .env.production   # Dockerfile app, env from a file (keeps secrets out of argv)
 lf deploy -n api --image ghcr.io/me/api:1.4 -d api.example.com                        # image: routes the port it EXPOSEs
 lf deploy -n api --image ghcr.io/me/api:1.5                                            # later: the new tag replaces the old one
 lf deploy --no-domain                                   # no domain yet: reach it with lf tunnel, add one later with lf domains --add
@@ -62,6 +65,7 @@ It also runs `index.ts`/`server.ts` with a server dependency or `Bun.serve`.
 
 Other runtimes and their port:
 
+- **Deno** (Fresh, Hono, Oak): 8000
 - **Python** (Django, FastAPI, Flask, Starlette, Quart, Sanic, Streamlit; pip, uv, Poetry, Pipenv): 8000
 - **Go**, **Rust**, **.NET**: 8080
 - **Java/Kotlin** (Spring Boot, Quarkus, Micronaut, Ktor…; Maven or Gradle, the JDK the build asks for): 8080
@@ -115,7 +119,7 @@ The first deploy writes `.landfall.json`. Commit it:
 
 A Node project can keep them in `package.json` under `"landfall"`; `.landfall.json` then holds only what differs:
 
-```json
+```json [package.json]
 {
   "name": "my-site",
   "landfall": {
@@ -229,7 +233,7 @@ lf deploy --skip-hook verify
 
 ```sh
 lf deploy -n uptime --image louislam/uptime-kuma:1 --volume /app/data -d status.example.com   # an off-the-shelf app with its data kept
-lf deploy -n api --image ghcr.io/me/api:1.4 -e DATABASE_URL=postgres://… --port 8080          # env and a port the image does not EXPOSE
+lf deploy -n api --image ghcr.io/me/api:1.4 -e LOG_LEVEL=info --port 8080              # env and a port the image does not EXPOSE
 ```
 
 A private registry needs one login on the server.
@@ -374,6 +378,9 @@ cd /opt/landfall/sites/blog                     # roll back by hand: point curre
 ln -sfn releases/20260122143005 current
 cd -P current && docker compose up -d           # … and bring it up
 ```
+
+A site on [several servers](multi-server.md) has a folder like this on each one.
+A change made by hand on one of them makes the group drift. `lf sync` brings it back.
 
 landfall's additions sit in the release's `compose.override.yaml`, plain Compose: the project name, image tags,
 Traefik labels (router `<site>_<service>` per service, `<site>_<service>_<port>` per extra route), the proxy network

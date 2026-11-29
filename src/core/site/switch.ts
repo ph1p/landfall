@@ -4,7 +4,7 @@ import { wantedReplicas } from "./scale";
 import { hookLines, type HookCall } from "./hooks";
 import { siteDir } from "./site";
 import { shq, writeFileCmd } from "../ssh/ssh";
-import { DYNAMIC_DIR, JOURNAL, OWN_TRAEFIK, PROXY_FILE, type Proxy } from "../ssh/templates";
+import { DYNAMIC_DIR, HAS_LB_ONLY, JOURNAL, OWN_TRAEFIK, PROXY_FILE, type Proxy } from "../ssh/templates";
 
 /** Hooks of one site change, each run in the site's container. */
 export interface SiteHooks {
@@ -130,11 +130,10 @@ export interface SiteLinesOpts {
 }
 
 /**
- * Shell that writes a site's files for meta.current, points `current` at it and starts it.
- * Until the build and pull are done nothing the running site reads changes: the new .env waits in .env.new.
+ * Shell that gets a release ready to build or start, changing nothing the running site reads: the release's override
+ * and secrets link, its volume folders, and the new .env as .env.new. `dc` runs compose with that .env, `bail` stops.
  */
-export function siteLines(meta: SiteMeta, proxy: Proxy, o: SiteLinesOpts = {}): string[] {
-  const write = o.write ?? writeFileCmd;
+function stageLines(meta: SiteMeta, proxy: Proxy, env: string | undefined, write: Writer) {
   const dir = siteDir(meta.name);
   const release = currentRelease(meta)!;
   const rel = shq("releases/" + meta.current);
@@ -146,7 +145,13 @@ export function siteLines(meta: SiteMeta, proxy: Proxy, o: SiteLinesOpts = {}): 
     `here=$(pwd -P)/`,
     `other=$(docker ps -a --filter ${shq(`label=com.docker.compose.project=${project}`)} --format '{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null | while read -r d; do case "$d/" in ("$here"*) ;; (*) echo "\${d:-a container without a folder}"; break ;; esac; done || true)`,
     `[ -z "$other" ] || { echo ${shq(`a Compose project named ${project} already runs from`)} "$other:" ${shq(`deploying would replace its containers. Pick another site name, or make it a site with lf adopt ${project}`)} >&2; exit 1; }`,
-    o.env !== undefined ? writeFileCmd(".env.new", o.env, "600") : "[ -e .env ] || { touch .env && chmod 600 .env; }",
+    // Its routers name landfall's own Traefik's lb-only: without it Traefik would drop them.
+    ...(release.services.some((s) => s.tls === "lb")
+      ? [
+          `${HAS_LB_ONLY} || { echo ${shq(`${meta.name} serves plain HTTP to a load balancer (x-landfall.tls: lb), which needs landfall's own Traefik, set up by this version: lf traefik setup`)} >&2; exit 1; }`,
+        ]
+      : []),
+    env !== undefined ? writeFileCmd(".env.new", env, "600") : "[ -e .env ] || { touch .env && chmod 600 .env; }",
     // Releases from before .secrets get the link too, so a rollback still finds them.
     ...(meta.adopted
       ? []
@@ -156,13 +161,75 @@ export function siteLines(meta: SiteMeta, proxy: Proxy, o: SiteLinesOpts = {}): 
     ...(meta.adopted ? [] : (meta.volumes ?? []).map((k) => `mkdir -p ${shq(volumeDir(meta.name, k))}`)),
   ];
   // Interpolated with the new .env (the release's .env links the live one).
-  const dc = o.env !== undefined ? "dc --env-file ../../.env.new" : "dc";
-  const bail = o.env !== undefined ? "{ rm -f .env.new; exit 1; }" : "exit 1";
-  if (o.build && release.services.some((s) => s.build)) {
-    // Not -q: a build can take minutes, and its steps show it is getting somewhere.
-    lines.push(`log "building ${meta.name}"`, `(cd -P ${rel} && ${dc} build --pull) || ${bail}`);
-  }
-  if (o.pull) lines.push(`log "pulling images of ${meta.name}"`, `(cd -P ${rel} && ${dc} pull --ignore-buildable >&2) || ${bail}`);
+  const dc = env !== undefined ? "dc --env-file ../../.env.new" : "dc";
+  const bail = env !== undefined ? "{ rm -f .env.new; exit 1; }" : "exit 1";
+  return { lines, release, rel, dc, bail };
+}
+
+/**
+ * docker compose build of the release's services that build; none when no service does. Not -q: a build can take
+ * minutes, and its steps show it is getting somewhere.
+ */
+const buildStep = (name: string, r: Release, rel: string, dc: string, bail: string) =>
+  r.services.some((s) => s.build) ? [`log "building ${name}"`, `(cd -P ${rel} && ${dc} build --pull) || ${bail}`] : [];
+
+/** Build cache stays a week, for fast rebuilds: older layers only fill the disk. */
+export const PRUNE_BUILD_CACHE = `docker builder prune -f --filter until=168h >/dev/null 2>&1 || true`;
+
+/** docker compose pull of the release's images that do not build. */
+const pullStep = (name: string, rel: string, dc: string, bail: string) => [
+  `log "pulling images of ${name}"`,
+  `(cd -P ${rel} && ${dc} pull --ignore-buildable >&2) || ${bail}`,
+];
+
+/** Marks a service and the digest its image came as on a script's stdout (digestLines). */
+export const PIN = "PIN";
+
+/**
+ * Shell that prints the digest each pulled service's image came as: `PIN<tab>service<tab>repo@sha256:…` lines. The
+ * digest is the one of the image's own repository; an image already named by digest has none.
+ */
+const digestLines = (r: Release, rel: string, dc: string) => {
+  const pulled = r.services.filter((s) => !s.build).map((s) => shq(s.name));
+  if (!pulled.length) return [];
+  return [
+    `for svc in ${pulled.join(" ")}; do`,
+    `  img=$(cd -P ${rel} && ${dc} config --images "$svc" | head -n 1) || continue`,
+    `  case "$img" in ""|*@*) continue ;; esac`,
+    `  ds=$(docker image inspect -f '{{join .RepoDigests " "}}' "$img" 2>/dev/null) || continue`,
+    `  pin=; for d in $ds; do [ -n "$pin" ] || pin=$d; case "$img" in "\${d%@*}"|"\${d%@*}":*) pin=$d; break ;; esac; done`,
+    `  [ -z "$pin" ] || printf '${PIN}\\t%s\\t%s\\n' "$svc" "$pin"`,
+    `done`,
+  ];
+};
+
+/**
+ * Shell that builds and pulls meta.current's images without switching to it, so a group has them on every server before
+ * any server switches. The running site keeps its .env and its release. A release without digests yet prints the ones
+ * it pulled (digestLines): the group's primary does, and the release keeps them, so the others pull the same images.
+ */
+export function readyLines(meta: SiteMeta, proxy: Proxy, env: string | undefined, o: { build?: boolean }): string[] {
+  const { lines, release, rel, dc, bail } = stageLines(meta, proxy, env, writeFileCmd);
+  const build = o.build ? buildStep(meta.name, release, rel, dc, bail) : [];
+  return [
+    ...lines,
+    ...build,
+    ...pullStep(meta.name, rel, dc, bail),
+    ...(release.digests ? [] : digestLines(release, rel, dc)),
+    "rm -f .env.new",
+    ...(build.length ? [PRUNE_BUILD_CACHE] : []),
+  ];
+}
+
+/**
+ * Shell that writes a site's files for meta.current, points `current` at it and starts it.
+ * Until the build and pull are done nothing the running site reads changes: the new .env waits in .env.new.
+ */
+export function siteLines(meta: SiteMeta, proxy: Proxy, o: SiteLinesOpts = {}): string[] {
+  const write = o.write ?? writeFileCmd;
+  const { lines, release, rel, dc, bail } = stageLines(meta, proxy, o.env, write);
+  if (o.build) lines.push(...buildStep(meta.name, release, rel, dc, bail));
+  if (o.pull) lines.push(...pullStep(meta.name, rel, dc, bail));
   lines.push(
     ...(o.before ?? []),
     ...(o.env !== undefined ? ["mv -f .env.new .env"] : []),

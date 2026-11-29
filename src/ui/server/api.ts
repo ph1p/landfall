@@ -1,7 +1,9 @@
+import { serverNetworks } from "../../core/server/network";
 import { pluginContext, pluginNamed, pluginsView } from "../../core/plugins/plugins";
 import { panelView } from "../../core/plugins/plugin-api";
 import { updateCommand, VERSION } from "../../core/lib/version";
-import { DOMAIN, LOGIN_NAME, MIN_PASSWORD, loadConfig, loadProject, resolveServer, type Server } from "../../core/lib/config";
+import { DOMAIN, LOGIN_NAME, MIN_PASSWORD, loadConfig, resolveServer, type Server } from "../../core/lib/config";
+import { loadProject, tenantIn } from "../../core/lib/project";
 import { ENV_NAME } from "../../core/site/env-vars";
 import { SECRET_NAME } from "../../core/site/meta";
 import { listServers, reachAll, target } from "../../core/views/dashboard";
@@ -19,7 +21,7 @@ import { volumes } from "../../core/site/volumes";
 import { USER_NAME } from "../../core/server/users";
 import { trivyState } from "../../core/server/scan";
 import { registries } from "../../core/server/registries";
-import { tenantsView } from "../../core/server/tenants";
+import { tenantsView } from "../../core/tenants/tenants";
 import {
   configView,
   defaultsView,
@@ -46,6 +48,8 @@ import {
 import { DEFAULT_TRAEFIK_IMAGE, JOURNAL, OWN_PROXY, PROXY_FILE, ROOT, SITES, TRAEFIK_DIR } from "../../core/ssh/templates";
 import { availableUpdate, updateCheckOff } from "../../core/lib/self-update";
 import { failure, json } from "./http";
+import { groupView, knownGroups } from "../../core/views/group";
+import { loadProjects } from "../../core/deploy/remembered";
 import { jobList, jobsApi, type JobArgsPolicy } from "./jobs";
 
 /** The project lf ui started in; a broken .landfall.json there must not keep the page from loading. */
@@ -75,6 +79,9 @@ export function state() {
     cwd: process.cwd(),
     project: projectHere(),
     projects: projectsView(),
+    // Sites that run on several servers (.landfall.json's servers), from this folder and the remembered projects;
+    // not one with a tenant login, which reads one server at a time.
+    groups: groupsHere().filter((g) => !tenantIn(g.servers)),
     defaultImage: DEFAULT_TRAEFIK_IMAGE,
     ownProxy: OWN_PROXY,
     // The CLI's own input rules, so forms reject what the command would.
@@ -143,6 +150,8 @@ export const READS: Record<string, Read> = {
   prune: { tenant: true, view: async ({ server }) => json(await pruneView(server)) },
   system: { view: async ({ name, server }) => json(await systemView(name, server)) },
   users: { view: async ({ server }) => json(await usersView(server)) },
+  // The networks the server is in (lf network add) and its peers there.
+  networks: { view: async ({ name, server }) => json(await serverNetworks(name, server)) },
   updates: { view: async ({ server, q }) => json(await updatesView(server, q.get("refresh") === "1")) },
   scan: { tenant: true, view: async ({ server, q }) => json(await scanView(server, q.get("others") !== "0", q.get("install") === "1")) },
   trivy: { tenant: true, view: async ({ server, q }) => json(await trivyState(server, q.get("sizes") !== "0")) },
@@ -212,6 +221,21 @@ async function serverRead(name: string, sub: string | undefined, rest: string | 
   return read.view({ name, server, rest, q });
 }
 
+/** The groups of this folder and of the projects deployed from here. */
+const groupsHere = () => knownGroups([process.cwd(), ...loadProjects().map((p) => p.path)]);
+
+/** GET group/<site>: lf sites info <site> --json for a group. Only a known group's servers are read. */
+async function groupRead(site: string): Promise<Response> {
+  const g = groupsHere().find((x) => x.site === validName(site));
+  if (!g) return failure(`no group named ${site}: no .landfall.json here or among the remembered projects lists servers for it`, 404);
+  // lf refuses -s a,b with a tenant login too: a group is read as the admin of every server.
+  const t = tenantIn(g.servers);
+  if (t) return failure(`${t} is a tenant login, which reads one server at a time`, 403);
+  const servers = g.servers.map((n) => resolveServer(n));
+  const edge = g.edge ? resolveServer(g.edge) : undefined;
+  return json(await groupView(site, servers, edge?.server.tenant ? undefined : edge));
+}
+
 export async function api(req: Request, path: string[], policy: JobArgsPolicy): Promise<Response> {
   const [what, name, sub, rest] = path;
   const method = req.method;
@@ -223,6 +247,7 @@ export async function api(req: Request, path: string[], policy: JobArgsPolicy): 
     const r = await serverRead(name, sub, rest, q);
     if (r) return r;
   }
+  if (what === "group" && name && method === "GET") return groupRead(name);
   if (what === "jobs") return jobsApi(req, name, sub, policy);
 
   if (what === "fs" && method === "GET") return json(browse(q.get("path") ?? undefined));

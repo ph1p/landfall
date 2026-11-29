@@ -22,6 +22,9 @@ import {
 } from "./commands/server";
 import { firewallAllow, firewallDeny, firewallDisable, firewallEnable, firewallRemove, firewallStatus, firewallUpdate } from "./commands/firewall";
 import { historyLog, historyUndo } from "./commands/history";
+import { sync } from "./commands/sync";
+import { edge, edgeAdd, edgeRemove } from "./commands/edge";
+import { network, networkAdd, networkRemove } from "./commands/network";
 import { keygen, setup } from "./commands/setup";
 import {
   sitesEnv,
@@ -77,12 +80,14 @@ import { pluginAdd, pluginNew, pluginRemove, pluginsList } from "./commands/plug
 import { volumeAdd, volumeBackup, volumeBackupRemove, volumeList, volumePull, volumePush, volumeRemove, volumeRestore } from "./commands/volume";
 import { update, updatesList } from "./commands/updates";
 import { scanCmd } from "./commands/scan";
-import { scale, weight } from "./commands/scale";
+import { autoscale, scale, weight } from "./commands/scale";
 import { registryList, registryLoginCmd, registryLogoutCmd } from "./commands/registries";
 import { redirectAdd, redirectRemove, redirectsList } from "./commands/redirects";
 import {
   traefikAccessLog,
+  traefikBehind,
   traefikDashboard,
+  traefikDns,
   traefikLogs,
   traefikRemove,
   traefikRestart,
@@ -111,8 +116,13 @@ export const commands: Command[] = [
   sitesEnv,
   sitesSecret,
   scale,
+  autoscale,
   weight,
   sitesRollback,
+  sync,
+  edge,
+  edgeAdd,
+  edgeRemove,
   releaseRemove,
   sitesRestart,
   sitesStop,
@@ -195,6 +205,8 @@ export const commands: Command[] = [
   traefikDashboard,
   traefikRestart,
   traefikAccessLog,
+  traefikDns,
+  traefikBehind,
   traefikStrictTls,
   traefikLogs,
   traefikRemove,
@@ -205,6 +217,9 @@ export const commands: Command[] = [
   firewallDeny,
   firewallUpdate,
   firewallRemove,
+  network,
+  networkAdd,
+  networkRemove,
   historyLog,
   historyUndo,
   keygen,

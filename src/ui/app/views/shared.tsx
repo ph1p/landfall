@@ -1,11 +1,11 @@
 import { S, isTenant, sv } from "../lib/store";
-import type { Cap, ServerEntry, SiteStatus } from "../lib/types";
+import type { Cap, ServerEntry, SiteStatus, Summary } from "../lib/types";
 import { SECTIONS } from "../lib/api";
 import { showSection } from "../lib/sections";
 import { pluginTab } from "../../../core/plugins/plugin-api";
-import { Badge, Bone, Dot, cx, noteClass } from "../ui/kit";
+import { Badge, Bone, Dot, HIDE, NUM, cx, noteClass } from "../ui/kit";
 import { Star as StarIcon } from "lucide-react";
-import { bytes as size, duration, pct } from "../../../core/lib/format";
+import { bytes as size, duration, ms, pct } from "../../../core/lib/format";
 import { isUp, statusKind } from "../../../core/site/status";
 import { stampSummary } from "../../../core/lib/version";
 import { providerDialog } from "./flows/server-dialogs";
@@ -206,3 +206,19 @@ export const sections = (n: string): typeof SECTIONS => {
   }
   return out;
 };
+
+const count = (v: number) => v.toLocaleString();
+
+/** A traffic summary's cells: requests, 4xx, 5xx, p50, p95 and bytes sent. */
+export function TrafficCells({ x }: { x: Summary }) {
+  return (
+    <>
+      <td className={NUM}>{count(x.requests)}</td>
+      <td className={NUM}>{x.classes["4xx"] ? <Badge kind="warn">{count(x.classes["4xx"])}</Badge> : <Zero />}</td>
+      <td className={NUM}>{x.classes["5xx"] ? <Badge kind="bad">{count(x.classes["5xx"])}</Badge> : <Zero />}</td>
+      <td className={cx(NUM, HIDE)}>{ms(x.p50)}</td>
+      <td className={cx(NUM, HIDE)}>{ms(x.p95)}</td>
+      <td className={cx(NUM, HIDE)}>{size(x.bytes)}</td>
+    </>
+  );
+}

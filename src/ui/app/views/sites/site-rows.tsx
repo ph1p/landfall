@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import { S, ago, render, sv, tilde } from "../../lib/store";
 import type { SiteMeta, SiteStatus } from "../../lib/types";
 import { run, TunnelBtn, tunnelFor } from "../../lib/jobs";
-import { go } from "../../lib/api";
+import { go, groupHref } from "../../lib/api";
 import { ACTS, Badge, Btn, BtnGroup, HIDE, Kv, MONO, NAME, SHOW, cx, Icon } from "../../ui/kit";
 import { MenuBtn } from "../../ui/menu";
 import { DomainChip, siteSettings } from "../domains";
@@ -32,6 +32,8 @@ export function SiteRows({ n, site }: { n: string; site: SiteStatus }) {
   const older = byDate.filter((r) => r.at < (cur?.at ?? ""));
   const proj = (S.state.projects ?? []).find((p) => p.server === n && p.name === name);
   const deploys = proj && !m.adopted;
+  // Several servers run it (.landfall.json's servers): the chip opens the group view.
+  const group = (S.state.groups ?? []).find((g) => g.site === name && g.servers.includes(n));
   useEffect(() => {
     if (open && deploys) detected(proj.path);
   }, [open, deploys, proj?.path]);
@@ -381,6 +383,16 @@ export function SiteRows({ n, site }: { n: string; site: SiteStatus }) {
               <span className="ml-1 text-dim" title="password protected" role="img" aria-label="password protected">
                 <Lock className="size-3" aria-hidden="true" />
               </span>
+            )}
+            {group && (
+              <a
+                href={groupHref(name)}
+                className="ml-1 no-underline"
+                title={`${name} runs on ${group.servers.join(", ")} (.landfall.json's servers): open the group`}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <Badge>group · {group.servers.length} servers</Badge>
+              </a>
             )}
           </div>
           <div className={cx(CHIPS, SHOW, "mt-1")}>{where}</div>

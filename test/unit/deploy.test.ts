@@ -9,18 +9,8 @@ import { detectStaticDir } from "../../src/core/deploy/projects";
 import { withRedirects } from "../../src/core/deploy/remembered";
 import { slug } from "../../src/core/lib/slug";
 import { compile, matches, parseIgnore, uploadList, uploadListSync, uploadSize } from "../../src/core/deploy/ignore";
-import {
-  baseDomain,
-  checkImage,
-  checkInt,
-  environmentOf,
-  expandDomain,
-  guessDomains,
-  loadProject,
-  projectSources,
-  saveProject,
-  withPrimary,
-} from "../../src/core/lib/config";
+import { baseDomain, checkImage, checkInt, expandDomain, guessDomains, withPrimary } from "../../src/core/lib/config";
+import { environmentOf, loadProject, projectSources, saveProject } from "../../src/core/lib/project";
 import { dotenvLines, envEntries, envView, maskedEnv, mergeEnv, parseEnvPairs } from "../../src/core/site/dotenv";
 import { externals } from "../../src/core/server/overview";
 import { envComposeFile } from "../../src/core/site/compose-config";
@@ -156,6 +146,8 @@ describe("deploy helpers", () => {
     // The server's clock, as lockSite gives it.
     expect(nextReleaseId(["20260102030405"], "20260102030405")).toBe("20260102030406");
     expect(nextReleaseId(["20260102030405", "20260102030406"], now)).toBe("20260102030407");
+    // A group: every server's ids count, so the id is new on each.
+    expect(nextReleaseId(["20260102030405", "20260102030407"], "20260102030405")).toBe("20260102030406");
   });
   test("numbers and images from flags", () => {
     expect(checkInt("8080", "--port", 1, 65535)).toBe(8080);

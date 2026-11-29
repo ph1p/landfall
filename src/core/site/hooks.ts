@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import type { Release } from "./meta";
 import { mainService } from "./routing";
-import { packageJson, PROJECT_FILE, readPackage, type ProjectConfig } from "../lib/config";
+import { packageJson, PROJECT_FILE, readPackage, type ProjectConfig } from "../lib/project";
 import { usesBun } from "../deploy/frameworks";
 import { HOOKS, hookSource, SERVER_HOOKS, type Hook, type LocalHook, type ServerHook } from "./hook-names";
 import { packageManager } from "../deploy/node";
@@ -32,7 +32,13 @@ export interface ProjectHooks {
   /** The compose service server hooks run in (default: the one serving the site's domains). */
   service?: string;
   run: Partial<Record<Hook, string[]>>;
+  /** Hooks written with `"on": "all"`: in a group they run on every server, not once on the primary. */
+  onAll?: GroupHook[];
 }
+
+/** The hooks a group deploy runs once, on the primary: `"on": "all"` runs them on every server. */
+export const GROUP_HOOKS = ["release", "postdeploy"] as const;
+export type GroupHook = (typeof GROUP_HOOKS)[number];
 
 /** Saved with each release in site.json: a rollback or `lf sites rm` runs them from anywhere. */
 export interface ReleaseHooks {
@@ -44,19 +50,35 @@ export interface ReleaseHooks {
   run: Partial<Record<ServerHook, string[]>>;
 }
 
-/** A hooks object as written: hook → a `what` or a list of them. None (or null) is no hooks. */
-function hookMap(from: string, key: string, hooks: unknown, what: string): Partial<Record<Hook, string[]>> {
-  if (hooks == null) return {};
+/**
+ * A hooks object as written: hook → a `what`, a list of them, or `{ "run": …, "on": "all" | "primary" }`. None (or
+ * null) is no hooks.
+ */
+function hookMap(from: string, key: string, hooks: unknown, what: string): Pick<ProjectHooks, "run" | "onAll"> {
+  if (hooks == null) return { run: {} };
   if (typeof hooks !== "object" || Array.isArray(hooks)) fail(`${from}: "${key}" must map hooks to a ${what} or a list of them`);
   const run: Partial<Record<Hook, string[]>> = {};
+  const onAll: GroupHook[] = [];
   for (const [name, value] of Object.entries<unknown>(hooks as Record<string, unknown>)) {
     if (!(HOOKS as readonly string[]).includes(name)) fail(`${from}: unknown hook "${name}" in ${key} (hooks: ${HOOKS.join(", ")})`);
-    const list = typeof value === "string" ? [value] : value;
+    const long = value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
+    if (long) {
+      const extra = Object.keys(long).filter((k) => k !== "run" && k !== "on");
+      if (extra.length) fail(`${from}: ${key}.${name} takes "run" and "on", not ${extra.join(", ")}`);
+      if (long.on !== undefined) {
+        if (!(GROUP_HOOKS as readonly string[]).includes(name))
+          fail(`${from}: ${key}.${name}.on: only ${GROUP_HOOKS.join(" and ")} run once in a group, so only they take "on"`);
+        if (long.on !== "all" && long.on !== "primary") fail(`${from}: ${key}.${name}.on must be "all" or "primary"`);
+        if (long.on === "all") onAll.push(name as GroupHook);
+      }
+    }
+    const given = long ? long.run : value;
+    const list = typeof given === "string" ? [given] : given;
     if (!Array.isArray(list) || !list.length || list.some((s) => typeof s !== "string" || !s.trim()))
-      fail(`${from}: ${key}.${name} must be a ${what} or a list of them`);
+      fail(`${from}: ${key}.${name}${long ? ".run" : ""} must be a ${what} or a list of them`);
     run[name as Hook] = list as string[];
   }
-  return run;
+  return { run, ...(onAll.length && { onAll }) };
 }
 
 const checkService = (from: string, key: string, service: unknown) => {
@@ -75,7 +97,7 @@ export function readHooks(src: string, project?: Pick<ProjectConfig, "dir" | "ho
   const [npmSource, ownSource] = [hookSource("npm"), hookSource(undefined)];
   const own = hookMap(ownSource.file, ownSource.key, project?.hooks, "command");
   const npm = hookMap(npmSource.file, npmSource.key, read?.section.hooks, "script name");
-  const [hasOwn, hasNpm] = [Object.keys(own).length > 0, Object.keys(npm).length > 0];
+  const [hasOwn, hasNpm] = [Object.keys(own.run).length > 0, Object.keys(npm.run).length > 0];
   if (hasOwn && hasNpm) fail(`hooks in both package.json (landfall.hooks, npm scripts) and ${PROJECT_FILE} (hooks, commands): keep them in one`);
   const [ownService, npmService]: (string | undefined)[] = [project?.hookService, read?.section.service];
   checkService(npmSource.file, npmSource.serviceKey, npmService);
@@ -86,16 +108,16 @@ export function readHooks(src: string, project?: Pick<ProjectConfig, "dir" | "ho
   const [used, other, otherService] = hasOwn ? [ownSource, npmSource, npmService] : [npmSource, ownSource, ownService];
   if (otherService !== undefined)
     fail(`${other.file}: ${other.serviceKey} is for ${other.file}'s hooks; name the service of ${used.file}'s hooks with ${used.serviceKey} there`);
-  if (hasOwn) return { dir: src, ...(ownService && { service: ownService }), run: own };
+  if (hasOwn) return { dir: src, ...(ownService && { service: ownService }), ...own };
   if (!read || !pkgDir) return; // never: package.json has the hooks
   const scripts: Record<string, unknown> = read.pkg.scripts ?? {};
-  for (const [name, list] of Object.entries(npm)) {
+  for (const [name, list] of Object.entries(npm.run)) {
     const missing = list.filter((s) => !(s in scripts));
     if (missing.length) fail(`package.json: landfall.hooks.${name} runs ${missing.join(", ")}, which "scripts" does not have`);
   }
   const has = files(pkgDir).has;
   const pm = packageManager(has, usesBun({ has, pkg: read.pkg }), read.pkg.packageManager).name;
-  return { dir: pkgDir, pm, ...(npmService && { service: npmService }), run: npm };
+  return { dir: pkgDir, pm, ...(npmService && { service: npmService }), ...npm };
 }
 
 /**

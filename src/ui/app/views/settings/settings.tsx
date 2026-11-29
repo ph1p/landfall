@@ -6,9 +6,10 @@ import { ifOk, run } from "../../lib/jobs";
 import { toast } from "../../ui/toast";
 import { Actions, Badge, Body, Btn, Card, CardHead, Kv, MONO, Note, Sub, cx, pending } from "../../ui/kit";
 import { MenuBtn } from "../../ui/menu";
-import { loginDialog, providerDialog, rootLoginDialog } from "../flows/server-dialogs";
+import { loginDialog, privateIpDialog, providerDialog, rootLoginDialog } from "../flows/server-dialogs";
 import { confirmDlg, dialog, promptDlg } from "../../ui/dialog";
 import { RegistriesCard } from "./registries";
+import { NetworksCard } from "./networks";
 
 /** A row of the main domains list: text on the left, its buttons on the right. */
 const DROW = "flex flex-wrap items-start gap-x-4 gap-y-2 py-3 border-b border-line first:pt-0 last:border-b-0 last:pb-0";
@@ -72,7 +73,7 @@ export function SettingsView({ n }: { n: string }) {
     run(["server", "domain", n, tunnel ? "--no-tunnel-only" : "--tunnel-only"], { server: n, after: ifOk(() => (load(n, "settings", true), refreshState())) });
   const saved: [string, ReactNode][] = x.saved
     ? Object.entries(x.saved)
-        .filter(([k, v]) => v !== undefined && k !== "dashboard" && k !== "cloud" && k !== "rootAlias")
+        .filter(([k, v]) => v !== undefined && k !== "dashboard" && k !== "cloud" && k !== "rootAlias" && k !== "privateIp")
         .map(([k, v]) => [k, <span className={MONO}>{String(v)}</span>])
     : [];
   const cloud = S.facts[n]?.data?.cloud;
@@ -100,6 +101,16 @@ export function SettingsView({ n }: { n: string }) {
       )}{" "}
       <span className="dim">· when {x.ssh.user} has no passwordless sudo</span>{" "}
       <Btn cls="sm" on={() => rootLoginDialog(n, x.ssh.rootAlias, others)}>
+        Change
+      </Btn>
+    </>,
+  ]);
+  saved.push([
+    "private address",
+    <>
+      {x.saved?.privateIp ? <span className={MONO}>{x.saved.privateIp}</span> : <span className="dim">none</span>}{" "}
+      <span className="dim">· where an edge reaches it (lf edge add)</span>{" "}
+      <Btn cls="sm" on={() => privateIpDialog(n)}>
         Change
       </Btn>
     </>,
@@ -232,6 +243,7 @@ export function SettingsView({ n }: { n: string }) {
           )}
         </Body>
       </Card>
+      <NetworksCard n={n} />
       <RegistriesCard n={n} />
       <Card>
         <CardHead>

@@ -5,12 +5,19 @@ lf ui                 # starts on 127.0.0.1:4777 and opens your browser
 lf ui --no-open       # only print the login link
 ```
 
-The web UI is a front end for the CLI. Each action runs a plain `lf` command as a subprocess, streams its output into a side panel and shows the command (`$ lf rollback blog -s vps --to 20260122143005 -y`) to repeat in a terminal or script. These runs are journaled and show up in `lf history`. Pages read the same data as the `--json` commands. Destructive actions ask first.
+The web UI is a front end for the CLI.
+
+- Each action runs a plain `lf` command as a subprocess and streams its output into a side panel.
+- The panel shows the command, for example `$ lf rollback blog -s vps --to 20260122143005 -y`. You can repeat it in a terminal or a script.
+- These runs are journaled and show up in `lf history`.
+- Pages read the same data as the `--json` commands.
+- Destructive actions ask first.
 
 | page        | commands |
 | ----------- | -------- |
 | Overview    | `lf server list --check`, recent deploys, `lf config` (defaults, where landfall puts things) |
 | Pipeline    | one entry per project with git rules (`#git/<folder>`): `lf refs`, `deploy --tag`/`--ref`, `promote`, `git track`, `ci init`/`ci rm`, `autodeploy`. See [Git deploys](git.md#in-the-web-ui) |
+| Groups      | one entry per site that runs on several servers (`#group/<site>`): `lf sites info -s <servers>`, `deploy -s <servers>`, `sync`, `restart`, `rollback`, `stop`, `start`, `check`, `edge`. See [Groups in the web UI](group-ui.md) |
 | Map         | every server and what runs on it, as connected nodes; adds a server, a site or a domain, and deploys a dropped project (see below) |
 | Server menu | `lf server info`, `server use`, `reboot`, `server rm`, `server uninstall` |
 | Sites       | `lf ls`, `sites info`, `deploy`, `rollback`, `release rm`, `logs`, `restart`/`stop`/`start`, `env`, `secret`, `domains`, `auth`, `tunnel`, `scale`, `weight`, `sites rm`. A site's menu runs `lf check <site>`, `lf stats <site>`, and opens its traffic |
@@ -24,7 +31,7 @@ The web UI is a front end for the CLI. Each action runs a plain `lf` command as 
 | System      | `lf system`, `lf security` (a button per fix; Harden… picks the `lf harden` parts), `services`, `keys`, `swap`, `hostname`, `timezone`, `log-limit` |
 | Plugins     | one per plugin with a section, e.g. *Analytics* (`lf analytics`, `analytics enable`/`disable`/`funnel`, under Monitoring), *fail2ban* (`lf fail2ban`, `fail2ban ban`/`unban`/`config`), *Trivy* (`lf trivy`, `trivy images`/`files`/`rm`). See [Plugins](plugins.md) |
 | History     | `lf history`, `lf undo` |
-| Settings    | `lf server add -u` (Change login, under SSH), `lf server config` (`--cloud`: Change next to provider, or the provider in the header), `server domain`, `traefik setup` (Settings…, Dashboard…), `traefik dashboard`, `lf registries`, `registry login`/`logout` |
+| Settings    | `lf server add -u` (Change login, under SSH), `lf server config` (`--cloud`: Change next to provider, or the provider in the header; `--private-ip`: Change next to private address), `server domain`, `traefik setup` (Settings…, Dashboard…), `traefik dashboard`, `lf registries`, `registry login`/`logout` |
 
 ## Servers and deploys
 
@@ -71,6 +78,8 @@ On a server where you are a [tenant](tenants.md), the web UI shows only what a t
 - Domains show whether their DNS points at the server and whether HTTPS answers.
 - Compose projects landfall did not deploy show as *not landfall's*. Containers no route reaches are grouped by Compose project.
 - On a server with tenants (`lf tenant`), each tenant sits beside the sites, with the domains its admin gave it. Its dot is green while its Docker runs, red when it is stopped.
+- A site that runs on several servers says `group` in its line. A dotted line links its copies on the servers of the group. Its panel lists the group's servers and opens the group view ([Several servers](multi-server.md)).
+- An edge server's Traefik links to each copy of the site it sends requests to. A server turned off on the edge has a grey line.
 - A site's line says when it deploys on its own (`lf autodeploy`) and when it asks for a login (`lf auth`). Its panel also shows the live release, its commit, hooks, replicas and secrets.
 - A tenant login sees its own Traefik and sites. It gets no **Set up this server** node: the server's admin sets it up.
 - Click a node for its details and actions in a side panel: logs, restart, redeploy, settings, open in the browser.

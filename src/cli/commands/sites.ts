@@ -1,7 +1,8 @@
 import fs from "node:fs";
-import { defineCommand, logOpts, paintStatus, serverOpt } from "../cmd";
-import { serverTarget, siteTarget } from "../target";
-import { checkInt, type Server } from "../../core/lib/config";
+import { defineCommand, logOpts, paintStatus, removal, serverOpt, splitAssignments } from "../cmd";
+import { serverTarget, siteTarget, siteTargets } from "../target";
+import { checkInt, resolveServer, type Server } from "../../core/lib/config";
+import { loadProject, projectEdge } from "../../core/lib/project";
 import { COMPOSE_FILES, OVERRIDE_FILES, secretUsers } from "../../core/site/compose-config";
 import { currentRelease, gitLabel, projectName, SECRET_NAME, SECRETS_DIR, type SiteMeta } from "../../core/site/meta";
 import { routed, siteDomains, siteMain } from "../../core/site/routing";
@@ -11,13 +12,14 @@ import { bytes } from "../../core/server/facts";
 import { hookVars, serverCall, SKIP_OPTIONS, skipper } from "../../core/site/hooks";
 import { adoptSite, removeSite } from "../../core/site/lifecycle";
 import { changeSite } from "../../core/site/apply";
-import { composeCmd, liveConfig, readSecrets, siteLogs } from "../../core/site/live";
+import { composeCmd, groupLogs, liveConfig, readSecrets, siteLogs } from "../../core/site/live";
+import { groupView, type GroupSiteView } from "../../core/views/group";
 import { noSite, readSite, requireSite, siteDir, validName } from "../../core/site/site";
 import { envEntries, envView, maskedEnv, mergeEnv, parseEnvPairs, readEnvFile } from "../../core/site/dotenv";
-import { overview } from "../../core/server/overview";
+import { overview, type Overview } from "../../core/server/overview";
 import { newestFirst, oldReleases, removeReleases } from "../../core/site/releases";
 import { shq, writeFileCmd } from "../../core/ssh/ssh";
-import { ago, c, confirm, confirmRemoval, fail, info, ok, table, printJson, warn } from "../../core/lib/term";
+import { ago, c, confirm, fail, info, ok, table, printJson, warn } from "../../core/lib/term";
 import { volumes } from "../../core/site/volumes";
 import { slug } from "../../core/lib/slug";
 import { ctrAddress, type Ctr, findContainer, openTunnel, openTunnels, portScheme } from "../../core/ssh/tunnel";
@@ -25,52 +27,70 @@ import { ctrAddress, type Ctr, findContainer, openTunnel, openTunnels, portSchem
 export const sitesList = defineCommand({
   name: "sites list",
   tenant: true,
+  group: "read",
   summary: "List deployed sites on a server.",
   options: {
     server: serverOpt,
     json: { type: "boolean", desc: "machine-readable output" },
     others: { type: "boolean", desc: "with --json: {sites, others}, others = containers Traefik routes that landfall did not deploy" },
   },
-  async run(_, o) {
+  async load(_, o) {
     const { name, server } = serverTarget(o);
     const view = await overview(server);
-    const { sites, others } = view;
-    // --others: the whole overview the web UI reads (proxy, dashboard, unrouted containers too).
-    if (view.docker) warn(`Docker on ${name} does not answer, so its containers are not listed: ${view.docker}`);
-    if (o.json) return printJson(o.others ? view : sites);
-    if (others.length) {
-      console.log(c.dim(`not deployed by landfall, routed by Traefik (\`lf adopt <name>\` manages a Compose project):`));
-      table([
-        [c.dim("NAME"), c.dim("DOMAINS"), c.dim("FOLDER"), c.dim("STATUS")],
-        ...others.map((e) => [e.name, e.domains.join(", "), e.dir ?? c.dim(e.containers.join(", ")), paintStatus(e.status)]),
-      ]);
-      if (sites.length) console.log();
-    }
-    if (view.tenants?.length) info(`tenants run their own sites: ${view.tenants.map((t) => t.user).join(", ")}. See \`lf tenant ls\``);
-    if (!sites.length) return console.log(`no landfall sites on ${name} yet — ${c.bold("lf deploy --domain example.com")}`);
-    table([
-      [c.dim("NAME"), c.dim("KIND"), c.dim("DOMAINS"), c.dim("SERVICES"), c.dim("RELEASE"), c.dim("UPDATED"), c.dim("STATUS")],
-      ...sites.map(({ meta, status, services, kind, domains }) => [
-        c.bold(meta.name),
-        kind,
-        domains.join(", "),
-        services.map((x) => x.service).join(", ") || c.dim("-"),
-        meta.current || c.dim("-"),
-        ago(meta.updatedAt),
-        paintStatus(status),
-      ]),
-    ]);
+    return () => printSites(view, name, o);
   },
 });
+
+/** lf sites ls's output: the sites, and the containers Traefik routes that landfall did not deploy. */
+function printSites(view: Overview, name: string, o: Record<string, any>) {
+  const { sites, others } = view;
+  // --others: the whole overview the web UI reads (proxy, dashboard, unrouted containers too).
+  if (view.docker) warn(`Docker on ${name} does not answer, so its containers are not listed: ${view.docker}`);
+  if (o.json) return printJson(o.others ? view : sites);
+  if (others.length) {
+    console.log(c.dim(`not deployed by landfall, routed by Traefik (\`lf adopt <name>\` manages a Compose project):`));
+    table([
+      [c.dim("NAME"), c.dim("DOMAINS"), c.dim("FOLDER"), c.dim("STATUS")],
+      ...others.map((e) => [e.name, e.domains.join(", "), e.dir ?? c.dim(e.containers.join(", ")), paintStatus(e.status)]),
+    ]);
+    if (sites.length) console.log();
+  }
+  if (view.tenants?.length) info(`tenants run their own sites: ${view.tenants.map((t) => t.user).join(", ")}. See \`lf tenant ls\``);
+  if (!sites.length) return console.log(`no landfall sites on ${name} yet — ${c.bold("lf deploy --domain example.com")}`);
+  table([
+    [c.dim("NAME"), c.dim("KIND"), c.dim("DOMAINS"), c.dim("SERVICES"), c.dim("RELEASE"), c.dim("UPDATED"), c.dim("STATUS")],
+    ...sites.map(({ meta, status, services, kind, domains }) => [
+      c.bold(meta.name),
+      kind,
+      domains.join(", "),
+      services.map((x) => x.service).join(", ") || c.dim("-"),
+      meta.current || c.dim("-"),
+      ago(meta.updatedAt),
+      paintStatus(status),
+    ]),
+  ]);
+}
 
 export const sitesInfo = defineCommand({
   name: "sites info",
   tenant: true,
   args: "[name]",
   summary: "Show a site's services, domains and release history.",
-  options: { server: serverOpt, json: { type: "boolean", desc: "machine-readable output: the site as lf ls --json lists it, with its folder" } },
+  options: {
+    server: { ...serverOpt, desc: "server name or ssh alias; several (a,b) show a group" },
+    json: { type: "boolean", desc: "machine-readable output: the site as lf ls --json lists it, with its folder; for a group, every server" },
+  },
   async run([n], o) {
-    const { site, server } = siteTarget(n, o.server);
+    const targets = siteTargets(n, o.server);
+    if (targets.group) {
+      const project = loadProject(process.cwd());
+      const edge = project?.name === targets.site ? projectEdge(project) : undefined;
+      const v = await groupView(targets.site, targets.servers, edge ? resolveServer(edge) : undefined);
+      if (o.json) return void printJson(v);
+      return void printGroup(v);
+    }
+    const { site } = targets;
+    const { server } = targets.servers[0];
     // One round trip: the overview has the site's meta and its containers.
     const st = (await overview(server)).sites.find((x) => x.meta.name === site);
     if (!st) await noSite(server, site);
@@ -111,15 +131,44 @@ export const sitesInfo = defineCommand({
   },
 });
 
+const GROUP_PAINT: Record<GroupSiteView["health"], (s: string) => string> = { ok: c.green, drift: c.yellow, down: c.red };
+
+/** lf sites info for a group: a row per server, then what differs. */
+function printGroup(v: GroupSiteView) {
+  console.log(`${c.bold(v.site)} on ${v.servers.map((s) => s.server).join(", ")} ${c.dim(`(primary ${v.primary})`)}  ${GROUP_PAINT[v.health](v.health)}`);
+  for (const d of v.domains) console.log(`  ${c.cyan("https://" + d)}`);
+  console.log();
+  table([
+    ["server", "release", "state", "replicas"].map(c.dim),
+    ...v.servers.map((s) => [
+      `${s.server}${s.outside ? ` ${c.yellow("outside group")}` : ""}${s.pinned.length ? c.dim(` pinned: ${s.pinned.join(", ")}`) : ""}`,
+      s.release ?? c.dim("-"),
+      !s.reachable ? c.red(`unreachable: ${s.error}`) : s.state === "missing" ? c.yellow("missing") : paintStatus(s.state),
+      c.dim(
+        Object.entries(s.replicas)
+          .map(([k, n]) => `${k}×${n}`)
+          .join(" "),
+      ),
+    ]),
+  ]);
+  if (v.edge?.view)
+    info(
+      `edge ${v.edge.server}: ${v.edge.view.servers.map((m) => `${m.name} ${m.off ? "off" : m.drain ? "draining" : m.healthy === false ? "down" : `×${m.weight}`}`).join(", ")}`,
+    );
+  else if (v.edge) warn(`edge ${v.edge.server}: ${v.edge.error}`);
+  for (const d of v.drift) warn(`drift on ${d.server} (${d.kind}): ${d.detail}`);
+}
+
 export const sitesLogs = defineCommand({
   name: "logs",
   tenant: true,
   args: "[name] [service]",
   summary: "Show a site's logs: all its services, or one.",
-  options: { server: serverOpt, ...logOpts },
+  options: { server: { ...serverOpt, desc: "server name or ssh alias; several (a,b) show a group's logs, each line after its server" }, ...logOpts },
   async run([n, service], o) {
-    const { site, server } = siteTarget(n, o.server);
-    return siteLogs(server, site, { ...o, service });
+    const { site, servers, group } = siteTargets(n, o.server);
+    if (group) return groupLogs(servers, site, { ...o, service });
+    return siteLogs(servers[0].server, site, { ...o, service });
   },
 });
 
@@ -131,6 +180,7 @@ const lifecycle = (verb: "restart" | "stop" | "start", compose: string, done: st
   defineCommand({
     name: verb,
     tenant: true,
+    group: "each",
     args: "[name] [service]",
     summary: `${verb[0].toUpperCase() + verb.slice(1)} a site's services, or one of them.`,
     options: { server: serverOpt },
@@ -154,6 +204,7 @@ export const sitesStart = lifecycle("start", "up -d --wait", "started", "stop", 
 
 export const sitesRollback = defineCommand({
   name: "rollback",
+  group: "all",
   tenant: true,
   args: "[name]",
   summary: `Switch a site back to the previous release (or --to <release>).
@@ -188,6 +239,7 @@ const RELEASE_ID = /^\d{14}$/;
 
 export const releaseRemove = defineCommand({
   name: "release rm",
+  group: "each",
   tenant: true,
   args: "[name] [release...]",
   summary: `Delete old releases of a site: their folders and the images built for them.
@@ -195,6 +247,7 @@ export const releaseRemove = defineCommand({
 Without releases, all but the live one go (--keep <n> keeps the n newest). The live release always
 stays. Removed releases are gone for rollback: this cannot be undone. Volumes are not touched.`,
   options: { server: serverOpt, keep: { type: "string", desc: "keep the n newest releases (the live one stays anyway)" } },
+  asksRemoval: true,
   async run(pos, o) {
     const named = pos.length && !RELEASE_ID.test(pos[0]) ? pos[0] : undefined;
     const ids = named ? pos.slice(1) : pos;
@@ -209,9 +262,9 @@ stays. Removed releases are gone for rollback: this cannot be undone. Volumes ar
     const gone = oldReleases(meta, { ids, keep });
     if (!gone.length) return info(`${site} has no releases to remove (${meta.current} is live)`);
     const list = gone.map((r) => `${r.id} (${ago(r.at)})`).join(", ");
-    await confirmRemoval(
-      `Delete ${gone.length === 1 ? "release" : `${gone.length} releases`} of ${site} on ${name}: ${list}? Rollback can no longer go to them.`,
-    );
+    const what = gone.length === 1 ? "release" : `${gone.length} releases`;
+    const question = (on: string) => `Delete ${what} of ${site} on ${on}: ${list}? Rollback can no longer go to them.`;
+    if (await removal(o, { server: name, question })) return;
     const done = await removeReleases(
       server,
       site,
@@ -223,6 +276,7 @@ stays. Removed releases are gone for rollback: this cannot be undone. Volumes ar
 
 export const sitesAdopt = defineCommand({
   name: "adopt",
+  group: { refuse: "adopt takes over a site on one server: name it with -s <server>. A group comes from lf deploy -s a,b" },
   tenant: true,
   args: "<project>",
   summary: `Make a Compose project landfall did not deploy a site: \`lf sites\`, logs, restart,
@@ -267,6 +321,7 @@ stops it and forgets it again. The projects you can adopt are listed under \`lf 
 
 export const sitesRemove = defineCommand({
   name: "sites rm",
+  group: "each",
   tenant: true,
   args: "<name>",
   summary: `Stop a site and delete its files and releases from the server.
@@ -278,6 +333,7 @@ brings them back). An adopted site is stopped and forgotten; its folder stays.
 The current release's predestroy hook (package.json's landfall.hooks) runs in the running container
 first; when it fails, nothing is removed.`,
   options: { server: serverOpt, volumes: { type: "boolean", desc: "also delete the site's named volumes (its data)" }, ...SKIP_OPTIONS },
+  asksRemoval: true,
   async run([n], o) {
     if (!n) fail("usage: lf sites rm <name>");
     const skip = skipper(o);
@@ -286,12 +342,11 @@ first; when it fails, nothing is removed.`,
     const domains = siteDomains(m).join(", ") || "no domains";
     const vols = o.volumes ? (await volumes(server, site)).volumes : undefined;
     const data = vols ? ` and its volumes (${vols.map((v) => v.key).join(", ") || "none"}; each backed up first, lf undo brings them back)` : "";
-    await confirmRemoval(
+    const question = (on: string) =>
       m.adopted
-        ? `Stop ${site} (${domains}) on ${name} and forget it${data}? ${m.adopted} stays.`
-        : `Delete ${site} (${domains})${data} from ${name}? Its files and releases cannot be brought back.`,
-      site,
-    );
+        ? `Stop ${site} (${domains}) on ${on} and forget it${data}? ${m.adopted} stays.`
+        : `Delete ${site} (${domains})${data} from ${on}? Its files and releases cannot be brought back.`;
+    if (await removal(o, { server: name, question, typed: site })) return;
     await removeSite(server, m, { vols, hooks: skip });
     ok(`removed ${site}${vols ? " and its volumes" : c.dim(" (its volumes stay; --volumes deletes them)")}`);
     if (vols?.length) info(c.dim(`their contents: ${siteDir(site)}/backups/*-before-rm.tar.gz (lf undo puts them back; lf prune --volumes deletes them)`));
@@ -300,22 +355,19 @@ first; when it fails, nothing is removed.`,
 
 /** The site name and the KEY=VALUE pairs of `[name] [KEY=VALUE...]`, over the lines of --dotenv. */
 async function namedPairs(pos: string[], dotenv: string | undefined, oneLine = false) {
-  const [n] = pos.filter((p) => !p.includes("="));
-  return {
-    n,
-    set: {
-      ...(dotenv ? await readEnvFile(dotenv) : {}),
-      ...parseEnvPairs(
-        pos.filter((p) => p.includes("=")),
-        oneLine,
-      ),
-    },
-  };
+  const {
+    names: [n],
+    pairs,
+  } = splitAssignments(pos);
+  return { n, set: { ...(dotenv ? await readEnvFile(dotenv) : {}), ...parseEnvPairs(pairs, oneLine) } };
 }
 
 export const sitesEnv = defineCommand({
   name: "env",
   tenant: true,
+  group: "all",
+  reads: (pos, o) => !pos.some((p) => p.includes("=")) && !o.unset && !o.dotenv,
+  primaryWhen: (_, o) => o.pull !== undefined,
   args: "[name] [KEY=VALUE...]",
   summary: "Show or change a site's .env; services whose environment changed are recreated.",
   options: {
@@ -368,6 +420,8 @@ ${writeFileCmd(".env", next, "600")}`,
 export const sitesSecret = defineCommand({
   name: "secret",
   tenant: true,
+  group: "all",
+  reads: (pos, o) => !pos.some((p) => p.includes("=")) && !o.unset && !o.dotenv && !o.file,
   args: "[name] [NAME=VALUE...]",
   summary: "List or change a site's secret files; services read them at /run/secrets/<NAME>.",
   options: {
@@ -454,6 +508,7 @@ export const sitesSecret = defineCommand({
 
 export const sitesTunnel = defineCommand({
   name: "tunnel",
+  group: "primary",
   tenant: true,
   args: "[name] [service|private]",
   summary: `Open a site on localhost through an SSH tunnel, straight to its container.

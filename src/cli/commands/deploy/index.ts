@@ -2,38 +2,38 @@ import fs from "node:fs";
 import { basename, join, relative } from "node:path";
 import { defineCommand, serverOpt } from "../../cmd";
 import { deploySource, pickEnvironmentForRef, type Connect } from "../../../core/deploy/source";
+import { checkInt, DEFAULT_KEEP, defaults, DOMAIN, expandDomain, isTunnelOnly, loadConfig, resolveServer } from "../../../core/lib/config";
 import {
   activeEnvironment,
-  checkInt,
-  DEFAULT_KEEP,
-  defaults,
-  DOMAIN,
   envSiteName,
-  expandDomain,
-  isTunnelOnly,
-  loadConfig,
   loadProject,
   PROJECT_FILE,
+  projectEdge,
   projectSources,
-  resolveServer,
+  soleServer,
   saveProject,
   type ProjectConfig,
-} from "../../../core/lib/config";
+} from "../../../core/lib/project";
 import { autoBase } from "../../../core/lib/domain-match";
 import { analyze, WEB_PORTS } from "../../../core/site/analyze";
 import { builtImage, currentRelease, type Release, type SiteMeta } from "../../../core/site/meta";
 import { askable, missingVars, wantedVars } from "../../../core/site/env-vars";
-import { folderVolumes } from "../../../core/site/compose-config";
-import { fixedDomains, subDomains, routed, mainService, siteDomains, siteMain } from "../../../core/site/routing";
+import { folderVolumes, GROUP_VOLUME_FIX, groupVolumes } from "../../../core/site/compose-config";
+import { fixedDomains, subDomains, ownCert, routed, mainService, siteDomains, siteMain } from "../../../core/site/routing";
 import { besideCompose, besideName, generatedCompose, nginxConf } from "../../../core/site/generate";
-import { applySite } from "../../../core/site/apply";
+import { applySite, readyRelease } from "../../../core/site/apply";
 import { builtImages, discardRelease, prepareRelease, imagePorts } from "../../../core/site/releases";
 import { lockSite, readSite, siteDir, validName } from "../../../core/site/site";
 import { dotenvLines, localEnv, mergeEnv, parseEnvPairs, readEnvFile } from "../../../core/site/dotenv";
-import { buildLocally, buildTmp, localBuilds, localImage, localImages, sendImage } from "../../../core/deploy/buildlocal";
+import { buildLocally, buildTmp, localBuilds, localImage, localImages, relayImages, samePlatforms, sendImage } from "../../../core/deploy/buildlocal";
 import { uploadList, uploadSize } from "../../../core/deploy/ignore";
-import { journal, setUpState } from "../../../core/ssh/ssh";
-import { ask, askSecret, c, confirm, fail, info, interactive, ok, report, step, warn } from "../../../core/lib/term";
+import { journal, runScript, setUpState, shq } from "../../../core/ssh/ssh";
+import { undoRun } from "../../../core/ssh/journal";
+import { PRELUDE } from "../../../core/ssh/templates";
+import { httpCert } from "../../../core/traefik/cert-mode";
+import { edgeDrain } from "../../../core/traefik/edge";
+import { groupTarget } from "../../target";
+import { ask, askSecret, c, confirm, confirmRisky, fail, info, interactive, ok, report, step, warn } from "../../../core/lib/term";
 import { pickIp, serverIps, sslipDomain } from "../../../core/server/facts";
 import { bytes, plural } from "../../../core/lib/format";
 import { detectStaticDir } from "../../../core/deploy/projects";
@@ -48,7 +48,9 @@ import { offerSeed } from "../volume";
 import { DEFAULT_USER, loginUser, newLogin } from "../../../core/traefik/traefik";
 import {
   failedHook,
+  hookLines,
   hookVars,
+  type GroupHook,
   readHooks,
   refuseStaticServerHooks,
   releaseHooks,
@@ -57,6 +59,7 @@ import {
   SKIP_OPTIONS,
   skipper,
 } from "../../../core/site/hooks";
+import { groupMeta, movedPins, partOfGroup, pinGroup } from "./group";
 import { KINDS, planDeploy } from "./plan";
 import { checkLive, showRoutes } from "./output";
 import { nextReleaseId } from "./release";
@@ -81,6 +84,12 @@ const DEPLOY_DECIDES = new Set<string>([
   "buildLocal",
   "build",
 ] satisfies (keyof ProjectConfig)[]);
+
+/** Seconds between two lockSite clocks (YYYYMMDDhhmmss, UTC). */
+function clockSkew(a: string, b: string) {
+  const t = (x: string) => Date.parse(x.replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/, "$1-$2-$3T$4:$5:$6Z"));
+  return Math.abs(t(b) - t(a)) / 1000 || 0;
+}
 
 /** The first upload of a site above this size asks first. */
 const BIG_UPLOAD = 100 * 1024 * 1024;
@@ -199,6 +208,10 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
     git: { type: "string", desc: "deploy <url>[#ref]: the server fetches the repository (lf git key gives it a deploy key)" },
     "for-ref": { type: "string", desc: "CI: deploy this ref (refs/heads/main, refs/tags/v1.2.0) to the environment whose git rule matches it" },
     force: { type: "boolean", desc: "deploy what the environment's git rule (lf git track) does not allow" },
+    partial: {
+      type: "boolean",
+      desc: "a site on several servers: deploy to the servers that answer when one does not, or to the one -s names (the group drifts)",
+    },
     ...SKIP_OPTIONS,
   },
   async run([dirArg], o) {
@@ -212,9 +225,36 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
     const skip = skipper(o);
     // The server, connected (and set up) once: --git fetches there before anything is planned.
     let conn: Awaited<ReturnType<Connect>> | undefined;
+    // A group (servers in .landfall.json, or -s a,b): the same release goes to each server, the first one is the primary.
+    let group = groupTarget(o.server);
+    // What .landfall.json keeps: every server of the group, also when --partial leaves one out.
+    const groupNames = group?.map((t) => t.name);
+    if (group && o.git) fail("--git deploys to one server: pick it with -s <server>");
+    if (group && o.host) fail("--host sets up one server: lf setup each server of the group first");
+    partOfGroup(project, o.server, !!o.partial);
     const connect: Connect = async () => {
       if (conn) return conn;
-      let { name: serverName, server } = resolveServer(o.server ?? project.server);
+      if (group) {
+        const states = await Promise.all(group.map(async (t) => ({ t, state: await setUpState(t.server).catch((e: Error) => e) })));
+        const down = states.filter((x) => x.state instanceof Error).map((x) => x.t);
+        for (const x of states) if (x.state instanceof Error) warn(`${x.t.name}: ${x.state.message}`);
+        if (down.length && !o.partial)
+          fail(
+            `${down.map((t) => t.name).join(", ")} did not answer: nothing was deployed. --partial deploys to the others (the group drifts; lf sync brings it back)`,
+          );
+        const bad = states.filter((x) => x.state !== "ready" && !down.includes(x.t)).map((x) => x.t.name);
+        if (bad.length)
+          fail(`${bad.join(", ")} ${bad.length > 1 ? "are" : "is"} not set up by landfall: ${bad.map((n) => `\`lf setup ${n}\``).join(", ")} first`);
+        if (down.length) {
+          group = group.filter((t) => !down.includes(t));
+          if (!group.length) fail("no server of the group answered");
+          warn(
+            `deploying to ${group.map((t) => t.name).join(", ")} only; ${group[0].name} acts as the primary (later, lf sync -s ${[...group, ...down].map((t) => t.name).join(",")} brings the others in line)`,
+          );
+        }
+        return (conn = { server: group[0].server, serverName: group[0].name });
+      }
+      let { name: serverName, server } = resolveServer(o.server ?? soleServer(project, "lf deploy"));
       // A cloned repo's .landfall.json could name any host: never send it the source unasked.
       if (
         !o.server &&
@@ -246,6 +286,8 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
     if (project.name && !source.project) info(c.dim(`using ${projectSources(cwd).join(" and ")}${environment ? `, environment ${environment}` : ""}`));
 
     const { server, serverName } = await connect();
+    const targets = group ?? [{ name: serverName, server }];
+    const names = targets.map((t) => t.name);
     const name = validName(o.name ?? project.name ?? envSiteName(slug(source.name ?? basename(cwd))));
     const keep = checkInt(o.keep ?? defaults().keep ?? DEFAULT_KEEP, "--keep", 1);
     const domainArgs: string[] | undefined = o.domain;
@@ -260,9 +302,16 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
 
     const git = source.git;
     // The app's version is its commit, as on the server; its tag is LANDFALL_TAG (landfall's own version is Release.landfall).
-    const vars = { ...hookVars(name), LANDFALL_SERVER: serverName, LANDFALL_VERSION: git?.commit, LANDFALL_TAG: git?.tag };
-    // Where it got to: what onfailure is told failed, unless a hook did.
+    const vars = {
+      ...hookVars(name),
+      LANDFALL_SERVER: serverName,
+      LANDFALL_SERVERS: group ? names.join(",") : undefined,
+      LANDFALL_VERSION: git?.commit,
+      LANDFALL_TAG: git?.tag,
+    };
+    // Where it got to: what onfailure is told failed, unless a hook did; in a group, on which server.
     let stage = "prebuild";
+    let failedServer: string | undefined;
     try {
       runLocalHook(hooks, "prebuild", vars, skip);
       stage = "build";
@@ -290,7 +339,7 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
       const send = kind === "image" && !!(o["send-image"] ?? project.sendImage ?? (here && !here.pushed));
       if (send && !here) fail(`${image} is not in this machine's Docker (docker image ls lists what is; --no-send-image pulls it on the server)`);
       if (send && o["send-image"] === undefined && project.sendImage === undefined)
-        info(c.dim(`${image} is only in this machine's Docker: sending it to ${serverName} (--no-send-image pulls it there instead)`));
+        info(c.dim(`${image} is only in this machine's Docker: sending it to ${names.join(", ")} (--no-send-image pulls it there instead)`));
       // Read from the image on every deploy, never saved: a new tag may expose another port.
       const fromImage = kind === "image" && port === undefined && !worker;
       if (fromImage) {
@@ -302,66 +351,93 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
           warn(`${image} exposes no port: it runs as a worker, without a domain (--port <port> routes it)`);
         } else info(c.dim(`routing to port ${port}${exposed.length > 1 ? ` of ${exposed.join(", ")}` : ""} (EXPOSE in the image; --port picks another)`));
       }
-      step(`deploying ${c.bold(name)} (${app ? app.name : kind}) to ${c.bold(serverName)}`);
-      // One deploy of a site at a time; its release id from the server's clock.
-      const lock = await lockSite(server, name);
+      step(`deploying ${c.bold(name)} (${app ? app.name : kind}) to ${group ? `${c.bold(names.join(", "))} (primary ${serverName})` : c.bold(serverName)}`);
+      // One deploy of a site at a time, on every server of a group; its release id from the servers' clocks.
+      const locks: Awaited<ReturnType<typeof lockSite>>[] = [];
       try {
-        const site = await readSite(server, name);
-        const { meta: prev, env: prevEnv, proxy, exists } = site;
-        if (prev?.adopted) fail(`${name} is adopted (${prev.adopted}): deploy it there with docker compose, or pick another --name`);
-        if (prev && prev.kind !== kind) info(c.dim(`site was ${prev.kind}, now ${kind}`));
-
-        let env: string | undefined;
-        if (o.env?.length || dotenv) {
-          env = prevEnv;
-          if (dotenv) env = mergeEnv(env, dotenv);
-          if (o.env?.length) env = mergeEnv(env, parseEnvPairs(o.env, true));
-        }
-        // What the project wants in its .env (compose's ${NAME:?}, an example .env's keys): asked for here,
-        // or said before the upload rather than by compose or the app after it. A static site has no .env.
-        if (kind !== "static") {
-          let missing = missingVars(
-            wantedVars(
-              root,
-              [compose, beside?.file, layered].filter((f): f is string => !!f),
-              { app: !!beside },
-            ),
-            parseEnvPairs(dotenvLines(env ?? prevEnv ?? "")),
+        for (const t of targets) locks.push(await lockSite(t.server, name));
+        const sites = await Promise.all(targets.map((t) => readSite(t.server, name)));
+        const site = sites[0];
+        const { meta: prev } = site;
+        for (const [i, x] of sites.entries())
+          if (x.meta?.adopted)
+            fail(`${name} is adopted${group ? ` on ${names[i]}` : ""} (${x.meta.adopted}): deploy it there with docker compose, or pick another --name`);
+        const was = prev?.group?.servers ?? [];
+        if (!group && !o.partial && was.length > 1)
+          warn(
+            `${name} runs on ${was.join(", ")}: this deploys to ${serverName} only and takes it out of the group. -s ${was.join(",")} deploys to all, --partial keeps it in.`,
           );
-          // The local .env is never sent as a whole: only what the project asks for and the server lacks, and only when told.
-          const local = localEnv(root);
-          if (o["local-env"]) {
-            const from = missing.filter((v) => local[v.name]);
-            if (from.length) {
-              env = mergeEnv(env ?? prevEnv ?? "", Object.fromEntries(from.map((v) => [v.name, local[v.name]])));
-              info(c.dim(`from your local .env: ${from.map((v) => v.name).join(", ")}`));
-              missing = missing.filter((v) => !from.includes(v));
+        if (prev && prev.kind !== kind) info(c.dim(`site was ${prev.kind}, now ${kind}`));
+        const nows = locks.map((l) => l.now).sort();
+        if (group && clockSkew(nows[0], nows[nows.length - 1]) > 60)
+          warn(`the clocks of ${names.join(", ")} differ by more than a minute: release ids follow the latest one`);
+
+        // Each server's .env: what the deploy sets goes into each; what is asked for is asked once.
+        const answered: Record<string, string> = {};
+        const envFor = async (prevEnv: string, exists: boolean, at: string, first: boolean) => {
+          let env: string | undefined;
+          if (o.env?.length || dotenv) {
+            env = prevEnv;
+            if (dotenv) env = mergeEnv(env, dotenv);
+            if (o.env?.length) env = mergeEnv(env, parseEnvPairs(o.env, true));
+          }
+          // What the project wants in its .env (compose's ${NAME:?}, an example .env's keys): asked for here,
+          // or said before the upload rather than by compose or the app after it. A static site has no .env.
+          if (kind !== "static") {
+            let missing = missingVars(
+              wantedVars(
+                root,
+                [compose, beside?.file, layered].filter((f): f is string => !!f),
+                { app: !!beside },
+              ),
+              parseEnvPairs(dotenvLines(env ?? prevEnv ?? "")),
+            );
+            // The local .env is never sent as a whole: only what the project asks for and the server lacks, and only when told.
+            const local = localEnv(root);
+            if (o["local-env"]) {
+              const from = missing.filter((v) => local[v.name]);
+              if (from.length) {
+                env = mergeEnv(env ?? prevEnv ?? "", Object.fromEntries(from.map((v) => [v.name, local[v.name]])));
+                if (first) info(c.dim(`from your local .env: ${from.map((v) => v.name).join(", ")}`));
+                missing = missing.filter((v) => !from.includes(v));
+              }
             }
+            const fix = (vars: typeof missing) =>
+              `deploy with ${vars.map((v) => `-e ${v.name}=…`).join(" ")} (or --dotenv${vars.some((v) => local[v.name]) ? ", --local-env" : ""})${exists ? `, or set it first: lf env -s ${at} ${name} ${vars[0].name}=…` : ""}`;
+            const named = (vars: typeof missing) =>
+              [...Map.groupBy(vars, (v) => v.from)].map(([f, vs]) => `${vs.map((v) => v.name).join(", ")} (${f})`).join(", ");
+            const needed = missing.filter((v) => !v.optional);
+            if (needed.length && !interactive()) fail(`${name}'s .env on ${at} needs ${named(needed)}: ${fix(needed)}`);
+            // An example's empty keys are asked for once (an empty answer keeps them asked no more); with -y only said.
+            const asked = missing.filter((v) => askable(v) && (!v.optional || interactive()));
+            const set: Record<string, string> = {};
+            for (const v of asked) {
+              if (v.name in answered) {
+                set[v.name] = answered[v.name];
+                continue;
+              }
+              const hint = local[v.name] ? " (empty: your local .env's)" : v.optional ? " (empty: none)" : "";
+              set[v.name] =
+                (await askSecret(`${v.name} for ${name}'s .env${v.message ? ` (${v.message})` : ""}${hint && c.dim(hint)}:`)) || local[v.name] || "";
+              if (v.strict && !set[v.name]) fail(`${v.from} needs a value for ${v.name}`);
+              answered[v.name] = set[v.name];
+            }
+            if (asked.length) env = mergeEnv(env ?? prevEnv ?? "", set);
+            const unset = missing.filter((v) => !asked.includes(v));
+            if (unset.length) info(c.dim(`not in ${name}'s .env${group ? ` on ${at}` : ""}: ${named(unset)}; ${fix(unset)}`));
           }
-          const fix = (vars: typeof missing) =>
-            `deploy with ${vars.map((v) => `-e ${v.name}=…`).join(" ")} (or --dotenv${vars.some((v) => local[v.name]) ? ", --local-env" : ""})${exists ? `, or set it first: lf env -s ${serverName} ${name} ${vars[0].name}=…` : ""}`;
-          const named = (vars: typeof missing) =>
-            [...Map.groupBy(vars, (v) => v.from)].map(([f, vs]) => `${vs.map((v) => v.name).join(", ")} (${f})`).join(", ");
-          const needed = missing.filter((v) => !v.optional);
-          if (needed.length && !interactive()) fail(`${name}'s .env on ${serverName} needs ${named(needed)}: ${fix(needed)}`);
-          // An example's empty keys are asked for once (an empty answer keeps them asked no more); with -y only said.
-          const asked = missing.filter((v) => askable(v) && (!v.optional || interactive()));
-          const set: Record<string, string> = {};
-          for (const v of asked) {
-            const hint = local[v.name] ? " (empty: your local .env's)" : v.optional ? " (empty: none)" : "";
-            set[v.name] = (await askSecret(`${v.name} for ${name}'s .env${v.message ? ` (${v.message})` : ""}${hint && c.dim(hint)}:`)) || local[v.name] || "";
-            if (v.strict && !set[v.name]) fail(`${v.from} needs a value for ${v.name}`);
-          }
-          if (asked.length) env = mergeEnv(env ?? prevEnv ?? "", set);
-          const unset = missing.filter((v) => !asked.includes(v));
-          if (unset.length) info(c.dim(`not in ${name}'s .env: ${named(unset)}; ${fix(unset)}`));
-        }
+          return env;
+        };
+        const envs: (string | undefined)[] = [];
+        for (const [i, x] of sites.entries()) envs.push(await envFor(x.env, x.exists, names[i], i === 0));
+        const env = envs[0];
+        const prevEnv = site.env;
         // What the app needs from its .env: said until the .env has it (or, without a variable, on the first deploy).
         if (app?.note && (app.secret ? !parseEnvPairs(dotenvLines(env ?? prevEnv ?? ""))[app.secret] : !prev)) warn(app.note);
 
         const id = nextReleaseId(
-          (prev?.releases ?? []).map((r) => r.id),
-          lock.now,
+          sites.flatMap((x) => (x.meta?.releases ?? []).map((r) => r.id)),
+          nows[nows.length - 1],
         );
         const releaseDir = `${siteDir(name)}/releases/${id}`;
         // A sent image runs under a tag of this release: a redeploy of the same local tag replaces it, old releases' go with them.
@@ -373,7 +449,14 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
             ? {}
             : {
                 "compose.yaml": withBeside(
-                  generatedCompose(kind, { port: worker ? undefined : port, image: send ? sentImage : image, sent: send, app: app?.name, volumes }),
+                  generatedCompose(kind, {
+                    port: worker ? undefined : port,
+                    image: send ? sentImage : image,
+                    sent: send,
+                    app: app?.name,
+                    volumes,
+                    local: project.localVolumes,
+                  }),
                 ),
                 ...(kind === "static" && { "nginx.conf": nginxConf(spa) }),
               };
@@ -397,34 +480,95 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
         // Anything that fails from the upload until the site switches takes the half-made release away again.
         let release: Release,
           domains: string[],
-          redirects: string[] = [],
-          move: () => Promise<void>;
-        // Images built here and (maybe partly) sent: a failed deploy takes them off the server again.
+          redirects: string[] = [];
+        // Where pinned services run: the group's primary (with --partial, the one site.json names), and its private address.
+        const primary = groupNames?.[0] ?? (o.partial ? prev?.group?.servers[0] : undefined) ?? serverName;
+        let pinIp: string | undefined;
+        // Each server's part: its site as read, its .env, its volumes, and the domains it takes from other sites.
+        const per = targets.map((t, i) => ({ ...t, site: sites[i], env: envs[i], vols: [] as string[], move: async () => {} }));
+        // Images built here and (maybe partly) sent: a failed deploy takes them off the servers again.
         let sent: string[] = [];
-        let vols: string[] = [];
+        const discardAll = (images: string[]) =>
+          Promise.all(
+            per.map((t) =>
+              discardRelease(t.server, name, id, images).catch((e) =>
+                warn(`could not remove the failed release ${id} of ${name}${group ? ` on ${t.name}` : ""}: ${e?.message ?? e}`),
+              ),
+            ),
+          );
         // Stopped midway: the half-made release goes like a failed one.
-        const offDiscard = onStop(() => discardRelease(server, name, id, [...sent, ...(release ? builtImages(name, release) : [])]));
+        const offDiscard = onStop(() => discardAll([...sent, ...(release ? builtImages(name, release) : [])]).then(() => {}));
         try {
-          if (files !== undefined) {
-            const size = uploadSize(list);
-            const what = `${relative(src, dir) || "."} (${plural(size.files, "file")}, ${bytes(size.total)})`;
-            step(source.fromServer() ? `unpacking ${what} from ${serverName}'s copy of ${git!.commit}` : `uploading ${what}`);
-            // A redeploy starts from the live release's files and sends only what changed.
-            const seedRelease = prev?.kind === kind ? prev.current : undefined;
-            const uploaded = await source.send(server, dir, releaseDir + files, list, seedRelease && `${siteDir(name)}/current${files}`);
-            if (uploaded === "rsync") info(c.dim(`uploaded only what changed since release ${seedRelease}`));
-            else if (uploaded === "tar:no-local-rsync") info(c.dim("uploaded every file: install rsync on this machine to send only what changed"));
-            else if (uploaded === "tar:no-server-rsync")
-              info(c.dim(`uploaded every file: ${serverName} has no rsync, \`lf setup ${serverName}\` installs it to send only what changed`));
-          }
-          const prepared = await prepareRelease(server, name, id, { file: compose, generated, env, layer: layered });
-          vols = folderVolumes(prepared.config, prev?.volumes);
+          const size = uploadSize(list);
+          const what = `${relative(src, dir) || "."} (${plural(size.files, "file")}, ${bytes(size.total)})`;
+          // Sends the release to one server and writes its compose project there.
+          const prepare = async (t: (typeof per)[number]) => {
+            const to = group ? ` to ${t.name}` : "";
+            if (files !== undefined) {
+              step(source.fromServer() ? `unpacking ${what} from ${t.name}'s copy of ${git!.commit}` : `uploading ${what}${to}`);
+              // A redeploy starts from the live release's files and sends only what changed.
+              const seedRelease = t.site.meta?.kind === kind ? t.site.meta.current : undefined;
+              const uploaded = await source.send(t.server, dir, releaseDir + files, list, seedRelease && `${siteDir(name)}/current${files}`);
+              if (uploaded === "rsync") info(c.dim(`uploaded only what changed since release ${seedRelease}`));
+              else if (uploaded === "tar:no-local-rsync") info(c.dim("uploaded every file: install rsync on this machine to send only what changed"));
+              else if (uploaded === "tar:no-server-rsync")
+                info(c.dim(`uploaded every file: ${t.name} has no rsync, \`lf setup ${t.name}\` installs it to send only what changed`));
+            }
+            const p = await prepareRelease(t.server, name, id, { file: compose, generated, env: t.env, layer: layered });
+            t.vols = folderVolumes(p.config, t.site.meta?.volumes);
+            return p;
+          };
+          // The primary first: the other servers get the release only once it passes every check.
+          const prepared = await prepare(per[0]);
           const a = analyze(prepared.config, prepared.dir, (d) => expandDomain(d, server), { auto: kind === "compose", tenant: !!server.tenant });
           for (const w of a.warnings) warn(w);
+          const lb = a.services.filter((s) => s.tls === "lb").map((s) => s.name);
+          for (const t of per)
+            if (lb.length && !t.server.behind)
+              warn(
+                `${lb.join(", ")} ${lb.length > 1 ? "have" : "has"} tls: lb, but traefik on ${t.name} trusts no load balancer: \`lf traefik behind <address> -s ${t.name}\` first, or visitors get redirected to HTTPS`,
+              );
           if (a.auto && a.services.some(routed))
             info(c.dim(`no x-landfall in ${compose ?? "compose.yaml"}: routing the HTTP ports it publishes or exposes (\`lf init\` writes them down)`));
           for (const n of a.notes) info(c.dim(n));
           if (a.errors.length) fail(`${compose ?? "compose.yaml"} cannot be deployed:\n${a.errors.map((e) => `  - ${e}`).join("\n")}`);
+          // A pinned service runs on the group's primary only (it switches first); the others reach it at its private address.
+          const pinned = a.services.filter((s) => s.pin);
+          for (const s of pinned) {
+            if (s.pin!.server !== "primary" && s.pin!.server !== primary)
+              fail(`${s.name} is pinned to ${s.pin!.server}, but ${primary} is the primary: pin it to primary, or put ${s.pin!.server} first in servers`);
+            s.pin!.server = primary;
+          }
+          // Their volumes stay where they ran: on a new primary they start without them.
+          const moved = movedPins(
+            pinned,
+            sites.map((x) => x.meta),
+            primary,
+          );
+          if (moved.length) {
+            const what = moved.map((m) => `${m.name} ran on ${m.was}`).join(", ");
+            const [its, it] = moved.length > 1 ? ["their", "they start"] : ["its", "it starts"];
+            if (!(await confirmRisky(`${what}, and ${its} volumes stay there: on ${primary} ${it} without them. Go ahead?`)))
+              fail(`${what}: put that server first in servers, or answer yes in a terminal to start on ${primary} without ${its} data`);
+          }
+          const spread = pinned.length > 0 && (!!group || primary !== serverName);
+          pinIp = spread ? resolveServer(primary).server.privateIp : undefined;
+          if (spread && !pinIp)
+            fail(
+              `${pinned.map((s) => s.name).join(", ")} ${pinned.length > 1 ? "are" : "is"} pinned to ${primary}, and the other servers reach it at its private address: lf server config ${primary} --private-ip <ip>`,
+            );
+          // Each server of a group would keep its own copy of the data: refused unless the compose file says that is fine.
+          const kept = group
+            ? groupVolumes(
+                prepared.config,
+                siteDir(name),
+                pinned.map((s) => s.name),
+              )
+            : [];
+          if (kept.length)
+            fail(
+              `${name} keeps data on the server, and each server of the group would get its own copy:\n${kept.map((k) => `  - ${k}`).join("\n")}\n${GROUP_VOLUME_FIX}`,
+            );
           const rh = releaseHooks(hooks, a.services, kind);
           release = {
             id,
@@ -434,6 +578,7 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
             by: journal.actor,
             landfall: VERSION,
             ...(rh && { hooks: rh }),
+            ...(group && { run: journal.run }),
           };
           const fixed = fixedDomains(a.services);
 
@@ -486,22 +631,38 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
             name,
           });
           if (redirects.length && domains.length) info(c.dim(`redirects to ${domains[0]}: ${redirects.join(", ")}`));
+          // With the HTTP challenge only the server DNS points at gets a certificate: the others would serve none.
+          const http = per.filter((t) => httpCert(t.server)).map((t) => t.name);
+          if (group && http.length && (domains.length || fixed.length) && a.services.some(ownCert))
+            fail(
+              [
+                `${http.join(", ")} ${http.length > 1 ? "get" : "gets"} certificates by HTTP challenge, and only the server DNS points at would get one. Either:`,
+                `put an edge in front: lf edge add <server>`,
+                `mark the routed services x-landfall.tls: lb${kind === "compose" ? "" : " in a compose.yaml"}, behind your own load balancer: lf traefik behind <address> -s <server>`,
+                `get certificates by DNS on each server: lf traefik dns <provider> -s <server>`,
+              ].join("\n  - "),
+            );
+          for (const t of per.slice(1)) await prepare(t);
           showRoutes(a.services, domains, prev && currentRelease(prev));
-          move = await claimDomains(
-            server,
-            serverName,
-            { site: name },
-            [...domains, ...fixed, ...subDomains(a.services, domains), ...redirects.filter((d) => !prev?.redirects?.includes(d))],
-            proxy,
-            { refuse: fromFile ? `${PROJECT_FILE} lists it; deploy with -d to move it` : undefined },
-          );
+          for (const t of per)
+            t.move = await claimDomains(
+              t.server,
+              t.name,
+              { site: name },
+              [...domains, ...fixed, ...subDomains(a.services, domains), ...redirects.filter((d) => !t.site.meta?.redirects?.includes(d))],
+              t.site.proxy,
+              { refuse: fromFile ? `${PROJECT_FILE} lists it; deploy with -d to move it` : undefined },
+            );
           if (buildLocal) {
             const tmp = buildTmp();
             const offTmp = onStop(async () => fs.rmSync(tmp, { recursive: true, force: true }));
             try {
               const builds = localBuilds(prepared.config, { site: name, id, serverDir: prepared.dir + files, localDir: dir, generated, tmp });
               sent = builds.map((b) => b.tag);
-              await buildLocally(server, builds);
+              await buildLocally(
+                per.map((t) => t.server),
+                builds,
+              );
             } finally {
               offTmp();
               fs.rmSync(tmp, { recursive: true, force: true });
@@ -511,58 +672,160 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
             // Counted as built here: the release's images, and with them this tag, go when the release does.
             for (const s of release.services) if (s.name === appService) s.build = true;
             sent = [sentImage];
-            await sendImage(server, image!, here!, sentImage);
+            for (const t of per) {
+              if (group) info(c.dim(`to ${t.name}`));
+              await sendImage(t.server, image!, here!, sentImage);
+            }
           }
         } catch (e) {
-          await discardRelease(server, name, id, sent).catch((e) => warn(`could not remove the failed release ${id} of ${name}: ${e?.message ?? e}`));
+          await discardAll(sent);
           throw e;
         }
 
         const now = new Date().toISOString();
-        // What lf auth, lf secret and the rest set on the site stays; the release decides the rest.
-        const meta: SiteMeta = {
-          ...prev,
+        // What lf auth, lf secret and the rest set on the site stays; the release decides the rest. Per server in a group.
+        const metaOf = (t: (typeof per)[number]): SiteMeta => ({
+          ...t.site.meta,
           name,
           kind,
           domains,
           redirects: redirects.length ? redirects : undefined,
-          auth: withLogin(prev?.auth, login),
-          volumes: vols.length ? vols : undefined,
+          auth: withLogin(t.site.meta?.auth, login),
+          volumes: t.vols.length ? t.vols : undefined,
+          group: pinGroup(groupMeta(t.site.meta?.group, groupNames, !!o.partial), t.name, pinIp ? { [primary]: pinIp } : undefined),
           current: id,
-          releases: [...(prev?.releases ?? []), release],
-          createdAt: prev?.createdAt ?? now,
+          releases: [...(t.site.meta?.releases ?? []), release],
+          createdAt: t.site.meta?.createdAt ?? now,
           updatedAt: now,
-        };
-        const serverVars = hookVars(name, { release, prev: prev && currentRelease(prev) });
-        const call = (h: "release" | "verify" | "postdeploy") => serverCall(release.hooks, h, skip, serverVars);
-        try {
-          await applySite(server, meta, proxy, {
-            env,
-            // Built here: the server runs the images it was sent.
-            build: !buildLocal && !send,
-            pull: true,
-            keep,
-            prev,
-            existed: !prev && exists,
-            hooks: { release: call("release"), verify: call("verify"), post: call("postdeploy") },
-            what: `deploy ${name} release ${id}${prev ? "" : ` (new site, ${siteDomains(meta).join(", ")})`}${skip.note()}`,
+        });
+        const meta = metaOf(per[0]);
+        // In a group, server hooks also get the group and the server they run on.
+        const call = (h: "release" | "verify" | "postdeploy", t: (typeof per)[number], before?: SiteMeta) =>
+          serverCall(release.hooks, h, skip, {
+            ...hookVars(name, { release, prev: before && currentRelease(before) }),
+            ...(group && { LANDFALL_SERVER: t.name, LANDFALL_SERVERS: names.join(",") }),
           });
+        const onAll = (h: GroupHook) => !!hooks?.onAll?.includes(h);
+        // Built on the server: in a group the primary builds, the others get its images (one platform for all).
+        const serverBuild = !buildLocal && !send;
+        const relay = group && serverBuild ? builtImages(name, release) : [];
+        let switched = 0;
+        // An edge in front of the group (edge in .landfall.json): each server leaves it while it switches.
+        const edgeName = group && project.name === name ? projectEdge(project) : undefined;
+        const edgeServer = edgeName ? resolveServer(edgeName).server : undefined;
+        const edge = edgeServer && (await edgeDrain(edgeServer, name).catch((e: Error) => e));
+        if (edge instanceof Error || (edgeServer && !edge))
+          warn(
+            `${edge instanceof Error ? `could not read the edge ${edgeName}: ${edge.message}` : `${edgeName} has no edge for ${name}`}: every server switches while it gets requests`,
+          );
+        const drain = edge instanceof Error ? undefined : edge;
+        let edgeChanged = false;
+        // Each server's phase, for the web UI's job panel: report() merges shallowly, so the whole map goes each time.
+        const phases: Record<string, "waiting" | "switching" | "done" | "failed" | "back"> = Object.fromEntries(names.map((n) => [n, "waiting"]));
+        const phase = (n: string, p: (typeof phases)[string]) => {
+          phases[n] = p;
+          if (group) report({ servers: phases });
+        };
+        try {
+          // The primary builds and pulls, the others load its images and pull the same digests, before any server
+          // switches: a failed build, pull or copy leaves the whole group on the release it runs.
+          if (group) {
+            if (relay.length) await samePlatforms(per.map((t) => t.server));
+            step(`${relay.length ? "building and pulling" : "pulling"} on ${per[0].name} (primary)`);
+            const digests = await readyRelease(per[0].server, meta, per[0].site.proxy, per[0].env, { build: serverBuild });
+            // Every server's release (and site.json) names them: a rollback or lf sync runs the same images.
+            if (Object.keys(digests).length) release.digests = digests;
+            const rest = per.slice(1);
+            step(`pulling on ${rest.map((t) => t.name).join(", ")}${release.digests ? " by digest" : ""}`);
+            await Promise.all([
+              relayImages(
+                per[0].server,
+                rest.map((t) => t.server),
+                relay,
+              ),
+              ...rest.map((t) => readyRelease(t.server, metaOf(t), t.site.proxy, t.env, {})),
+            ]);
+          }
+          for (const [i, t] of per.entries()) {
+            if (group) step(`switching ${t.name}${i ? "" : " (primary)"}`);
+            phase(t.name, "switching");
+            const before = t.site.meta;
+            if (drain) {
+              edgeChanged = true;
+              await drain.out(t.name, metaOf(t));
+            }
+            await applySite(t.server, metaOf(t), t.site.proxy, {
+              env: t.env,
+              // Not when built here (the server runs the images it was sent), nor in a group (readied above).
+              build: serverBuild && !group,
+              pull: !group,
+              prune: true,
+              keep,
+              prev: before,
+              existed: !before && t.site.exists,
+              // The release hook runs once, on the primary, unless it says "on": "all"; postdeploy waits for every server.
+              hooks: {
+                release: i && !onAll("release") ? undefined : call("release", t, before),
+                verify: call("verify", t, before),
+                post: group ? undefined : call("postdeploy", t, before),
+              },
+              what: `deploy ${name} release ${id}${before ? "" : ` (new site, ${siteDomains(meta).join(", ")})`}${group ? ` (group ${names.join(",")})` : ""}${skip.note()}`,
+            });
+            switched = i + 1;
+            phase(t.name, "done");
+            await drain?.back(t.name, metaOf(t));
+          }
           offDiscard();
         } catch (e) {
-          // A failed build or pull, or a start that went back to the previous release: its folder and images go.
-          await discardRelease(server, name, id, builtImages(name, release)).catch((e) =>
-            warn(`could not remove the failed release ${id} of ${name}: ${e?.message ?? e}`),
+          if (group) failedServer = names[switched];
+          if (failedServer) phase(failedServer, "failed");
+          // A failed build or pull, or a start that went back to the previous release: its folder and images go,
+          // on that server and those after it.
+          await Promise.all(
+            per
+              .slice(switched)
+              .map((t) =>
+                discardRelease(t.server, name, id, builtImages(name, release)).catch((e) =>
+                  warn(`could not remove the failed release ${id} of ${name}${group ? ` on ${t.name}` : ""}: ${e?.message ?? e}`),
+                ),
+              ),
           );
+          // The servers that switched already go back, as lf undo would: a group never stays half deployed.
+          for (const t of per.slice(0, switched).reverse()) {
+            step(`putting ${t.name} back to the release it ran`);
+            await undoRun(t.server, journal.run).then(
+              () => phase(t.name, "back"),
+              (e) => warn(`could not put ${t.name} back: ${e?.message ?? e}; run \`lf rollback ${name} -s ${t.name}\``),
+            );
+          }
+          // The edge last: its servers run what they ran, so each goes back in.
+          if (edgeChanged && edgeServer)
+            await undoRun(edgeServer, journal.run).catch((e) =>
+              warn(`could not put the edge ${edgeName} back: ${e?.message ?? e}; run \`lf undo ${journal.run} -s ${edgeName}\``),
+            );
+          offDiscard();
           throw e;
         }
+        // In a group, postdeploy runs once every server runs the release: on the primary, or on each with "on": "all".
+        if (group)
+          for (const t of onAll("postdeploy") ? per : per.slice(0, 1)) {
+            const post = call("postdeploy", t, t.site.meta);
+            if (post)
+              await runScript(t.server, [PRELUDE, `cd ${shq(siteDir(name))}`, ...hookLines(post, "exec", "current")].join("\n")).catch((e) =>
+                warn(`postdeploy on ${t.name}: ${e?.message ?? e}`),
+              );
+          }
         // Domains leave their old site only once this one runs: a failed deploy takes nobody's away.
-        await move().catch((e) => warn(`${name} is live, but moving its domains failed: ${e?.message ?? e}`));
+        for (const t of per)
+          await t.move().catch((e) => warn(`${name} is live${group ? ` on ${t.name}` : ""}, but moving its domains failed: ${e?.message ?? e}`));
 
         const all = siteDomains(meta);
         // --git: the settings belong in the repository, not in the folder it was deployed from.
         if (o.save && o.git) info(c.dim(`not saved to ${PROJECT_FILE}: a --git deploy takes its settings from the commit`));
         else if (o.save) {
-          const saved = withRedirects({ name, server: serverName, domains }, redirects);
+          // A group keeps its servers: the deploy went to one of them (-s).
+          const where = group ? { servers: groupNames } : !project.servers && { server: serverName };
+          const saved = withRedirects({ name, ...where, domains }, redirects);
           if (kind === "image") Object.assign(saved, { image, ...(!fromImage && { port }), ...(send && { sendImage: true }) });
           else {
             const rel = relative(src, dir) || ".";
@@ -587,13 +850,16 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
           rememberProject({ path: cwd, name, server: serverName, domains: all, kind, ...(environment ? { environment } : {}) });
         }
 
-        ok(`release ${c.bold(id)} live`);
+        if (group) for (const n of names) info(`${n}: release ${id} live`);
+        ok(`release ${c.bold(id)} live${group ? ` on ${plural(names.length, "server")} · run ${journal.run} (lf undo ${journal.run})` : ""}`);
         for (const d of all) console.log(`  ${c.cyan(`https://${d}`)}`);
         if (all[0]) report({ url: `https://${all[0]}` });
         if (all[0]) await checkLive(all[0]);
-        if (files !== undefined) await offerSeed(server, name, dir, list, !!o["fill-volumes"]).catch((e) => warn(`volumes of ${name}: ${e?.message ?? e}`));
+        if (files !== undefined && !group)
+          await offerSeed(server, name, dir, list, !!o["fill-volumes"]).catch((e) => warn(`volumes of ${name}: ${e?.message ?? e}`));
       } finally {
-        await lock.unlock().catch((e) => warn(`could not unlock ${name}: ${e?.message ?? e}`));
+        for (const [i, l] of [...locks.entries()].reverse())
+          await l.unlock().catch((e) => warn(`could not unlock ${name}${group ? ` on ${names[i]}` : ""}: ${e?.message ?? e}`));
       }
     } catch (e: any) {
       // Report only, here: the server may be what failed. A failing onfailure only warns, and never runs itself again.
@@ -601,7 +867,13 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
       runLocalHook(
         hooks,
         "onfailure",
-        { ...vars, LANDFALL_FAILED_STEP: hook ?? stage, LANDFALL_FAILED_HOOK: hook, LANDFALL_ERROR: String(e?.message ?? e) },
+        {
+          ...vars,
+          LANDFALL_FAILED_STEP: hook ?? stage,
+          LANDFALL_FAILED_HOOK: hook,
+          LANDFALL_FAILED_SERVER: failedServer,
+          LANDFALL_ERROR: String(e?.message ?? e),
+        },
         skip,
       );
       throw e;

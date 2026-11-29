@@ -6,33 +6,35 @@ import { cloudFirewall, facts } from "../../core/server/facts";
 import { usersLogin } from "../../core/server/users";
 import { centralCompose } from "../../core/traefik/traefik";
 import {
-  addScript,
   asRoot,
   checkDomain,
   checkTenantName,
-  cleanLimits,
   cleanRights,
-  deactivateScript,
-  domainsScript,
-  limitsScript,
   nextPort,
-  offScript,
-  purgeAllScript,
   overlaps,
   PORTS,
-  purgeScript,
   readTenants,
-  restoreScript,
-  rightsScript,
   rightsText,
-  startScript,
-  stopScript,
   tenantsView,
   type Limits,
   type TenantsView,
-} from "../../core/server/tenants";
+} from "../../core/tenants/tenants";
+import {
+  addScript,
+  cleanLimits,
+  deactivateScript,
+  domainsScript,
+  limitsScript,
+  offScript,
+  purgeAllScript,
+  purgeScript,
+  restoreScript,
+  rightsScript,
+  startScript,
+  stopScript,
+} from "../../core/tenants/scripts";
 import { serverTarget } from "../target";
-import { LIMIT_RULES, publicPortError, tenantInvite } from "../../core/server/tenant-policy";
+import { LIMIT_RULES, publicPortError, tenantInvite } from "../../core/tenants/policy";
 import { effectiveSsh } from "../../core/ssh/sshconfig";
 import { TENANTS } from "../../core/ssh/templates";
 import { checkInt } from "../../core/lib/config";
