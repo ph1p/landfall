@@ -4,7 +4,7 @@ import { localCompose } from "./compose-config";
 import { volumeName } from "./compose-edit";
 import type { SiteKind } from "./meta";
 import { routed } from "./routing";
-import { yamlStr as q } from "../ssh/templates";
+import { yamlStr as q } from "../traefik/compose";
 
 /** What serves a static site. */
 export const STATIC_IMAGE = "nginx:alpine";

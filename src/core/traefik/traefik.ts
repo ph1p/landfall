@@ -26,13 +26,11 @@ import {
   proxyFile,
   ROOT,
   SITES,
-  TLS_FILE,
   TRAEFIK_DIR,
-  traefikCompose,
-  DNS_ENV,
   type Proxy,
   OWN_TRAEFIK,
 } from "../ssh/templates";
+import { TLS_FILE, traefikCompose, DNS_ENV } from "./compose";
 import { askSecret, c, fail, info, ok, step, warn } from "../lib/term";
 import { adminLogin } from "../ssh/privilege";
 import { dnsEnvFile, dnsVarsText } from "./dns";

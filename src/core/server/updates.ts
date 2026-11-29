@@ -2,7 +2,8 @@ import { builtImage } from "../site/meta";
 import type { Server } from "../lib/config";
 import { runScript, shq } from "../ssh/ssh";
 import { cmpVersion } from "../lib/version";
-import { COMPOSE_INSTALL, COMPOSE_PLUGIN, kvRecord, OWN_TRAEFIK, PRELUDE, PROXY_CTR, SITES, TRAEFIK_DIR } from "../ssh/templates";
+import { kvRecord, OWN_TRAEFIK, PRELUDE, PROXY_CTR, SITES, TRAEFIK_DIR } from "../ssh/templates";
+import { COMPOSE_INSTALL, COMPOSE_PLUGIN } from "./bootstrap";
 
 // ---------------------------------------------------------------- OS packages
 

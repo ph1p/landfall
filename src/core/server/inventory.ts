@@ -1,7 +1,8 @@
 import type { Server } from "../lib/config";
 import { runScript } from "../ssh/ssh";
 import { passwordOnly } from "./security";
-import { kvLine, parseProxy, PRELUDE, PROBE, ROOT, TRAEFIK_DIR, type Proxy } from "../ssh/templates";
+import { kvLine, parseProxy, PRELUDE, ROOT, TRAEFIK_DIR, type Proxy } from "../ssh/templates";
+import { PROBE } from "./bootstrap";
 import { cmpVersion } from "../lib/version";
 import { c, info } from "../lib/term";
 

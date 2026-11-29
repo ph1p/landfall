@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import type { Overview } from "../../src/core/server/overview";
 
 const { claimDomains } = await import("../../src/core/site/claim");
-const { traefikCompose } = await import("../../src/core/ssh/templates");
+const { traefikCompose } = await import("../../src/core/traefik/compose");
 const { relayScript } = await import("../../src/core/ssh/tunnel");
 const { routeYaml } = await import("../../src/core/server/tenants");
 const { covers } = await import("../../src/core/lib/domain-match");

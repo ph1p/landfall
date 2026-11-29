@@ -28,7 +28,8 @@ import {
 } from "../../core/traefik/traefik";
 import { ctrAddress, findContainer, openTunnel, routerPort } from "../../core/ssh/tunnel";
 import { runScript, shq, sshExec } from "../../core/ssh/ssh";
-import { DEFAULT_TRAEFIK_IMAGE, DNS_ENV, NETWORK, PRELUDE, PROXY_CTR, PROXY_FILE, ROOT, TRAEFIK_DIR, TUNNEL_PORT, type Proxy } from "../../core/ssh/templates";
+import { DEFAULT_TRAEFIK_IMAGE, NETWORK, PRELUDE, PROXY_CTR, PROXY_FILE, ROOT, TRAEFIK_DIR, TUNNEL_PORT, type Proxy } from "../../core/ssh/templates";
+import { DNS_ENV } from "../../core/traefik/compose";
 import { c, confirm, confirmRemoval, fail, info, ok, printJson, readStdin, showDiff, step, table, warn } from "../../core/lib/term";
 import { checkBehind, checkDnsProvider, DNS_PROVIDERS, parseDnsToken } from "../../core/traefik/dns";
 import { freshTenant } from "../../core/server/tenant";

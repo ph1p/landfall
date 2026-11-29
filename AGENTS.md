@@ -49,7 +49,9 @@ runs on Node 22.4+, so do not use runtime APIs newer than that in `src/core` or 
 | `src/core/views/` | read models that `--json` prints and the web UI reads: views, dashboard, infra graph |
 | `src/core/plugins/` | the plugin contract and loader |
 | `src/core/ssh/ssh.ts` | `runScript` (bash over ssh), `shq` (shell quoting), file writes, uploads |
-| `src/core/ssh/templates.ts` | remote shell: `PRELUDE` helpers, paths (`ROOT`, `SITES`, `TRAEFIK_DIR`), generated files |
+| `src/core/ssh/templates.ts` | remote shell: `PRELUDE` helpers, paths (`ROOT`, `SITES`, `TRAEFIK_DIR`), small shared scripts |
+| `src/core/server/bootstrap.ts` | the setup scripts: `BOOTSTRAP`, the read-only `PROBE`, sshd hardening, the compose plugin |
+| `src/core/traefik/compose.ts` | Traefik's compose file (`traefikCompose`) and the YAML and label quoting |
 | `src/core/ssh/journal.ts` | parse the server journal, plan `lf undo` |
 | `src/core/lib/term.ts` | output helpers (`step`, `ok`, `info`, `warn`, `fail`, `printJson`, `table`) and prompts |
 | `src/core/lib/config.ts` | local config, servers, `.landfall.json` (`ProjectConfig`), environments |

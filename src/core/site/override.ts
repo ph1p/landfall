@@ -5,7 +5,8 @@ import { redirectLabels, routeLabels, routerLogin, routerName } from "./traefik-
 import { ipHost } from "../lib/format";
 import { fail } from "../lib/term";
 import { autoscaleComment } from "./scale";
-import { composeEscape, OWN_PROXY, yamlStr, type Proxy } from "../ssh/templates";
+import { OWN_PROXY, type Proxy } from "../ssh/templates";
+import { composeEscape, yamlStr } from "../traefik/compose";
 
 /**
  * Every site is a Compose project. A release folder holds the user's compose.yaml as they wrote

@@ -8,7 +8,8 @@ import { effectiveSsh, hasManagedBlock, sshAliases } from "../../core/ssh/sshcon
 import { assess, printChecks, probeServer, type Check, type Part } from "../../core/server/inventory";
 import { checkCloud, cloudFirewall, cloudFor, cloudOf, detectPrivateIp, PLATFORM, support } from "../../core/server/facts";
 import { ensureKey, ensureKeyLogin, loginFrom, loginPassword, serverEntry } from "../../core/ssh/login";
-import { BOOTSTRAP, DEFAULT_TRAEFIK_IMAGE, PRELUDE } from "../../core/ssh/templates";
+import { DEFAULT_TRAEFIK_IMAGE, PRELUDE } from "../../core/ssh/templates";
+import { BOOTSTRAP } from "../../core/server/bootstrap";
 import { latestCompose, latestDocker } from "../../core/server/updates";
 import { askSudo, rootLogin, sudoNote } from "../../core/ssh/privilege";
 import { ask, c, confirm, confirmRisky, fail, info, interactive, ok, report, step, warn } from "../../core/lib/term";

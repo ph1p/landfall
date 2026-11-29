@@ -19,7 +19,8 @@ vi.mock("../../src/core/ssh/ssh", async (orig) => ({
 }));
 const { installTraefik } = await import("../../src/core/traefik/traefik");
 const { checkBehind, dnsEnvFile, parseDnsToken } = await import("../../src/core/traefik/dns");
-const { PRELUDE, traefikCompose } = await import("../../src/core/ssh/templates");
+const { PRELUDE } = await import("../../src/core/ssh/templates");
+const { traefikCompose } = await import("../../src/core/traefik/compose");
 const { analyze } = await import("../../src/core/site/analyze");
 const { routeLabels } = await import("../../src/core/site/traefik-labels");
 

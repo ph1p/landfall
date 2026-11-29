@@ -7,7 +7,8 @@ import { currentRelease, type SiteMeta } from "../site/meta";
 import { mainService, siteHosts } from "../site/routing";
 import { isCidr } from "../site/x-landfall";
 import { runScript, shq, writeFileCmd } from "../ssh/ssh";
-import { DYNAMIC_DIR, OWN_TRAEFIK, PRELUDE, PROXY_FILE, TUNNEL_PORT, yamlStr } from "../ssh/templates";
+import { DYNAMIC_DIR, OWN_TRAEFIK, PRELUDE, PROXY_FILE, TUNNEL_PORT } from "../ssh/templates";
+import { yamlStr } from "./compose";
 import type { Upstream } from "./traffic-merge";
 
 /**

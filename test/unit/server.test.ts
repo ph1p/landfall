@@ -30,7 +30,8 @@ import { HOSTNAME, LOG_SIZE, TIMEZONE, UNIT, parseSwapSize, parseSystem, withLog
 import { account, checkPassword, checkTakeable, newPassword, parseUsers, USER_NAME, USERS } from "../../src/core/server/users";
 import { engineNotes, newerTag, parsePkgList, parseRef, withTag } from "../../src/core/server/updates";
 import { cmpVersion } from "../../src/core/lib/version";
-import { BOOTSTRAP, CLOUD, PRELUDE, PROBE } from "../../src/core/ssh/templates";
+import { CLOUD, PRELUDE } from "../../src/core/ssh/templates";
+import { BOOTSTRAP, PROBE } from "../../src/core/server/bootstrap";
 import { statusKind } from "../../src/core/site/status";
 
 const tmp = () => fs.mkdtempSync(join(tmpdir(), "landfall-test-"));
