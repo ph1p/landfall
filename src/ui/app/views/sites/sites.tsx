@@ -4,7 +4,7 @@ import type { Overview } from "../../lib/types";
 import { go } from "../../lib/api";
 import { Btn, Card, Empty, HIDE, Note, SR, Table } from "../../ui/kit";
 import { ensureDns } from "../domains";
-import { ErrorsCard } from "../traffic";
+import { ErrorsCard } from "../traffic/cards";
 import { can } from "../shared";
 import { setupFlow } from "../flows/setup";
 import { deployImage, deployRepo } from "../flows/sources";

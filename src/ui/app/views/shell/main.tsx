@@ -18,7 +18,7 @@ import { TenantsView } from "../tenants";
 import { UpdatesView } from "../updates";
 import { TunnelsView } from "../tunnels";
 import { StatsView } from "../stats";
-import { TrafficView } from "../traffic";
+import { TrafficView } from "../traffic/traffic";
 import { TraefikView } from "../settings/traefik";
 import { SettingsView } from "../settings/settings";
 import { FirewallView } from "../firewall";
