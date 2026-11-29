@@ -1,6 +1,6 @@
-import { defineCommand, envSecret, secretOpts, serverOpt } from "../cmd";
+import { defineCommand, secretOpts, secretOrAsk, serverOpt } from "../cmd";
 import { registries, registryLogin, registryLogout } from "../../core/server/registries";
-import { askSecret, c, fail, info, ok, passwordOption, printJson, secretSources, step } from "../../core/lib/term";
+import { c, fail, info, ok, passwordOption, printJson, step } from "../../core/lib/term";
 import { serverTarget } from "../target";
 
 const json = { type: "boolean", desc: "machine-readable output" } as const;
@@ -33,7 +33,7 @@ export const registryLoginCmd = defineCommand({
     if (!host) fail("usage: lf registry login <host> -u <user> [--password-stdin]");
     if (!o.user) fail("--user is required: the registry user (for ghcr.io, your GitHub name)");
     const { name, server } = serverTarget(o);
-    const pw = (await passwordOption(o)) ?? envSecret("password") ?? (await askSecret(`password or token for ${o.user}@${host}:`, secretSources("password")));
+    const pw = await secretOrAsk(await passwordOption(o), "password", `password or token for ${o.user}@${host}:`);
     if (!pw) fail("no password given");
     step(`logging docker on ${name} in to ${host}`);
     await registryLogin(server, host, o.user, pw);

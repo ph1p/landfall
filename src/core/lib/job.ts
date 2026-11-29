@@ -1,12 +1,11 @@
 import { spawn } from "node:child_process";
-import { REPORT } from "./term";
+import { REPORT, secretEnv } from "./term";
 import { encodeJobInput, JOB_INPUT } from "./job-input";
 
 /** How to start this landfall again: node with the same flags (tsx loader in dev) and entry script. */
 const self = (): string[] => [process.execPath, ...process.execArgv, process.argv[1]];
 
-/** `--dashboard-password` → `LANDFALL_SECRET_DASHBOARD_PASSWORD`. */
-export const secretEnv = (flag: string) => `LANDFALL_SECRET_${flag.toUpperCase().replace(/-/g, "_")}`;
+export { secretEnv };
 
 export interface Job {
   argv: string[];

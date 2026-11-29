@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { basename, join, relative } from "node:path";
-import { defineCommand, envSecret, secretOpts, serverOpt } from "../../cmd";
+import { defineCommand, secretOpts, secretOrAsk, serverOpt } from "../../cmd";
 import { deploySource, pickEnvironmentForRef, type Connect } from "../../../core/deploy/source";
 import { checkInt, DEFAULT_KEEP, defaults, DOMAIN, expandDomain, loadConfig, resolveServer } from "../../../core/lib/config";
 import {
@@ -31,22 +31,7 @@ import { PRELUDE } from "../../../core/ssh/templates";
 import { httpCert } from "../../../core/traefik/cert-mode";
 import { edgeDrain } from "../../../core/traefik/edge";
 import { groupTarget } from "../../target";
-import {
-  ask,
-  askSecret,
-  c,
-  confirm,
-  confirmRisky,
-  fail,
-  info,
-  interactive,
-  ok,
-  passwordOption,
-  report,
-  secretSources,
-  step,
-  warn,
-} from "../../../core/lib/term";
+import { ask, c, confirm, confirmRisky, fail, info, interactive, ok, passwordOption, report, step, warn } from "../../../core/lib/term";
 import { bytes, plural } from "../../../core/lib/format";
 import { slug } from "../../../core/lib/slug";
 import { deployRedirects } from "../../../core/site/domain-plan";
@@ -269,13 +254,7 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
     const typos = (domainArgs?.length ? domainArgs : (project.domains ?? [])).map((d) => expandDomain(d, server)).filter((d) => !DOMAIN.test(d));
     if (typos.length) fail(`not a domain: ${typos.join(", ")}`);
     const authUser = o["auth-user"] ?? (authPassword ? DEFAULT_USER : undefined);
-    const login = authUser
-      ? await newLogin(
-          authUser,
-          authPassword ?? envSecret("auth-password") ?? (await askSecret(`Password for ${authUser}:`, secretSources("auth-password"))),
-          "--auth-user",
-        )
-      : undefined;
+    const login = authUser ? await newLogin(authUser, await secretOrAsk(authPassword, "auth-password", `Password for ${authUser}:`), "--auth-user") : undefined;
 
     const git = source.git;
     // The app's version is its commit, as on the server; its tag is LANDFALL_TAG (landfall's own version is Release.landfall).

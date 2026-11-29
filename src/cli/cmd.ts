@@ -1,7 +1,6 @@
 import { parseArgs } from "node:util";
 import { statusKind } from "../core/site/status";
-import { secretEnv } from "../core/lib/job";
-import { c, confirmRemoval, fail } from "../core/lib/term";
+import { askSecret, c, confirmRemoval, fail, secretEnv, secretSources } from "../core/lib/term";
 import type { ServerRef } from "../core/lib/config";
 
 type OptSpec = {
@@ -100,6 +99,10 @@ export async function removal(o: Record<string | symbol, any>, ask: Removal | un
  * otherwise ask for the value or make one up: a variable left set in the shell never turns a read into a change.
  */
 export const envSecret = (option: string): string | undefined => process.env[secretEnv(option)] || undefined;
+
+/** A secret the command needs now: `given` (its flag), else $LANDFALL_SECRET_<OPTION>, else asked for on the terminal. */
+export const secretOrAsk = async (given: string | undefined, option: string, question: string): Promise<string> =>
+  given ?? envSecret(option) ?? (await askSecret(question, secretSources(option)));
 
 export const serverOpt = { type: "string", short: "s", desc: "server name or ssh alias" } as const;
 

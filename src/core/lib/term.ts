@@ -18,9 +18,11 @@ export const readStdin = () =>
     for await (const chunk of process.stdin) out += chunk;
     return out;
   })());
+/** stdin as one secret: without the newline that `echo` or a here-string adds. */
+export const readSecretStdin = async () => (await readStdin()).replace(/\r?\n$/, "");
 /** --<name>-stdin's line, else --<name> (default: --password): undefined when neither was given. */
 export const passwordOption = async (o: Record<string, any>, name = "password"): Promise<string | undefined> =>
-  o[`${name}-stdin`] ? (await readStdin()).replace(/\r?\n$/, "") : o[name];
+  o[`${name}-stdin`] ? await readSecretStdin() : o[name];
 
 const color = process.stdout.isTTY && !process.env.NO_COLOR;
 const wrap = (code: string) => (s: string) => (color ? `\x1b[${code}m${s}\x1b[0m` : s);
@@ -125,8 +127,10 @@ export function table(rows: string[][]) {
 
 export { ago } from "./ago";
 
-/** How a secret option is given without a terminal: `--<option>-stdin` or `$LANDFALL_SECRET_<OPTION>` (job.ts's secretEnv). */
-export const secretSources = (option: string) => `--${option}-stdin or $LANDFALL_SECRET_${option.toUpperCase().replace(/-/g, "_")}`;
+/** `--dashboard-password` → `LANDFALL_SECRET_DASHBOARD_PASSWORD`. */
+export const secretEnv = (flag: string) => `LANDFALL_SECRET_${flag.toUpperCase().replace(/-/g, "_")}`;
+/** How a secret option is given without a terminal: `--<option>-stdin` or `$LANDFALL_SECRET_<OPTION>`. */
+export const secretSources = (option: string) => `--${option}-stdin or $${secretEnv(option)}`;
 
 /** Like ask, but nothing is echoed. `how` says how to give the value without a terminal (secretSources). */
 export async function askSecret(question: string, how = "see --help for its -stdin option"): Promise<string> {

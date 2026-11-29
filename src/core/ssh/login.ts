@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { checkAlias, checkInt, configDir, envVar, expandHome, patchServer, tildify, updateConfig, writeAtomic, type Server } from "../lib/config";
 import { canLogin, dest, targetArgs } from "./ssh";
 import { effectiveKey, effectiveSsh, hasManagedBlock, setIdentityFile, SSH_CONFIG, upsertHostBlock } from "./sshconfig";
-import { c, fail, info, ok, readStdin, report, step, warn } from "../lib/term";
+import { c, fail, info, ok, readSecretStdin, report, step, warn } from "../lib/term";
 
 let askpass: string | undefined;
 
@@ -40,7 +40,7 @@ let envRead = false;
 /** The login password from --password-stdin or $LANDFALL_PASSWORD; undefined means ssh asks itself. */
 export async function loginPassword(fromStdin?: boolean): Promise<string | undefined> {
   if (fromStdin) {
-    const pw = (await readStdin()).replace(/\r?\n$/, "");
+    const pw = await readSecretStdin();
     if (!pw) fail("--password-stdin: nothing on stdin");
     return pw;
   }
