@@ -76,7 +76,7 @@ export const historyLog = defineCommand({
       r.steps.forEach((x, i) => console.log(stepLine(x, i)));
     }
     const open = runs.find((r) => pending(r).length);
-    if (open) console.log(c.dim(`\nlf undo reverts #${open.n}; lf undo <n> picks a run, <n>.<step> one step`));
+    if (open) console.error(c.dim(`\nlf undo reverts #${open.n}; lf undo <n> picks a run, <n>.<step> one step`));
   },
 });
 
@@ -103,7 +103,7 @@ async function groupHistory(group: ServerRef[], n: number, json: boolean) {
     for (const x of xs) x.r.steps.forEach((s, i) => console.log(`${xs.length > 1 ? c.dim(`  ${x.at}`) : ""}${stepLine(s, i)}`));
   }
   const open = shown.find((xs) => xs.length > 1 && xs.some((x) => pending(x.r).length));
-  if (open) console.log(c.dim(`\nlf undo ${open[0].r.id} reverts that run on every server it went to; -s <server> works on one`));
+  if (open) console.error(c.dim(`\nlf undo ${open[0].r.id} reverts that run on every server it went to; -s <server> works on one`));
 }
 
 /** The site's other servers, when this folder's .landfall.json runs it on a group that includes `name`. */

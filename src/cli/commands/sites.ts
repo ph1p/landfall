@@ -315,7 +315,7 @@ stops it and forgets it again. The projects you can adopt are listed under \`lf 
     };
     await adoptSite(server, meta);
     ok(`adopted ${project} as ${site} (${e.domains.join(", ")})`);
-    console.log(c.dim(`it runs from ${e.dir} as before; lf logs ${site}, lf restart ${site} and lf sites rm ${site} now work`));
+    console.error(c.dim(`it runs from ${e.dir} as before; lf logs ${site}, lf restart ${site} and lf sites rm ${site} now work`));
   },
 });
 
@@ -398,7 +398,7 @@ export const sitesEnv = defineCommand({
             .map((e) => e.key + "\n")
             .join(""),
         );
-      if (!envEntries(env).length) return void process.stdout.write(c.dim("(empty)\n"));
+      if (!envEntries(env).length) return void process.stderr.write(c.dim("(empty)\n"));
       if (o.reveal) return void process.stdout.write(env);
       process.stdout.write(maskedEnv(env));
       return void process.stderr.write(c.dim("values hidden: --reveal shows them\n"));
@@ -457,7 +457,7 @@ export const sitesSecret = defineCommand({
 
     if (!changing) {
       if (o.json) return printJson({ secrets: have });
-      if (!have.length) return void process.stdout.write(c.dim(`(none) set one with: lf secret ${site} NAME=value\n`));
+      if (!have.length) return void process.stderr.write(c.dim(`(none) set one with: lf secret ${site} NAME=value\n`));
       return table(have.map((h) => [h.key, c.dim(bytes(h.size)), c.dim(`/run/secrets/${h.key}`)]));
     }
 

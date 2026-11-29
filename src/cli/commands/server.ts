@@ -149,7 +149,7 @@ Git hosts (github.com, gitlab.*, User git …) are left out: they are not server
       ]);
     }
     table(rows);
-    if (!o.all) console.log(c.dim("\nAny ~/.ssh/config alias works too (--all to list them)."));
+    if (!o.all) console.error(c.dim("\nAny ~/.ssh/config alias works too (--all to list them)."));
   },
 });
 

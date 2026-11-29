@@ -71,8 +71,8 @@ export const updatesList = defineCommand({
     printImages(images);
     const s = o.server ? ` -s ${o.server}` : "";
     const n = images.filter((i) => i.state === "update").length;
-    if (packages.updates.length || n) console.log(c.dim(`\napply with: lf update${s}`));
-    if (engineNotes(engine).composeUpdate) console.log(c.dim(`newest compose: lf update --compose${s}`));
+    if (packages.updates.length || n) console.error(c.dim(`\napply with: lf update${s}`));
+    if (engineNotes(engine).composeUpdate) console.error(c.dim(`newest compose: lf update --compose${s}`));
   },
 });
 

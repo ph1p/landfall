@@ -276,17 +276,17 @@ dashboard unless given as flags.`,
     else info(c.dim("skipped"));
 
     if (!wantTraefik && !traefik?.proxy && !probe.values.traefik_container) {
-      console.log(`\n${c.green("Done.")} No Traefik on ${c.bold(name)}: sites serve no domain.\n`);
-      console.log(`  lf deploy ./app --server ${name}     ${c.dim("# runs it; no domain")}`);
-      console.log(`  lf tunnel <site> --server ${name}    ${c.dim("# opens it on localhost; also any other container")}`);
-      console.log(`  lf traefik setup --server ${name}    ${c.dim("# later: domains and HTTPS")}\n`);
+      console.error(`\n${c.green("Done.")} No Traefik on ${c.bold(name)}: sites serve no domain.\n`);
+      console.error(`  lf deploy ./app --server ${name}     ${c.dim("# runs it; no domain")}`);
+      console.error(`  lf tunnel <site> --server ${name}    ${c.dim("# opens it on localhost; also any other container")}`);
+      console.error(`  lf traefik setup --server ${name}    ${c.dim("# later: domains and HTTPS")}\n`);
     } else if (domain) {
-      console.log(`\n${c.green("Done.")} Point ${c.bold(domain)} and ${c.bold(`*.${domain}`)} (A records) at ${c.bold(eff.hostname)}, then:\n`);
-      console.log(`  lf deploy ./dist --domain blog --server ${name}   ${c.dim(`# https://blog.${domain}`)}`);
-      console.log(`  lf server domain ${name}                          ${c.dim("# check the DNS")}\n`);
+      console.error(`\n${c.green("Done.")} Point ${c.bold(domain)} and ${c.bold(`*.${domain}`)} (A records) at ${c.bold(eff.hostname)}, then:\n`);
+      console.error(`  lf deploy ./dist --domain blog --server ${name}   ${c.dim(`# https://blog.${domain}`)}`);
+      console.error(`  lf server domain ${name}                          ${c.dim("# check the DNS")}\n`);
     } else {
-      console.log(`\n${c.green("Done.")} Point a domain's A record at ${c.bold(eff.hostname)}, then:\n`);
-      console.log(`  lf deploy ./dist --domain example.com --server ${name}\n`);
+      console.error(`\n${c.green("Done.")} Point a domain's A record at ${c.bold(eff.hostname)}, then:\n`);
+      console.error(`  lf deploy ./dist --domain example.com --server ${name}\n`);
     }
     if (front && !firewall)
       info(

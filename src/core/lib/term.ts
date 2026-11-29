@@ -183,7 +183,7 @@ export function showDiff(file: string, before: string, after: string, out: (s: s
 
 /** The footer under a DNS listing when a row does not point at the server yet. */
 export const dnsHint = (rows: { ok: boolean }[], ips: string[], noun: string) => {
-  if (rows.some((r) => !r.ok)) console.log(c.dim(`\npoint an A record at ${ips.join(" or ")} for each ${noun}`));
+  if (rows.some((r) => !r.ok)) console.error(c.dim(`\npoint an A record at ${ips.join(" or ")} for each ${noun}`));
 };
 
 /** `dns ok`, or where the name points instead. */

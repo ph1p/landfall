@@ -117,7 +117,7 @@ function printTraffic(t: Traffic, name: string, site: string | undefined, secs: 
     console.log(`\n${c.bold("Errors")}`);
     table(t.total.errors.slice(0, 5).map((e) => [num(e.count), e.status >= 500 ? c.red(String(e.status)) : c.yellow(String(e.status)), e.path]));
   }
-  console.log(c.dim(`\nlf traffic <site> for its paths, errors and clients`));
+  console.error(c.dim(`\nlf traffic <site> for its paths, errors and clients`));
 }
 
 /** Why lf traffic shows nothing from this proxy's access log, and the command or edit that fixes it. */

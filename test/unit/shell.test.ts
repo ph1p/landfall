@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { defineCommand, envSecret, parse } from "../../src/cli/cmd";
 import { checkEmail, checkLoginName } from "../../src/core/lib/config";
 import { secretEnv } from "../../src/core/lib/job";
@@ -10,6 +10,7 @@ import { decodeJobInput, encodeJobInput } from "../../src/core/lib/job-input";
 import { dotenvLines, parseEnvPairs } from "../../src/core/site/dotenv";
 import { shq, writeFileCmd } from "../../src/core/ssh/ssh";
 import { PRELUDE } from "../../src/core/ssh/templates";
+import { dnsHint } from "../../src/core/lib/term";
 
 const tmp = () => fs.mkdtempSync(join(tmpdir(), "landfall-test-"));
 
@@ -102,5 +103,20 @@ describe("argument parsing", () => {
     expect(() => parse(cmd, ["-d", "a.dev", "--domain=b.dev"])).toThrow(/--domain is given twice/);
     expect(parse(cmd, ["-e", "A=1", "-e", "B=2"]).values.env).toEqual(["A=1", "B=2"]);
     expect(parse(cmd, ["-y", "-y"]).values.yes).toBe(true);
+  });
+});
+
+describe("output channels", () => {
+  test("a hint goes to stderr: stdout carries results only", () => {
+    const out = vi.spyOn(console, "log").mockImplementation(() => {});
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      dnsHint([{ ok: false }], ["203.0.113.7"], "domain");
+      expect(out).not.toHaveBeenCalled();
+      expect(String(err.mock.calls[0][0])).toContain("point an A record at 203.0.113.7");
+    } finally {
+      out.mockRestore();
+      err.mockRestore();
+    }
   });
 });

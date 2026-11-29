@@ -54,7 +54,7 @@ function printStats(name: string, s: Stats, site?: string) {
       ]);
     }
   }
-  if (!s.docker) console.log(c.dim("\nno access to docker: containers not shown (run lf setup)"));
+  if (!s.docker) console.error(c.dim("\nno access to docker: containers not shown (run lf setup)"));
   else if (ctrs.length) {
     console.log(`\n${c.bold("Containers")}`);
     table([
@@ -125,7 +125,7 @@ function printDisk(name: string, d: DiskUsage) {
       ["", "count", "in use", "size", "reclaimable"].map(c.dim),
       ...d.dockerDf.map((x) => [x.type, String(x.count), String(x.active), bytes(x.size), x.reclaimable ? c.yellow(bytes(x.reclaimable)) : c.dim("0")]),
     ]);
-  } else if (!d.docker) console.log(c.dim("\nno access to docker: images, volumes and logs not shown"));
+  } else if (!d.docker) console.error(c.dim("\nno access to docker: images, volumes and logs not shown"));
   if (d.sites.length) {
     console.log(`\n${c.bold("Sites")} ${c.dim(`(${ROOT} ${bytes(d.landfall)})`)}`);
     table([["site", "files", "releases"].map(c.dim), ...d.sites.map((x) => [x.name, bytes(x.size), `${x.releases} · ${bytes(x.releasesSize)}`])]);
