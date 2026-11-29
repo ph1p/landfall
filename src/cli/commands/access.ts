@@ -1,4 +1,4 @@
-import { defineCommand, envSecret, removal, serverOpt } from "../cmd";
+import { defineCommand, envSecret, removal, secretOpts, serverOpt } from "../cmd";
 import { expandDomain } from "../../core/lib/config";
 import { loadProject, saveProject } from "../../core/lib/project";
 import { updateProjectDomains, withRedirects } from "../../core/deploy/remembered";
@@ -131,8 +131,7 @@ export const auth = defineCommand({
   options: {
     server: serverOpt,
     user: { type: "string", short: "u", desc: "login to add or change (default with --password: admin)" },
-    password: { type: "string", short: "p", desc: "its password (asked when missing; visible in ps, prefer --password-stdin)" },
-    "password-stdin": { type: "boolean", desc: "read the password from stdin" },
+    ...secretOpts("password", "the password", "asked when missing", "p"),
     "rm-user": { type: "string", multiple: true, desc: "remove a login" },
     off: { type: "boolean", desc: "remove every login (with --route: its own, so it asks for the site's again)" },
     route: { type: "string", short: "r", desc: "one route instead of the site: its subdomain, a domain, service:port or service" },

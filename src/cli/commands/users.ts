@@ -1,4 +1,4 @@
-import { defineCommand, envSecret, serverOpt } from "../cmd";
+import { defineCommand, envSecret, secretOpts, serverOpt } from "../cmd";
 import { tildify } from "../../core/lib/config";
 import { generateKey } from "../../core/server/security";
 import { addKey, parseKeyLine, readKey } from "../../core/server/keys";
@@ -22,8 +22,7 @@ import { loginHint } from "./system";
 import { serverTarget } from "../target";
 
 const json = { type: "boolean", desc: "machine-readable output" } as const;
-const password = { type: "string", short: "p", desc: "the password (asked in a terminal; visible in ps, prefer --password-stdin)" } as const;
-const passwordStdin = { type: "boolean", desc: "read the password from stdin" } as const;
+const passwordOpts = secretOpts("password", "the password", "asked in a terminal", "p");
 
 /** --password, --password-stdin, else ($LANDFALL_SECRET_PASSWORD or) asked twice in a terminal; undefined when not `ask`. */
 async function passwordFrom(o: Record<string, any>, ask: boolean): Promise<string | undefined> {
@@ -89,8 +88,7 @@ export const usersAdd = defineCommand({
     server: serverOpt,
     key: { type: "string", short: "k", desc: "a public key line or .pub file that may log in" },
     "generate-key": { type: "boolean", desc: "make a new key pair here and add its public key" },
-    password,
-    "password-stdin": passwordStdin,
+    ...passwordOpts,
     sudo: { type: "boolean", desc: "may run sudo" },
     nopasswd: { type: "boolean", desc: "with --sudo: without being asked for a password" },
     shell: { type: "string", desc: "login shell (default: /bin/bash, else /bin/sh)" },
@@ -153,8 +151,7 @@ export const usersPasswd = defineCommand({
 Without a password the user logs in with an SSH key only, and sudo needs NOPASSWD.`,
   options: {
     server: serverOpt,
-    password,
-    "password-stdin": passwordStdin,
+    ...passwordOpts,
     generate: { type: "boolean", desc: "make up a password and print it once" },
     remove: { type: "boolean", desc: "remove the password: key login only" },
     force: { type: "boolean", desc: "with --remove: even when they need it for sudo" },

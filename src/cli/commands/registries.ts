@@ -1,4 +1,4 @@
-import { defineCommand, envSecret, serverOpt } from "../cmd";
+import { defineCommand, envSecret, secretOpts, serverOpt } from "../cmd";
 import { registries, registryLogin, registryLogout } from "../../core/server/registries";
 import { askSecret, c, fail, info, ok, passwordOption, printJson, secretSources, step } from "../../core/lib/term";
 import { serverTarget } from "../target";
@@ -27,8 +27,7 @@ export const registryLoginCmd = defineCommand({
   options: {
     server: serverOpt,
     user: { type: "string", short: "u", desc: "the registry user" },
-    password: { type: "string", short: "p", desc: "the password or token (asked in a terminal; visible in ps, prefer --password-stdin)" },
-    "password-stdin": { type: "boolean", desc: "read the password or token from stdin" },
+    ...secretOpts("password", "the password or token", "asked in a terminal", "p"),
   },
   async run([host], o) {
     if (!host) fail("usage: lf registry login <host> -u <user> [--password-stdin]");

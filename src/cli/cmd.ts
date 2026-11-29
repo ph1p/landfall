@@ -103,6 +103,16 @@ export const envSecret = (option: string): string | undefined => process.env[sec
 
 export const serverOpt = { type: "string", short: "s", desc: "server name or ssh alias" } as const;
 
+/**
+ * A secret's two options: --<name> (argv shows in `ps`) and --<name>-stdin. `what` names the value ("the password"),
+ * `asked` says when a command asks for it. passwordOption reads them.
+ */
+export const secretOpts = <N extends string>(name: N, what: string, asked: string, short?: string) =>
+  ({
+    [name]: { type: "string", ...(short ? { short } : {}), desc: `${what} (${asked}; visible in ps, prefer --${name}-stdin)` },
+    [`${name}-stdin`]: { type: "boolean", desc: `read ${what} from stdin` },
+  }) as Record<N | `${N}-stdin`, OptSpec>;
+
 /** Accepted by every command. */
 export const GLOBAL_OPTS: Record<string, OptSpec> = {
   help: { type: "boolean", short: "h", desc: "show this help" },
