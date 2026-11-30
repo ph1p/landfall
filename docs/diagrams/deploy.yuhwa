@@ -1,0 +1,32 @@
+// What `lf deploy` makes of a folder, in README.md and docs/pages/index.md.
+// Render with `pnpm docs:diagrams`; edit visually with `pnpm dlx yuhwa edit docs/diagrams/deploy.yuhwa`.
+title: What `lf deploy` makes of a folder
+subtitle: the first match wins
+direction: right
+accent: indigo
+legend: .kind what landfall finds | .site what runs on the server
+
+.kind [indigo]
+.site [slate]
+
+folder "~/my-site" [frame: window your folder] {
+  $$ lf deploy
+}
+
+compose "compose.yaml" .kind [sub: "your services as they are"]
+image "--image ghcr.io/me/app" .kind [sub: "a prebuilt image"]
+dockerfile "Dockerfile" .kind [sub: "built on the server"]
+app "An app" .kind [sub: "Node, Python, Go, Rust, PHP …"]
+static "Static files" .kind [sub: "or a generator's output"]
+
+project "One Compose project" .site [sub: "a release under /opt/landfall/sites"]
+traefik "Traefik" [hexagon, indigo, sub: "HTTPS, automatic certificates"]
+live "https://my-site…" [pill, green]
+
+folder -> compose, image, dockerfile, app, static
+compose -> project
+image -> project: pulled
+dockerfile -> project: built
+app -> project: "landfall writes the Dockerfile"
+static -> project: "served by nginx:alpine"
+project -> traefik -> live

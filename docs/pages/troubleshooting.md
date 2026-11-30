@@ -2,6 +2,35 @@
 
 `…` marks the varying part of a message.
 
+A site that does not load: check from the outside in.
+
+```yuhwa
+direction: right
+legend: .ask check | .fix fix
+
+.ask [indigo]
+.fix [red]
+.ok [blue, shape: pill]
+
+start "Site does not load" .ok
+dns "DNS points at the server?" .ask [sub: "lf domains"]
+https "HTTPS answers?" .ask [sub: "lf domains"]
+app "Site healthy?" .ask [sub: "lf check <site>"]
+
+fixdns "Fix the A/AAAA record" .fix
+fixcert "Certificate, ports 80/443" .fix [sub: "lf certs, lf traefik logs, lf firewall"]
+fixapp "Container, port, env" .fix [sub: "lf logs, lf sites info"]
+
+start -> dns
+dns -> https: yes
+dns -> fixdns: no
+https -> app: yes
+https -> fixcert: no
+app -> fixapp: no
+```
+
+Every other error is in the table below.
+
 | error or symptom | fix |
 | --- | --- |
 | `setup needs root or sudo for …` | `-u root`, `-K` (sudo password), or passwordless sudo |

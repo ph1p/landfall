@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "vocs dev",
-    "build": "vocs build"
+    "build": "vocs build",
+    "diagrams": "for f in diagrams/*.yuhwa; do n=$(basename $f .yuhwa); yuhwa render $f -o public/$n.svg && yuhwa render $f --theme midnight -o public/$n-dark.svg || exit 1; done"
   },
   "devDependencies": {
     "@svgr/core": "^8.1.0",
@@ -12,6 +13,7 @@
     "react-dom": "^19.3.1",
     "vite": "^8.4.0",
     "vocs": "2.14.1",
-    "waku": "1.0.0-rc.5"
+    "waku": "1.0.0-rc.5",
+    "yuhwa": "^1.1.0"
   }
 }

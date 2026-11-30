@@ -93,21 +93,34 @@ A `predeploy` hook can run `lf exposure check`. It stops the deploy when the upl
 
 ## The lifecycle
 
-```
-lf deploy
-  prebuild ─► build ─► postbuild ─► predeploy           this machine
-     │
-     ▼
-  upload ─► build on the server ─► release ─► start ─► verify ─► postdeploy   server
-                                     │                   │
-                                     └─ fails: stop      └─ fails: previous release back
-  any failure ─► onfailure                              this machine
+```yuhwa
+direction: down
+rank-gap: 36
+legend: .local this machine | .server the server | --> on failure
 
-lf rollback
-  prerollback (old release) ─► switch ─► postrollback (restored release)
+.local [purple]
+.server [blue]
+.stop [red, shape: pill]
 
-lf sites rm
-  predestroy ─► stop and delete
+group deploy "lf deploy" {
+  prebuild .local -> build .local -> postbuild .local -> predeploy .local
+  predeploy -> upload .server -> remote "build on the server" .server -> release .server -> start .server -> verify .server -> postdeploy .server
+  stopped "stop" .stop
+  previous "previous release back" .stop
+  onfailure .local [sub: "after any failure"]
+  release --> stopped: fails
+  verify --> previous: fails
+  previous --> onfailure
+  stopped --> onfailure
+}
+
+group rollback "lf rollback" {
+  prerollback .server [sub: "old release"] -> switch .server -> postrollback .server [sub: "restored release"]
+}
+
+group destroy "lf sites rm" {
+  predestroy .server -> delete "stop and delete" .server
+}
 ```
 
 ## Where server hooks run

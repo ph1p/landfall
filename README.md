@@ -8,8 +8,8 @@ landfall (`lf`) is a CLI. It sets up a server over ssh and runs your sites on it
 📖 **Documentation: [ph1p.github.io/landfall](https://ph1p.github.io/landfall/)**
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/public/landfall-dark.png">
-  <img alt="landfall: a laptop terminal runs lf setup, lf deploy, lf domains and lf env over ssh; the server runs a firewall, Traefik with four sites, one of them also on a second server, and a journal of every change; browsers reach the sites over HTTPS" src="docs/public/landfall.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/public/landfall-dark.svg">
+  <img alt="landfall: a laptop terminal runs lf setup, lf deploy, lf domains and lf env over ssh; the server runs a firewall, Traefik with four sites, one of them also on a second server, and a journal of every change; browsers reach the sites over HTTPS" src="docs/public/landfall.svg">
 </picture>
 
 ## Quickstart
@@ -106,13 +106,13 @@ lf deploy                                # later: redeploy; settings come from .
 
 `lf deploy` looks at the folder and picks what to do:
 
-| the folder has | landfall |
-|---|---|
-| a `compose.yaml` | runs it as one Compose project ([Compose sites](https://ph1p.github.io/landfall/compose)) |
-| a `Dockerfile` | builds it on the server and routes its `EXPOSE`d port |
-| an app (Node.js, Bun, Deno, Python, Go, Rust, Java/Kotlin, .NET, Ruby, PHP, Elixir) | writes a Dockerfile and builds it on the server |
-| static files (or a site generator's output) | serves them with `nginx:alpine` |
-| anything, with `--image ghcr.io/me/app:1.2 --port 8080` | pulls and runs a prebuilt image |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/public/deploy-dark.svg">
+  <img alt="What lf deploy makes of a folder, first match wins: a compose.yaml runs as it is, --image pulls a prebuilt image, a Dockerfile is built on the server, an app (Node, Python, Go, Rust, PHP and more) gets a Dockerfile landfall writes, static files are served by nginx:alpine; each becomes one Compose project behind Traefik with HTTPS" src="docs/public/deploy.svg">
+</picture>
+
+Apps cover Node.js, Bun, Deno, Python, Go, Rust, Java/Kotlin, .NET, Ruby, PHP and Elixir.
+See [Deploy a site](https://ph1p.github.io/landfall/deploy) and [Compose sites](https://ph1p.github.io/landfall/compose).
 
 ## Everyday commands
 
@@ -130,6 +130,11 @@ lf ui                              # all of this in a local web UI
 ```
 
 ## Concepts
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/public/concepts-dark.svg">
+  <img alt="How the pieces fit: on your machine, .landfall.json gives lf its defaults; lf reaches a server over ssh with one bash script per run; on the server, Traefik routes the main domain to sites, each site is one Compose project with its last 5 releases, a journal records every change for lf undo; optional: a group puts the same site on more servers, and tenants get TLS passthrough to their own rootless Docker" src="docs/public/concepts.svg">
+</picture>
 
 | term | meaning |
 |---|---|

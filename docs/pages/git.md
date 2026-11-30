@@ -72,6 +72,33 @@ The rules live in `.landfall.json`, per environment:
 - An environment without a rule deploys anything.
 - `lf git track` changes only `.landfall.json`. Nothing changes on a server.
 
+With the rules above, each ref has one place to go:
+
+```yuhwa
+direction: right
+legend: .ref a ref in this checkout | .env an environment (its own site) | --> lf promote test prod
+.ref [purple, shape: pill]
+.env [blue]
+.no [red, shape: pill]
+
+develop "develop" .ref
+main "main" .ref
+release "release/*" .ref
+tags "v*" .ref [sub: "tags, not v1.2.0-rc.1"]
+feature "feature/x" .ref
+
+dev "dev" .env [sub: "shop-dev"]
+test "test" .env [sub: "shop-test"]
+prod "prod" .env [sub: "requireClean"]
+stop "refused" .no [sub: "--force deploys it anyway"]
+
+develop -> dev
+main, release -> test
+tags -> prod
+feature -> stop: "lf deploy -E prod"
+test --> prod: promote
+```
+
 ### What a rule checks
 
 `lf deploy -E prod` checks what it deploys against prod's rule:
@@ -140,25 +167,36 @@ lf ci init gitlab         # name the forge
 lf ci rm                  # stop: remove the CI key and the secrets
 ```
 
+**The job**
+
 - It writes `.github/workflows/landfall.yml`, or `.gitlab-ci.yml` on GitLab. Commit and push it; it prints the `git add` line.
 - The job runs on a push of a branch or tag that some environment's rule allows. It runs `lf deploy --for-ref`, which picks the environment.
 - Without rules, pushes to the current branch deploy the project.
 - Tags with a pre-release suffix (`v1.2.0-rc.1`) start no run, unless a tag rule sets `prerelease`.
+
+**The key**
+
 - It makes a new ed25519 key for the job. The private key never stays on this computer.
 - It adds the public key to the deploy login on each server the rules name, with `restrict`. `lf undo` removes it.
 - Each of those servers must be one of yours (`lf server ls`): the job deploys only to servers in its config.
 - A rule whose environment runs on [several servers](multi-server.md) adds the key to each of them. The job deploys to the whole group.
 - It reads each server's host keys over ssh. The job checks them strictly.
+
+**The secrets and settings**
+
 - It sets the secrets `LANDFALL_SSH_KEY` and `LANDFALL_KNOWN_HOSTS` with `gh` or `glab`, when one is installed and logged in.
 - Without them, it writes the two values to files under the config folder. Add them on the repository's secrets page, then delete the files.
 - The job gets the servers' settings from `.landfall.json` and a config it writes on the runner. Your local logins and admin keys stay here.
 - `.landfall.json` must be in git: the job reads it. `lf ci init` warns when it is not.
 - The job runs `npx landfall@^<this version>`.
+- Secrets your app needs go in as usual: `--dotenv -` from a CI secret, never `-e`.
+
+**Existing files, running it again, removing it**
+
 - On GitLab, when `.gitlab-ci.yml` is not landfall's, it writes `.gitlab/landfall.yml`. Add the `include` it prints to your `.gitlab-ci.yml`.
 - A GitHub workflow file of the same name that landfall did not write stops it. `--force` replaces it.
 - Running it again makes a new key and replaces the old one on the servers.
 - `lf ci rm` removes the key from the servers (journaled) and deletes the secrets. Deleting the secrets cannot be undone. Delete the job's file in git yourself.
-- Secrets your app needs go in as usual: `--dotenv -` from a CI secret, never `-e`.
 
 **Security.** The CI key can do what the deploy login can. That login is in the docker group, which is as strong as root.
 `restrict` blocks a terminal and port forwarding, but landfall cannot limit the key to one command.
@@ -211,6 +249,37 @@ lf autodeploy -E test                  # what it follows, what it saw last, the 
 lf autodeploy -E test --now            # check once, now, and print what it did
 lf autodeploy -E test --off            # stop
 lf autodeploy shop-test -s web --every 1h --branch main   # a site by name, outside its folder
+```
+
+Each run of the script checks, in this order:
+
+```yuhwa
+direction: down
+legend: .server on the server | .ask a check | .stop waits for the next run | .todo needs lf deploy
+.server [blue]
+.ask [indigo, shape: diamond]
+.stop [slate, shape: pill]
+.todo [red, shape: pill]
+
+cron "cron line" .server [sub: "every 1m to 23h"]
+busy "another deploy runs?" .ask
+fetch "fetch the mirror" .server [sub: "/opt/landfall/repos/<host>-<repo>"]
+pick "newest ref of the rule" .server [sub: "branch head or highest tag"]
+seen "new commit?" .ask [sub: "newer than what runs, not seen before"]
+cfg "config files changed?" .ask [sub: "compose, package.json, .landfall.json"]
+deploy "deploy it" .server [sub: "new release, old one kept for undo"]
+skip "skip" .stop
+same "nothing to do" .stop
+manual "log: run lf deploy" .todo [sub: "commit not tried again"]
+
+cron -> busy
+busy -> skip: yes
+busy -> fetch: no
+fetch -> pick -> seen
+seen -> same: no
+seen -> cfg: yes
+cfg -> manual: yes
+cfg -> deploy: no
 ```
 
 - Auto-deploy is off until you turn it on. It needs a site deployed from git, and a server that can fetch the repository (`lf git key`).

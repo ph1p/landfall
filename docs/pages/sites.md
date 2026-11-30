@@ -77,13 +77,39 @@ lf tunnel blog -l 3000 --lan       # local port 3000, also on your network (a ph
 lf tunnels                         # open tunnels: URL, site, server, since when (--json)
 ```
 
+A tunnel forwards a local port over ssh straight to the container. Traefik is not in the way.
+
+```yuhwa
+direction: right
+legend: .local this machine | .server the server
+
+.local [purple]
+.server [blue]
+.skip [gray]
+
+app "Browser or client" .local [sub: "http://localhost:<port>"]
+group vps "Server" {
+  sshd "sshd" .server [sub: "AllowTcpForwarding"]
+  traefik "Traefik" .skip [sub: "domains, HTTPS, login"]
+  ctr "Container" .server [sub: "its own port"]
+}
+
+app -> sshd: "ssh port forward"
+sshd -> ctr: "Docker network"
+traefik --> ctr: "not used" [dotted]
+```
+
+- The tunnel has no HTTPS and no login. The app sees `Host: localhost` (with `--lan`, also this machine's address).
+
 - No server setup needed: a server you only added (`lf server add`) is enough to reach any container.
 - The web page lists tunnels under Tunnels.
 - sshd must allow port forwarding. With `AllowTcpForwarding no`, requests fail and `lf tunnel` says so. Set it to `yes` (or `local`) in `/etc/ssh/sshd_config` and reload ssh.
 
 ## Confirmations
 
-These ask first: `sites rm`, `domains --rm/--set`, `server domain --rm/--clear`, `auth --rm-user/--off`, `firewall rm`, `undo`, `traefik rm`, `server rm`, `server uninstall`.
-`sites rm`, `undo --all`, `server uninstall`, `users rm` and `prune --volumes` want the name typed back.
+| confirmation | commands |
+| ------------ | -------- |
+| ask first | `sites rm`, `domains --rm/--set`, `server domain --rm/--clear`, `auth --rm-user/--off`, `firewall rm`, `undo`, `traefik rm`, `server rm`, `server uninstall` |
+| type the name back | `sites rm`, `undo --all`, `server uninstall`, `users rm`, `prune --volumes` |
 
 Domain and login changes are journaled; `lf undo` reverts them.

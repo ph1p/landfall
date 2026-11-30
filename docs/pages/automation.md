@@ -95,6 +95,37 @@ Be explicit. Defaults depend on the current directory and the machine:
   The server in `./.landfall.json` must be one of yours (`lf server ls`). Another one is refused, also with `-y`: pass `-s` to use it.
 - **environment** `-E staging` (or `$LANDFALL_ENV`): the environment's site instead of the project's.
 
+```yuhwa
+direction: right
+legend: .pick server used | .stop refused
+
+.ask [indigo]
+.pick [blue]
+.stop [red, shape: pill]
+
+flag "-s given?" .ask
+project "server in ./.landfall.json?" .ask
+default "default server?" .ask [sub: "lf server use"]
+only "only one server added?" .ask
+
+useflag "that one" .pick [sub: "alias, user@host"]
+useproject "that one" .pick [sub: "must be in lf server ls"]
+usedefault "the default" .pick
+useonly "that one" .pick
+none "error" .stop [sub: "pass -s or lf server use"]
+
+flag -> useflag: yes
+flag -> project: no
+project -> useproject: yes
+project -> default: no
+default -> usedefault: yes
+default -> only: no
+only -> useonly: yes
+only -> none: no
+```
+
+With no `-s`, no default and several servers added, the command fails. A `./.landfall.json` that lists several servers also fails for a one-server command: pick one with `-s`.
+
 `-s` takes anything `ssh` takes: an alias from `~/.ssh/config`, a registered server, or `user@host`.
 Isolate a run from the user's setup with `LANDFALL_CONFIG_DIR` (landfall's config) and `LANDFALL_SSH_CONFIG`
 (an ssh config file, passed as `ssh -F`).

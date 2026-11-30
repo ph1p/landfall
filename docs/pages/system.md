@@ -22,6 +22,32 @@ lf firewall enable | disable             # enable installs ufw if needed and all
 - ufw stops at the first match, so `update`, `rm` and its undo keep the rule's position. `update` puts the old rule back if ufw rejects the new one.
 - On a server with [tenants](tenants.md), `disable` refuses: their ports would be open to everyone. `--force` turns ufw off all the same.
 
+```yuhwa
+// why ufw does not close Docker-published ports
+direction: right
+legend: .server the server | .open reachable | .closed blocked
+
+.server [blue]
+.open [green]
+.closed [red, shape: pill]
+
+net "Internet" [shape: pill]
+group host "Server" {
+  ufw "ufw" .server [sub: "rules for host ports"]
+  ssh "ssh, host services" .open
+  blocked "denied port" .closed
+  nat "Docker NAT" .server [sub: "published ports"]
+  app "container :5432" .open [sub: "ports: 5432:5432"]
+  local "container on 127.0.0.1" .closed [sub: "ports: 127.0.0.1:5432:5432"]
+}
+net -> ufw
+ufw -> ssh: allow
+ufw -> blocked: deny
+net -> nat: skips ufw [dashed]
+nat -> app
+nat --> local: not from outside
+```
+
 ## Server system
 
 ```sh

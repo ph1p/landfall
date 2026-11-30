@@ -149,6 +149,27 @@ curl -H 'Cookie: variant=b' https://blog.example.com
 curl -H 'X-Variant: b' https://blog.example.com
 ```
 
+```yuhwa
+direction: right
+legend: .svc a service of the split | --> match: cookie or header
+
+.svc [blue]
+.router [indigo]
+
+visitors "requests" [shape: pill]
+group traefik "Traefik" [indigo, dashed] {
+  matchr "blog_b-match" .router [sub: "variant=b, tried first"]
+  split "the split's router" .router [sub: "allow, login, middlewares"]
+}
+a "a" .svc [sub: "weight: 90, image 1.4"]
+b "b" .svc [sub: "weight: 10, image 1.5"]
+
+visitors -> matchr, split
+split -> a: 90%
+split -> b: 10%
+matchr --> b: always
+```
+
 - A request matches when it has the cookie or the header with that value. Names have letters, digits, `-` and `_`. Values may also have dots.
 - `match` needs `weight` on the same service. With `weight: 0` only matching requests reach it: a preview for testers before any visitor sees it.
 - It is an extra Traefik router (`<site>_<service>-match`). Its rule is longer, so Traefik tries it before the split's router.
@@ -207,6 +228,25 @@ lf autoscale blog
 lf autoscale blog --now
 # stop autoscaling: web keeps the count it has
 lf autoscale blog web=off
+```
+
+```yuhwa
+direction: down
+
+.up [blue]
+.down [indigo]
+
+cron "crontab" [shape: pill, sub: "every minute"]
+script "autoscale.sh" [sub: "docker stats: 3 samples, averaged"]
+add "add containers" .up [sub: "above 110% of the target"]
+rm "remove one" .down [sub: "one fewer stays under 90%"]
+log "autoscale.log" [sub: "each change"]
+
+cron -> script
+script -> add
+script -> rm: not within 5 min of a change
+add -> log
+rm -> log
 ```
 
 - A crontab line runs `/opt/landfall/sites/<site>/autoscale.sh` every minute. Nothing else runs on the server.

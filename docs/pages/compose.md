@@ -59,6 +59,30 @@ volumes:
 - One routed service without `domains` serves the site's domains, which `-d` and `lf domains` manage.
 - Services without `x-landfall` (the database) stay off Traefik's network.
 
+For the example above:
+
+```yuhwa
+direction: right
+legend: .server on the server | .off no x-landfall: off Traefik's network | --> the project's own network
+.server [blue]
+.proxy [indigo]
+.off [slate, shape: cylinder]
+.web [shape: pill]
+
+web "browser" .web [sub: "HTTPS"]
+traefik "Traefik" .proxy [sub: "ports 80, 443"]
+group site "site: one Compose project" {
+  app "app" .server [sub: "port 3000"]
+  admin "admin" .server [sub: "adminer, port 8080"]
+  db "db" .off [sub: "postgres, volume db"]
+}
+
+web -> traefik
+traefik -> app: "the site's domains"
+traefik -> admin: "db.example.com"
+app --> db: "db:5432"
+```
+
 ### More ports of one service
 
 - `routes` sends further ports to their own domains.

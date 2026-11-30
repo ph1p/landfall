@@ -17,16 +17,23 @@ some things about the server and its neighbours (see [Security model](#security-
 
 ## How it works
 
-```
-             :80, :443
-                 │
-        central Traefik (yours, host network)
-         │                  │
-   your sites     TCP route per tenant, still encrypted (TLS passthrough)
-                            │
-                 127.0.0.1:<port>  tenant's Traefik (rootless Docker)
-                            │
-                      tenant's sites
+```yuhwa
+direction: down
+legend: .yours yours | .tenant the tenant's | --> still encrypted
+
+.yours [blue]
+.tenant [purple]
+
+ports "Internet :80, :443" [shape: pill]
+central "Central Traefik" .yours [sub: "yours, host network"]
+yoursites "Your sites" .yours
+tenantTraefik "Tenant's Traefik" .tenant [sub: "127.0.0.1:<port>, rootless Docker"]
+tenantsites "Tenant's sites" .tenant
+
+ports -> central
+central -> yoursites
+central -> tenantTraefik: TLS passthrough [dashed]
+tenantTraefik -> tenantsites
 ```
 
 - Your Traefik keeps 80 and 443. It runs on the host network once tenants are on.

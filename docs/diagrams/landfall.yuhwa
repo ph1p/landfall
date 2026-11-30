@@ -1,0 +1,53 @@
+// The overview image in README.md and docs/pages/index.md.
+// Render with `pnpm docs:diagrams`; edit visually with `pnpm dlx yuhwa edit docs/diagrams/landfall.yuhwa`.
+title: Bare server to HTTPS in **two commands**
+subtitle: One CLI sets up Linux servers over ssh and deploys Docker Compose sites behind Traefik, with your domains and automatic certificates.
+direction: right
+accent: indigo
+footer: **No agent** on the server | **Plain Compose** under /opt/landfall | **Every run journaled**, most undoable | **Failed releases** roll back
+
+.site [slate]
+
+laptop "~/shop" [frame: terminal your laptop] {
+  $$ lf setup vps --host <server-ip>
+  ✓ docker · ufw · fail2ban · traefik
+  $$ lf deploy
+  ✓ built web · health check passed
+  ✓ live → https://shop.example.com
+  $$ lf domains --add www.shop.example.com
+  ✓ certificate issued
+}
+
+browser "shop.example.com" [frame: browser shop.example.com, green] {
+  Your shop, live
+}
+
+group vps "vps · no agent installed" [indigo, meta: /opt/landfall] {
+  firewall "Firewall" [caps: true, meta: lf firewall] {
+    ufw 22 · 80 · 443 || [[green: fail2ban]]
+  }
+  traefik "Traefik" [hexagon, indigo, sub: "Let's Encrypt · HTTP/3"]
+  shop "shop.example.com" .site [meta: compose] {
+    [[web :3000]] [[postgres]]
+  }
+  blog "blog.example.com" .site [meta: static] {
+    [[nginx:alpine]]
+  }
+  api "api.example.com" .site [meta: Dockerfile] {
+    [[app :8080]]
+  }
+  journal "Journal · every run" [caps: true, meta: lf undo] {
+    #3 14:52 || deploy shop
+    #2 14:41 || env shop KEY=…
+    #1 14:30 || setup
+  }
+}
+
+vps2 "vps2" [indigo, dashed, sub: "same release"]
+
+laptop -> firewall: ssh [thick]
+browser -> firewall: HTTPS :443 [flow]
+firewall -> traefik
+traefik -> shop, blog, api
+firewall -> journal: [opacity: 0]
+api -> vps2: group [dashed]

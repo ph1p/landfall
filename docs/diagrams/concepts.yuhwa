@@ -1,0 +1,34 @@
+// The words landfall uses and how they fit, in README.md and docs/pages/index.md.
+// Render with `pnpm docs:diagrams`; edit visually with `pnpm dlx yuhwa edit docs/diagrams/concepts.yuhwa`.
+title: How the pieces fit
+direction: right
+accent: indigo
+legend: .local your machine | .server a server | --> optional
+
+.local [purple]
+.server [blue]
+
+group machine "Your machine" [purple, dashed] {
+  lf "lf" .local [hexagon, sub: "CLI, web UI, CI, agents"]
+  projectfile ".landfall.json" .local [document, sub: "name, server, domains"]
+}
+
+group vps "server · an ssh target" [blue] {
+  traefik "Traefik" .server [sub: "routes the domains"]
+  site "site" .server [sub: "one Compose project"]
+  releases "releases" .server [sub: "the last 5 · lf rollback"]
+  journal "journal" .server [sub: "every change · lf undo"]
+  tenant "tenant" .server [dashed, sub: "own rootless Docker"]
+}
+
+vps2 "more servers" [blue, dashed, sub: "a group: same site, same release"]
+domain "main domain" [pill, sub: "<site>.example.com or sslip.io"]
+
+projectfile -> lf: defaults
+lf -> traefik: "ssh: one bash script per run" [thick]
+traefik -> site
+site -> releases
+site -> journal: [opacity: 0]
+domain -> traefik
+site --> vps2: group
+traefik --> tenant: TLS passthrough

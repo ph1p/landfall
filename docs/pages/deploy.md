@@ -32,6 +32,39 @@ lf deploy                                               # later: redeploy using 
 
 All but image upload the folder.
 
+landfall asks these questions in order. The first yes decides:
+
+```yuhwa
+direction: down
+legend: .ask a question about the folder | .kind the kind of site
+.ask [indigo, shape: diamond]
+.kind [blue, shape: pill]
+
+start "lf deploy" [purple, sub: "--static: always static"]
+img "--image?" .ask
+cf "compose file?" .ask
+runs "runs an app?" .ask [sub: "no: its services run beside the app"]
+df "own Dockerfile?" .ask
+app "app detected or --start?" .ask
+image "image" .kind
+compose "compose" .kind
+dockerfile "dockerfile" .kind [sub: "built on the server"]
+written "app" .kind [sub: "landfall writes the Dockerfile"]
+static "static" .kind [sub: "nginx:alpine"]
+
+start -> img
+img -> image: yes
+img -> cf: no
+cf -> runs: yes
+cf -> df: no
+runs -> compose: yes
+runs -> df: no
+df -> dockerfile: yes
+df -> app: no
+app -> written: yes
+app -> static: no
+```
+
 ### Static sites
 
 nginx serves gzip and long cache headers for assets.
@@ -65,13 +98,15 @@ It also runs `index.ts`/`server.ts` with a server dependency or `Bun.serve`.
 
 Other runtimes and their port:
 
-- **Deno** (Fresh, Hono, Oak): 8000
-- **Python** (Django, FastAPI, Flask, Starlette, Quart, Sanic, Streamlit; pip, uv, Poetry, Pipenv): 8000
-- **Go**, **Rust**, **.NET**: 8080
-- **Java/Kotlin** (Spring Boot, Quarkus, Micronaut, Ktor…; Maven or Gradle, the JDK the build asks for): 8080
-- **Ruby** (Rails, Rack): 3000
-- **PHP** (Laravel, Symfony, plain `index.php`; Apache): 80
-- **Elixir/Phoenix**: 4000
+| runtime | detected | port |
+|---|---|---|
+| **Deno** | Fresh, Hono, Oak | 8000 |
+| **Python** | Django, FastAPI, Flask, Starlette, Quart, Sanic, Streamlit; pip, uv, Poetry, Pipenv | 8000 |
+| **Go**, **Rust**, **.NET** | | 8080 |
+| **Java/Kotlin** | Spring Boot, Quarkus, Micronaut, Ktor…; Maven or Gradle, the JDK the build asks for | 8080 |
+| **Ruby** | Rails, Rack | 3000 |
+| **PHP** | Laravel, Symfony, plain `index.php`; Apache | 80 |
+| **Elixir** | Phoenix | 4000 |
 
 A `Procfile` `web:` line names the start command. Options, all saved to `.landfall.json`:
 
@@ -191,18 +226,23 @@ Nothing goes live until the new release is built and pulled. If its containers d
 - the deploy fails with the error, and its journal line is marked undone
 
 One deploy of a site runs at a time. A second stops with `another deploy or change of <site> is running (<who>): …`.
-A lock left by a cut-off deploy is taken over once it is an hour old.
-`lf` touches the lock every 5 minutes while it holds it, so a long build keeps it.
-A lock held by `autodeploy.sh` or `autoscale.sh` is never taken over while that script still runs.
-A deploy removes the lock only while it is still its own.
+The lock works like this:
+
+- A lock left by a cut-off deploy is taken over once it is an hour old.
+- `lf` touches the lock every 5 minutes while it holds it, so a long build keeps it.
+- A lock held by `autodeploy.sh` or `autoscale.sh` is never taken over while that script still runs.
+- A deploy removes the lock only while it is still its own.
 
 Release ids use the server's clock, so deploys from skewed machines still sort.
 `lf sites info` shows each release's git commit, branch or tag (`, uncommitted changes` when the tree was dirty), where it came from (`ref`, `server`, `ci`, `auto`) and who deployed it.
 To deploy a branch or tag, or to let a site follow one, see [Git deploys](git.md).
 
-A cloned `.landfall.json` may name a server you do not have (`lf server ls`). landfall refuses it, in every command, also with `-y`.
-Add it with `lf server add <name>`, or pass `-s <name>` to use it as it is.
-`lf deploy --host <ip>` sets up the server it names, so it passes too.
+A cloned `.landfall.json` may name a server you do not have (`lf server ls`). landfall refuses it, in every command, also with `-y`. Ways past it:
+
+- Add it with `lf server add <name>`.
+- Pass `-s <name>` to use it as it is.
+- `lf deploy --host <ip>` sets up the server it names, so it passes too.
+
 A server landfall has not set up is offered `lf setup` first.
 When ssh cannot connect, deploy says why: `cannot connect to <host>: <ssh's last line>`.
 
@@ -348,6 +388,23 @@ lf logs -E staging
     }
   }
 }
+```
+
+```yuhwa
+direction: right
+legend: .local this machine | .server a server
+.local [purple]
+.server [blue]
+
+project "./shop" .local [sub: ".landfall.json"]
+group vps "vps" {
+  shop "site shop" .server [sub: "shop.example.com"]
+}
+group testvps "test-vps" {
+  staging "site shop-staging" .server [sub: "staging.example.com"]
+}
+project -> shop: lf deploy
+project -> staging: lf deploy -E staging
 ```
 
 An environment inherits the project's settings and overrides what its block names: `name` (default `<name>-<env>`),

@@ -7,12 +7,14 @@ The servers of a group can differ. landfall calls that drift.
 
 `lf sites info` compares each server with the primary and warns about what differs:
 
-- `release`: another release is live.
-- `scale`: another number of containers per service.
-- `env`: another `.env` (compared by checksum).
-- `missing`: the site is not on that server.
-- `outside`: a server that left the group still runs the site, and serves its domains. `lf sites info` marks it `outside group`.
-- `edge`: the [edge](edge.md) does not send requests to a server of the group, or sends them to one outside it. `lf edge add` again fixes it.
+| warning | what differs |
+|---|---|
+| `release` | another release is live. |
+| `scale` | another number of containers per service. |
+| `env` | another `.env` (compared by checksum). |
+| `missing` | the site is not on that server. |
+| `outside` | a server that left the group still runs the site, and serves its domains. `lf sites info` marks it `outside group`. |
+| `edge` | the [edge](edge.md) does not send requests to a server of the group, or sends them to one outside it. `lf edge add` again fixes it. |
 
 landfall knows a group's servers from `site.json` on each of them: a group deploy writes them there, with the servers that left.
 `lf sites info` checks those servers too, if this machine knows them (`lf server ls`).
@@ -43,6 +45,25 @@ lf deploy -s vps2 --partial
 
 `lf sync` brings every server in line with the primary.
 It copies what the primary runs. It does not deploy anything new.
+
+```yuhwa
+direction: right
+legend: .ok matches the primary | .drift drift | .gone outside the group
+
+.ok [blue]
+.drift [red]
+.gone [gray, dashed]
+
+group blog "blog's group" [blue, dashed] {
+  vps1 "vps1" .ok [sub: "primary, release r5"]
+  vps2 "vps2" .drift [sub: "release: r4"]
+  vps3 "vps3" .drift [sub: "missing"]
+}
+vps4 "vps4" .gone [sub: "outside: still serves blog"]
+
+vps1 -> vps2: lf sync copies r5
+vps1 ..> vps3: skipped: lf deploy
+```
 
 ```sh
 # show what differs, ask, then copy it

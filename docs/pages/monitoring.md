@@ -10,6 +10,29 @@ lf check                            # request every site over HTTPS from this ma
 lf check example.com --resolve 198.51.100.4   # one domain, against an address before DNS points there
 ```
 
+```yuhwa
+// where each command gets its numbers
+direction: right
+legend: .local this machine | .server the server
+
+.local [purple]
+.server [blue]
+
+group mine "This machine" {
+  traffic "lf traffic" .local
+  certs "lf certs" .local
+  check "lf check" .local
+}
+group srv "Server" {
+  log "Traefik access log" .server [sub: "summed with awk"]
+  acme "acme.json, dynamic/" .server [sub: "+ Traefik log, 7 days"]
+  sites "your sites" .server [sub: "over HTTPS"]
+}
+traffic -> log: only counts come back
+certs -> acme: certificates, never keys
+check -> sites: like a visitor
+```
+
 ## Traffic
 
 `traffic` sums Traefik's access log (JSON lines on stdout: landfall's Traefik writes them, `lf traefik access-log` turns them on for your own) with awk on the server; only counts cross ssh.
@@ -41,8 +64,32 @@ lf log-limit 20m -s vps                        # cap every container log, Traefi
 
 ## Certificates
 
-`certs` reads `acme.json` (Let's Encrypt; root-owned, or under `/root`, needs passwordless sudo or a root key login) and certificate files in `dynamic/`. Only certificates leave the server, never keys. Errors come from Traefik's log of the last 7 days (`--since`). Let's Encrypt renews 30 days ahead: under 30 days means renewal is due, under 7 that it fails.
+- `certs` reads `acme.json` (Let's Encrypt) and certificate files in `dynamic/`.
+- `acme.json` is root-owned, or under `/root`. Reading it needs passwordless sudo or a root key login.
+- Only certificates leave the server, never keys.
+- Errors come from Traefik's log of the last 7 days (`--since`).
+- Traefik renews a certificate 30 days before it expires: under 30 days means renewal is due, under 7 that it fails.
+
+```yuhwa
+// what lf certs and lf check say as a certificate gets older
+timeline life "A certificate's last days" {
+  issued [green]: valid
+    - Traefik got it from Let's Encrypt
+  30 days left [amber]: renewal due
+    - Traefik renews from here
+  7 days left [red]: renewal failed
+    - lf check fails from here
+  0 days [red]: expired
+    - browsers refuse the site
+}
+```
 
 ## Checks
 
-`check` runs on your machine, as a visitor: status, response time, and whether the certificate is trusted and valid 7+ more days. Given domains, it needs no server, so it works from cron or CI. The web UI checks a server's domains each minute while its Sites tab is open (dot per domain; hover for details).
+`check` runs on your machine, as a visitor. Per domain it reports:
+
+- the status and the response time
+- whether the certificate is trusted and valid 7+ more days
+
+Given domains, it needs no server, so it works from cron or CI.
+The web UI checks a server's domains each minute while its Sites tab is open (dot per domain; hover for details).

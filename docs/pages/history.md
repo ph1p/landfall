@@ -12,12 +12,40 @@ lf undo 4.2 -s vps      # only its second step
 lf undo --all -s vps    # everything, newest first
 ```
 
-**Undoable:** setup (packages and Docker stay installed), firewall rules and on/off, deploys and rollbacks (previous release and env), env and secret changes, stop/start, domains, logins, Traefik setup, `traefik use`, `traefik access-log on/off`, `traefik strict-tls on/off`, `traefik rm`, image and compose updates.
-
-**Not undoable:** `sites rm` (it deletes the site's volumes for good; `--volumes` backs them up first), `volume backup rm`, restarts, package upgrades, a firewall rule that replaced an existing one.
+| undoable | not undoable |
+|---|---|
+| setup (packages and Docker stay installed) | `sites rm`: it deletes the site's volumes for good (`--volumes` backs them up first) |
+| firewall rules, and turning it on or off | a firewall rule that replaced an existing one |
+| deploys and rollbacks: previous release and env | `volume backup rm` |
+| env and secret changes, stop and start, domains, logins | restarts |
+| Traefik setup, `traefik use`, `traefik access-log on/off`, `traefik strict-tls on/off`, `traefik rm` | package upgrades |
+| image and compose updates | |
 The full list is in [Scripts, CI and AI agents](automation.md#what-cannot-be-undone).
 
 ## How undo works
+
+```yuhwa
+// a run records each step with its undo shell; lf undo runs them backwards
+direction: right
+legend: .local this machine | .server the server
+
+.local [purple]
+.server [blue]
+
+deploy "lf deploy shop" .local [sub: "run 4"]
+journal "journal.log" [caps: true, meta: "on the server"] {
+  4.1 write .env || undo: put the old .env back
+  4.2 switch release || undo: previous release
+}
+undo "lf undo 4" .local
+u2 "undo 4.2" .server [sub: "previous release back"]
+u1 "undo 4.1" .server [sub: "old .env back"]
+
+deploy -> journal: record each step
+undo -> journal: reads run 4
+journal -> u2: newest first
+u2 -> u1
+```
 
 - Steps revert newest first, each as the user that made it. The first failure stops the rest.
 - Undo of an older run is refused while a later run changed the same site, Traefik or file. Undo the later one first, or pass `--force`.

@@ -23,6 +23,27 @@ What happens, in order:
 4. It switches one server at a time, the primary first. Each one passes its health check before the next one starts.
 5. When every server runs the release, the `postdeploy` hook runs once, on the primary.
 
+```yuhwa
+sequence deploy "lf deploy -s vps1,vps2" {
+  actor you "lf deploy" [purple]
+  participant vps1 "vps1 (primary)" [blue]
+  participant vps2 "vps2" [blue]
+  you -> vps1: check setup, lock the site
+  you -> vps2: check setup, lock the site
+  you -> vps1: upload, prepare, check
+  note vps1: compose file, pins, volumes, domains, certificates
+  you -> vps2: upload the same release
+  you -> vps1: build (or --build-local)
+  vps1 --> you: images (docker save)
+  you -> vps2: images (docker load)
+  --- one server at a time, the primary first ---
+  vps1 -> vps1: release hook, switch, health check, verify
+  vps2 -> vps2: switch, health check, verify
+  you -> vps1: postdeploy hook, once
+  note vps1, vps2: a failed server: every switched one goes back, then onfailure runs [red]
+}
+```
+
 - The `release` hook (migrations) runs once, on the primary, before its switch.
 - `verify` runs on each server.
 - `"on": "all"` runs `release` or `postdeploy` on every server. See [Hooks: On a group of servers](hooks.md#on-a-group-of-servers).

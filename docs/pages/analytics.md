@@ -17,6 +17,28 @@ Analytics is a [built-in plugin](plugins.md). It is off until you turn it on for
 - It keeps 365 days of data and deletes older hits on its own. [Storage](#storage) changes that.
 - It ignores bots, crawlers, monitors and command-line clients.
 
+```yuhwa
+// where a pageview goes
+direction: right
+legend: .server the server | .local this machine
+
+.server [blue]
+.local [purple]
+
+browser "Browser" [shape: pill, sub: "<script src=/_lf/a/s.js>"]
+traefik "Traefik" .server [sub: "the site's domains"]
+site "Your site" .server [sub: "every other path"]
+collector "lf-analytics" .server [sub: "/_lf/a/ only"]
+db "analytics.db" .server [shape: cylinder, sub: "SQLite, 365 days"]
+report "lf analytics report" .local
+
+browser -> traefik: "s.js, then hits to /_lf/a/e"
+traefik -> site
+traefik -> collector
+collector -> db
+report -> db: over ssh [dashed]
+```
+
 Everything is a plain Compose project under `/opt/landfall/analytics`. Its README says what each file is.
 
 ## Turn it on

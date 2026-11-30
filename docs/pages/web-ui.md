@@ -13,6 +13,32 @@ The web UI is a front end for the CLI.
 - Pages read the same data as the `--json` commands.
 - Destructive actions ask first.
 
+```yuhwa
+direction: right
+legend: .local this machine | .server the server
+
+.local [purple]
+.server [blue]
+
+browser "Browser" .local [sub: "session cookie"]
+group ui "lf ui on 127.0.0.1:4777" {
+  guard "auth" .local [sub: "token, host, origin"]
+  reads "Reads" .local [sub: "core, same as --json"]
+  jobs "Writes" .local [sub: "at most 20 jobs"]
+}
+lf "lf <command>" .local [sub: "subprocess"]
+server "Server" .server [sub: "bash over ssh"]
+journal "Journal" .server [sub: "lf history, lf undo", shape: cylinder]
+
+browser -> guard
+guard -> reads, jobs
+jobs -> lf: spawn
+reads -> server: ssh
+lf -> server: ssh
+server -> journal: record
+lf -> browser: "output, live" [dashed]
+```
+
 | page        | commands |
 | ----------- | -------- |
 | Overview    | `lf server list --check`, recent deploys, `lf config` (defaults, where landfall puts things) |
@@ -68,20 +94,36 @@ On a server where you are a [tenant](tenants.md), the web UI shows only what a t
 
 **Map** in the sidebar draws your whole infrastructure on one page (`#map`).
 
+### What it shows
+
 - This machine and its projects sit on the left. Each server is a box to their right.
 - A server's header shows its name, address and status. Everything that runs on it sits inside the box.
 - Inside a box, columns from left to right: Traefik, sites and apps, their containers and volumes, and domains.
 - A server that ssh cannot reach shows as its header only, with a red dot.
-- Lines show how things connect. Green is routed and up, red is failing or refused, yellow is a warning.
-- Traefik's routes share one line that branches to each site.
-- A dashed line means no domain reaches it: only a tunnel does (`lf tunnel`). Deploy and redirect lines are dashed too.
 - Domains show whether their DNS points at the server and whether HTTPS answers.
 - Compose projects landfall did not deploy show as *not landfall's*. Containers no route reaches are grouped by Compose project.
 - On a server with tenants (`lf tenant`), each tenant sits beside the sites, with the domains its admin gave it. Its dot is green while its Docker runs, red when it is stopped.
-- A site that runs on several servers says `group` in its line. A dotted line links its copies on the servers of the group. Its panel lists the group's servers and opens the group view ([Several servers](multi-server.md)).
-- An edge server's Traefik links to each copy of the site it sends requests to. A server turned off on the edge has a grey line.
-- A site's line says when it deploys on its own (`lf autodeploy`) and when it asks for a login (`lf auth`). Its panel also shows the live release, its commit, hooks, replicas and secrets.
 - A tenant login sees its own Traefik and sites. It gets no **Set up this server** node: the server's admin sets it up.
+- A site's panel shows the live release, its commit, hooks, replicas and secrets.
+
+### Lines
+
+| line | means |
+| ---- | ----- |
+| green | routed and up |
+| red | failing or refused |
+| yellow | a warning |
+| grey | a server turned off on the edge |
+| dashed | no domain reaches it, only a tunnel does (`lf tunnel`); deploy and redirect lines are dashed too |
+| dotted | links the copies of a site that runs on several servers |
+
+- Traefik's routes share one line that branches to each site.
+- A site that runs on several servers says `group` in its line. Its panel lists the group's servers and opens the group view ([Several servers](multi-server.md)).
+- An edge server's Traefik links to each copy of the site it sends requests to.
+- A site's line says when it deploys on its own (`lf autodeploy`) and when it asks for a login (`lf auth`).
+
+### Working with it
+
 - Click a node for its details and actions in a side panel: logs, restart, redeploy, settings, open in the browser.
 - Double-click a node to open its page.
 - Dashed **Add** nodes fill the gaps: **Add a server**, **Set up this server** (`lf setup`), **Deploy a site** and **Add a domain** (`lf domains`).
@@ -96,8 +138,15 @@ On a server where you are a [tenant](tenants.md), the web UI shows only what a t
 - The row in the bottom right zooms, fits the map to the window, folds every server and reads every server again. Click the percentage to go back to 100%.
 - When the map is larger than the window, a small overview sits above that row. Click or drag in it to move there.
 - **Legend and keys** in the bottom left explains the lines and lists the keys.
-- Keys: `/` finds, `n` jumps to the next problem (`N` back), `+` and `-` zoom, `0` fits, Esc clears the selection.
 - The browser remembers the hidden layers and folded servers.
+
+| key | does |
+| --- | ---- |
+| `/` | find |
+| `n` / `N` | next / previous problem |
+| `+` / `-` | zoom in / out |
+| `0` | fit the map to the window |
+| Esc | clear the selection |
 
 ## Security and limits
 

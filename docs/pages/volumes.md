@@ -25,8 +25,40 @@ lf volume backup rm content-20261027-181500.tar.gz   # delete a backup (cannot b
 
 A volume declared plainly (no `external`, `driver`, `driver_opts` or own `name:`) lives in `/opt/landfall/sites/<site>/volumes/<volume>`, next to the releases.
 The override binds it there (`driver_opts: {type: none, o: bind, device: …}`), so `docker volume ls`, `docker compose` and `lf volume` work as before.
-`lf sites rm` keeps the folder and backups; `--volumes` deletes the folder, keeping backups. `lf volume rm --data` deletes it too.
+
+When the folder goes:
+
+- `lf sites rm` keeps the folder and backups.
+- `lf sites rm --volumes` deletes the folder, keeping backups.
+- `lf volume rm --data` deletes it too.
+
 Volumes are not shared between servers. A deploy to a group refuses them unless marked local: `lf volume add --local` ([Deploy to a group](group-deploy.md#what-a-group-deploy-refuses)).
+
+Where `lf volume` moves the data:
+
+```yuhwa
+direction: right
+legend: .local this machine | .server the server | .remote another host | --> a backup first, lf undo puts it back
+.local [purple]
+.server [blue]
+.store [blue, shape: cylinder]
+.remote [slate, shape: cylinder]
+
+laptop "./content" .local [sub: "a folder or .tar.gz"]
+group server "/opt/landfall/sites/<site>" {
+  app "the site's containers" .server [sub: "mount the volume"]
+  vol "volumes/<volume>" .store [sub: "the live data"]
+  backups "backups/" .store [sub: "<volume>-<time>.tar.gz"]
+}
+nas "backup@nas" .remote [sub: "--offsite, rsync over ssh"]
+
+app -> vol: "read, write"
+vol -> backups: "backup, --schedule"
+backups --> vol: restore
+vol -> laptop: pull
+laptop --> vol: push
+backups -> nas: "after each scheduled run"
+```
 
 ## Add and remove
 

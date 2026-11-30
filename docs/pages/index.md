@@ -5,8 +5,8 @@ Deploy any folder to your own Linux server, with HTTPS, in two commands.
 landfall (`lf`) is a CLI. It sets up a server over ssh and runs your sites on it as Docker Compose projects behind [Traefik](https://traefik.io).
 Certificates are automatic. Nothing of landfall's runs on the server.
 
-![landfall: a laptop terminal runs lf setup, lf deploy, lf domains and lf env over ssh; the server runs a firewall, Traefik with four sites, one of them also on a second server, and a journal of every change; browsers reach the sites over HTTPS](https://raw.githubusercontent.com/ph1p/landfall/main/docs/public/landfall.png#gh-light-mode-only)
-![landfall: a laptop terminal runs lf setup, lf deploy, lf domains and lf env over ssh; the server runs a firewall, Traefik with four sites, one of them also on a second server, and a journal of every change; browsers reach the sites over HTTPS](https://raw.githubusercontent.com/ph1p/landfall/main/docs/public/landfall-dark.png#gh-dark-mode-only)
+```yuhwa file="../diagrams/landfall.yuhwa"
+```
 
 ## Quickstart
 
@@ -22,6 +22,9 @@ cd my-site && lf deploy -s vps      # live at https://my-site.203-0-113-7.sslip.
 - Your own domain is one flag: `lf deploy -d example.com`. Point its A record at the server first.
 - `lf deploy` works out what the folder is: a `compose.yaml`, a `Dockerfile`, an app (Node.js, Python, Go and others) or static files.
 - Later deploys need no flags. `lf deploy` reads the server and name from `./.landfall.json`.
+
+```yuhwa file="../diagrams/deploy.yuhwa"
+```
 
 **No server yet?** [Try it locally](try-locally.md) runs the same commands against Docker containers on your machine, in about 10 minutes.
 
@@ -74,6 +77,9 @@ lf ui                              # all of this in a local web UI
 ```
 
 ## Concepts
+
+```yuhwa file="../diagrams/concepts.yuhwa"
+```
 
 | term | meaning |
 |---|---|

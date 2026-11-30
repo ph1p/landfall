@@ -7,6 +7,29 @@ A symlink there counts as what it points at, so a plugin folder you work on can 
 A plugin runs bash over ssh, like landfall: no agent on the server. Every button in its web UI section runs an
 `lf` command, shown as a job.
 
+```yuhwa
+direction: right
+legend: .local this machine | .server the server
+
+.local [purple]
+.server [blue]
+
+file "Plugin file" .local [sub: "~/.config/landfall/plugins"]
+panel "panel" .local [sub: "section in lf ui"]
+job "Button" .local [sub: "a job in lf ui"]
+cmds "commands" .local [sub: "lf <plugin> <command>"]
+script "ctx.script" .server [sub: "bash + PRELUDE over ssh"]
+journal "Journal" .server [sub: "record, saved", shape: cylinder]
+
+file -> panel
+panel -> job: click
+job -> cmds: "runs lf"
+file -> cmds
+cmds -> script
+panel -> script: "load()" [dashed]
+script -> journal: changes
+```
+
 ## Using plugins
 
 ```sh
@@ -54,13 +77,14 @@ lf exposure check --allow .claude/ --allow-port 25565   # accept a path (.gitign
 
 What it flags:
 
-- **high**: `.env` files, `.git`, ssh and private keys, keystores, `.npmrc`, `.netrc`, `.htpasswd`, cloud
-  credentials (`.aws`, `.kube`, `credentials.json`), Terraform state, shell history.
-- **medium**: AI agent settings (`.claude`, `.cursor`, `.windsurf`, `.aider*`, `settings.local.json`), database
-  dumps (`*.sql`, `*.sqlite`, `*.dump`), `.svn`, `.hg`, backup and swap files.
-- **low**: `.DS_Store`, `Thumbs.db`, `__MACOSX`, `.vscode`, `.idea`, `*.log`.
-- **ports**: a port that Docker publishes on a public address. Docker bypasses ufw, so the port is open even when
-  the firewall blocks it. Databases, caches and the Docker API (5432, 3306, 6379, 27017, 2375, …) are high.
+| level | what |
+| ----- | ---- |
+| **high** | `.env` files, `.git`, ssh and private keys, keystores, `.npmrc`, `.netrc`, `.htpasswd`, cloud credentials (`.aws`, `.kube`, `credentials.json`), Terraform state, shell history |
+| **medium** | AI agent settings (`.claude`, `.cursor`, `.windsurf`, `.aider*`, `settings.local.json`), database dumps (`*.sql`, `*.sqlite`, `*.dump`), `.svn`, `.hg`, backup and swap files |
+| **low** | `.DS_Store`, `Thumbs.db`, `__MACOSX`, `.vscode`, `.idea`, `*.log` |
+| **ports** | a port that Docker publishes on a public address. Databases, caches and the Docker API (5432, 3306, 6379, 27017, 2375, …) are high |
+
+Docker bypasses ufw, so a published port is open even when the firewall blocks it.
 
 - `check` looks only at what `lf deploy` would upload. Files the upload already leaves out (`.env`, `.git`,
   `.DS_Store`, your `exclude` rules) do not count.
@@ -100,6 +124,24 @@ The web UI section *fail2ban* (under Machine) shows the same, with buttons to ba
 
 By default fail2ban watches only ssh.
 `lf fail2ban web on` adds jails that read Traefik's access log.
+
+```yuhwa
+direction: right
+legend: .server the server | .stop a ban, 1 hour
+
+.server [blue]
+.stop [red, shape: pill]
+
+log "Traefik access log" .server [sub: "its Docker log file", shape: note]
+http "landfall-http" .server [sub: "30 answers 400-405 in 2m"]
+flood "landfall-http-flood" .server [sub: "600 requests in 1m, --flood"]
+bridge "all traffic dropped" .stop [sub: "DOCKER-USER, bridge network"]
+host "ports 80, 443 dropped" .stop [sub: "host network, ssh stays open"]
+
+log -> http, flood
+http -> bridge, host
+flood -> bridge, host
+```
 
 ```sh
 lf fail2ban web                                  # on or off, flood, ignored networks, banned IPs (--json)

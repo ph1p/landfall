@@ -16,3 +16,45 @@ img[src$="#gh-dark-mode-only"] {
 :root[data-vocs-theme="dark"] img[src$="#gh-dark-mode-only"] {
   display: block;
 }
+
+/* yuhwa diagrams (```yuhwa blocks): the remark plugin renders a light and a dark image; show the one for the theme. */
+figure.yuhwa {
+  margin: 1.5em 0;
+  text-align: center;
+}
+figure.yuhwa .yuhwa-svg {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+}
+figure.yuhwa .yuhwa-dark {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-vocs-theme="light"]) figure.yuhwa .yuhwa-light {
+    display: none;
+  }
+  :root:not([data-vocs-theme="light"]) figure.yuhwa .yuhwa-dark {
+    display: inline-block;
+  }
+}
+:root[data-vocs-theme="dark"] figure.yuhwa .yuhwa-light {
+  display: none;
+}
+:root[data-vocs-theme="dark"] figure.yuhwa .yuhwa-dark {
+  display: inline-block;
+}
+
+/* The zoom viewer (yuhwa/zoom): a frame around the diagram, dark controls in the dark theme. */
+figure.yuhwa .yuhwa-view {
+  border: 1px solid var(--vocs-color_border, rgb(128 128 128 / 0.25));
+  border-radius: 8px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-vocs-theme="light"]) figure.yuhwa .yuhwa-view {
+    color-scheme: dark;
+  }
+}
+:root[data-vocs-theme="dark"] figure.yuhwa .yuhwa-view {
+  color-scheme: dark;
+}

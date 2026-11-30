@@ -12,9 +12,13 @@ lf update blog --images            # one site
 lf update --compose                # newest compose, where landfall installed it (on its own, not with other options)
 ```
 
-- Package upgrades (apt-get, dnf/yum, apk, zypper) cannot be undone.
+| part | flag | `lf undo` |
+|---|---|---|
+| packages (apt-get, dnf/yum, apk, zypper) | `--packages`, `--security` | cannot be undone |
+| images of Traefik, image and static sites | `--images` | restores the previous version |
+| Docker Compose, where landfall installed it | `--compose` | restores the previous version |
+
 - `--security` implies `--packages`. `--reboot` applies to `--packages`.
-- Image and compose updates record the previous version; `lf undo` restores it.
 - Never touched: images pinned by digest, Dockerfile sites, foreign containers.
 - Version-pinned tags move to the newest tag of the same shape (`traefik:v3.6` → `traefik:v3.7`).
 

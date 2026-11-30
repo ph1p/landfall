@@ -15,6 +15,25 @@ lf network lan
 lf network rm lan vps3
 ```
 
+```yuhwa
+direction: down
+legend: .local this machine | .server a server | --> public keys only
+
+.local [purple]
+.server [blue]
+
+you "your computer" .local [sub: "lf network add lan edge1 vps1 vps2"]
+group lan "lan: WireGuard, UDP 51820" [blue, dashed] {
+  edge1 "edge1" .server [sub: "10.77.0.1"]
+  vps1 "vps1" .server [sub: "10.77.0.2"]
+  vps2 "vps2" .server [sub: "10.77.0.3"]
+}
+
+you --> edge1, vps1, vps2
+```
+
+## How it works
+
 - Each server gets an address from `10.77.0.0/24`, or the next free range. `--subnet` and `--port` choose them for a new network.
 - A server without a private address gets its network address as its private address. An edge and pinned services use it.
 - Each server makes its own key. The private key never leaves the server; only public keys pass through your computer.

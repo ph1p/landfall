@@ -66,6 +66,26 @@ The first run builds the image `landfall-try`. That takes a few minutes.
 
 The ports listen on your machine only.
 
+```yuhwa
+direction: right
+legend: .local your machine | .server the test server
+
+.local [purple]
+.server [blue]
+
+lf "lf" .local [sub: "state in ~/landfall-try"]
+curl "curl, browser" .local [sub: "https://hello.localhost:8443"]
+group box "container landfall-try-demo" {
+  sshd "sshd" .server [sub: "port 22, on 127.0.0.1:2201"]
+  traefik "Traefik" .server [sub: "port 443, on 127.0.0.1:8443"]
+  site "your sites" .server [sub: "in its own Docker"]
+}
+
+lf -> sshd: "ssh, key"
+curl -> traefik: HTTPS
+traefik -> site
+```
+
 ## 3. Set up the server
 
 ```sh
@@ -168,6 +188,25 @@ You start three more test servers:
 
 The test servers reach each other on Docker's network, as on a [private network](private-network.md).
 You do not need `lf network` here.
+
+```yuhwa
+direction: right
+legend: .local your machine | .edge the edge | .server the group
+
+.local [purple]
+.server [blue]
+.edge [indigo]
+
+curl "curl" .local [sub: "https://shop.localhost:8446"]
+edge1 "edge1" .edge [sub: "holds the domain, ends HTTPS"]
+group grp "group: shop" {
+  vps1 "vps1" .server [sub: "primary, ssh 2202"]
+  vps2 "vps2" .server [sub: "ssh 2203"]
+}
+
+curl -> edge1
+edge1 -> vps1, vps2: "Docker network"
+```
 
 ### Start the servers
 

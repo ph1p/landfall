@@ -31,6 +31,29 @@ By default Docker publishes 80/443 to it. Sites work the same in both modes:
 - A new site's domain fails too until Let's Encrypt issues its certificate. That takes a few seconds.
 - A Traefik of your own does this only after `lf traefik strict-tls on` (see [below](#refusing-unknown-hosts-on-your-own-traefik)).
 
+```yuhwa
+// how landfall's Traefik answers a request
+direction: right
+legend: .server Traefik | .site answered | .stop refused
+
+.server [blue]
+.site [green]
+.stop [red, shape: pill]
+
+http "http://host" [shape: pill]
+https "https://host" [shape: pill]
+traefik "Traefik :443" .server [sub: "sniStrict"]
+site "the site" .site [sub: "host with a certificate"]
+redirect "redirect target" .site [sub: "redirects.yml"]
+refused "TLS handshake fails" .stop [sub: "unknown host, no 404"]
+
+http -> https: redirect
+https -> traefik
+traefik -> site: known host
+traefik -> redirect: server redirect
+traefik --> refused: no certificate
+```
+
 **Server redirects.** A host can redirect to any URL with no site behind it:
 
 ```sh

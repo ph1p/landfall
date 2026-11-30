@@ -5,6 +5,29 @@ Its Traefik holds the site's domains, gets their certificates and sends each req
 DNS points at the edge only.
 When a server fails its health check, the edge stops sending it requests, so the site stays up.
 
+```yuhwa
+direction: right
+legend: .edge the edge | .server a server of the group
+
+.edge [indigo]
+.server [blue]
+.out [red]
+
+browser "browsers" [shape: pill]
+dns "DNS" [sub: "the domains point at edge1"]
+edge1 "edge1" .edge [sub: "Traefik, certificates, health checks"]
+group net "private network" [blue, dashed] {
+  vps1 "vps1" .server [sub: "10.77.0.2, tls: lb"]
+  vps2 "vps2" .server [sub: "10.77.0.3, tls: lb"]
+}
+other "any other address" .out
+
+browser -> dns
+browser -> edge1: HTTPS
+edge1 -> vps1, vps2: HTTP :80
+other -> vps2: 403 [red, dotted]
+```
+
 ## Set it up
 
 1. **A private network.** The edge reaches the servers over one. Use your provider's private network,
@@ -91,6 +114,23 @@ x-landfall:
 ```
 
 After the switch, the server goes back in, with the domains and health check of the new release.
+
+```yuhwa
+sequence drain "lf deploy behind edge1" {
+  actor you "lf deploy" [purple]
+  participant edge1 "edge1" [indigo]
+  participant vps1 "vps1" [blue]
+  participant vps2 "vps2" [blue]
+  you -> edge1: take vps1 out
+  you -> vps1: wait for open requests (drain: 5s)
+  you -> vps1: switch, health check
+  you -> edge1: vps1 back in
+  --- then vps2, the same way ---
+  you -> edge1: take vps2 out
+  you -> vps2: drain, switch, health check
+  you -> edge1: vps2 back in
+}
+```
 
 - A server stays in when it is the only one the edge sends requests to.
 - If the deploy fails, the edge goes back to what it was, like the servers.

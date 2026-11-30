@@ -20,6 +20,25 @@ They cost more: you run more servers, and state (databases, uploads, sessions) h
 | **primary** | the first server of the group. The others are compared with it. Hooks that must run once will run there. |
 | **drift** | the servers of a group differ: another release, another scale, another `.env`, or no site at all. |
 
+```yuhwa
+direction: down
+legend: .local this machine | .server a server of the group | ..> compared with the primary
+
+.local [purple]
+.server [blue]
+
+project "my-site" .local [sub: ".landfall.json: \"servers\": [\"vps1\", \"vps2\", \"vps3\"]"]
+group blog "my-site's group" [blue, dashed] {
+  vps1 "vps1" .server [sub: "primary"]
+  vps2 "vps2" .server
+  vps3 "vps3" .server
+}
+
+project -> vps1, vps2, vps3: lf deploy
+vps2 ..> vps1: drift? [constraint: false]
+vps3 ..> vps1: [constraint: false]
+```
+
 ## Name the servers
 
 List the servers in `.landfall.json` instead of `server`:
