@@ -151,4 +151,4 @@ Releases are automatic. Every push to `main` runs CI, then semantic-release (`.r
 `.github/workflows/release.yml`): `feat` publishes a minor version, `fix`, `perf`, `refactor` and `revert` a patch,
 a breaking change (`feat!:` or `BREAKING CHANGE:`) a major one. It publishes to npm, tags `vX.Y.Z`, writes the
 GitHub release and commits the version to `package.json`. Do not bump the version or run `npm publish` by hand.
-The docs site deploys to GitHub Pages after each release, and on pushes that change only `docs/`.
+The docs site deploys to GitHub Pages after each release. A push that changes only `docs/` deploys the docs and skips the release workflow (no CI, no npm version).

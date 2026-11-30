@@ -2,10 +2,12 @@ name: Release
 
 # Every push to main runs CI, then semantic-release: feat, fix, perf, refactor and revert commits publish a new npm
 # version, tag it, write a GitHub release and commit the version back to package.json.
+# A push that changes only the docs skips this workflow: pages.yml deploys the docs by itself.
 
 on:
   push:
     branches: [main]
+    paths-ignore: [docs/**, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:
