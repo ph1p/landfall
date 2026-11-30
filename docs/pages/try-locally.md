@@ -74,11 +74,11 @@ legend: .local your machine | .server the test server
 .server [blue]
 
 lf "lf" .local [sub: "state in ~/landfall-try"]
-curl "curl, browser" .local [sub: "https://hello.localhost:8443"]
+curl "curl or a browser" .local [sub: "https://hello.localhost:8443"]
 group box "container landfall-try-demo" {
   sshd "sshd" .server [sub: "port 22, on 127.0.0.1:2201"]
   traefik "Traefik" .server [sub: "port 443, on 127.0.0.1:8443"]
-  site "your sites" .server [sub: "in its own Docker"]
+  site "Your sites" .server [sub: "in its own Docker"]
 }
 
 lf -> sshd: "ssh, key"

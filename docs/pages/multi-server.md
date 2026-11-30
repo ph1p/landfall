@@ -22,7 +22,7 @@ They cost more: you run more servers, and state (databases, uploads, sessions) h
 
 ```yuhwa
 direction: down
-legend: .local this machine | .server a server of the group | ..> compared with the primary
+legend: .local this machine | .server a server of the group | ..> lf sites info checks for drift against the primary
 
 .local [purple]
 .server [blue]
@@ -35,7 +35,7 @@ group blog "my-site's group" [blue, dashed] {
 }
 
 project -> vps1, vps2, vps3: lf deploy
-vps2 ..> vps1: drift? [constraint: false]
+vps2 ..> vps1: [constraint: false]
 vps3 ..> vps1: [constraint: false]
 ```
 

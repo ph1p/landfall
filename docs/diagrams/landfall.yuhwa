@@ -9,13 +9,13 @@ footer: **No agent** on the server | **Plain Compose** under /opt/landfall | **E
 .site [slate]
 
 laptop "~/shop" [frame: terminal your laptop] {
-  $$ lf setup vps --host <server-ip>
-  ✓ docker · ufw · fail2ban · traefik
-  $$ lf deploy
-  ✓ built web · health check passed
-  ✓ live → https://shop.example.com
-  $$ lf domains --add www.shop.example.com
-  ✓ certificate issued
+  *$$* **lf setup** vps --host {indigo | <server-ip>}
+  {green | ✓} *docker · ufw · fail2ban · traefik*
+  *$$* **lf deploy**
+  {green | ✓} *built web · health check passed*
+  {green | ✓} live → {indigo, bold | https://shop.example.com}
+  *$$* **lf domains** --add {indigo | www.shop.example.com}
+  {green | ✓} *certificate issued*
 }
 
 browser "shop.example.com" [frame: browser shop.example.com, green] {
@@ -45,7 +45,7 @@ group vps "vps · no agent installed" [indigo, meta: /opt/landfall] {
 
 vps2 "vps2" [indigo, dashed, sub: "same release"]
 
-laptop -> firewall: ssh [thick]
+laptop -> firewall: "ssh, one script per run" [thick]
 browser -> firewall: HTTPS :443 [flow]
 firewall -> traefik
 traefik -> shop, blog, api

@@ -104,15 +104,15 @@ legend: .pick server used | .stop refused
 .stop [red, shape: pill]
 
 flag "-s given?" .ask
-project "server in ./.landfall.json?" .ask
-default "default server?" .ask [sub: "lf server use"]
-only "only one server added?" .ask
+project "Server in .landfall.json?" .ask
+default "Default server set?" .ask [sub: "lf server use"]
+only "Only one server added?" .ask
 
-useflag "that one" .pick [sub: "alias, user@host"]
-useproject "that one" .pick [sub: "must be in lf server ls"]
-usedefault "the default" .pick
-useonly "that one" .pick
-none "error" .stop [sub: "pass -s or lf server use"]
+useflag "Use -s" .pick [sub: "an alias or user@host"]
+useproject "Use the project's server" .pick [sub: "must be in lf server ls"]
+usedefault "Use the default" .pick
+useonly "Use that server" .pick
+none "Error: no server" .stop [sub: "pass -s or run lf server use"]
 
 flag -> useflag: yes
 flag -> project: no

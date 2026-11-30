@@ -105,8 +105,8 @@ legend: .local this machine | .server the server | --> on failure
 group deploy "lf deploy" {
   prebuild .local -> build .local -> postbuild .local -> predeploy .local
   predeploy -> upload .server -> remote "build on the server" .server -> release .server -> start .server -> verify .server -> postdeploy .server
-  stopped "stop" .stop
-  previous "previous release back" .stop
+  stopped "Stop" .stop
+  previous "Previous release back" .stop
   onfailure .local [sub: "after any failure"]
   release --> stopped: fails
   verify --> previous: fails

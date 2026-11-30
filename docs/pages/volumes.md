@@ -46,7 +46,7 @@ legend: .local this machine | .server the server | .remote another host | --> a 
 
 laptop "./content" .local [sub: "a folder or .tar.gz"]
 group server "/opt/landfall/sites/<site>" {
-  app "the site's containers" .server [sub: "mount the volume"]
+  app "The site's containers" .server [sub: "mount the volume"]
   vol "volumes/<volume>" .store [sub: "the live data"]
   backups "backups/" .store [sub: "<volume>-<time>.tar.gz"]
 }

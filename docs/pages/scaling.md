@@ -156,10 +156,10 @@ legend: .svc a service of the split | --> match: cookie or header
 .svc [blue]
 .router [indigo]
 
-visitors "requests" [shape: pill]
+visitors "Requests" [shape: pill]
 group traefik "Traefik" [indigo, dashed] {
   matchr "blog_b-match" .router [sub: "variant=b, tried first"]
-  split "the split's router" .router [sub: "allow, login, middlewares"]
+  split "The split's router" .router [sub: "allow, login, middlewares"]
 }
 a "a" .svc [sub: "weight: 90, image 1.4"]
 b "b" .svc [sub: "weight: 10, image 1.5"]
@@ -238,8 +238,8 @@ direction: down
 
 cron "crontab" [shape: pill, sub: "every minute"]
 script "autoscale.sh" [sub: "docker stats: 3 samples, averaged"]
-add "add containers" .up [sub: "above 110% of the target"]
-rm "remove one" .down [sub: "one fewer stays under 90%"]
+add "Add containers" .up [sub: "above 110% of the target"]
+rm "Remove one" .down [sub: "one fewer stays under 90%"]
 log "autoscale.log" [sub: "each change"]
 
 cron -> script

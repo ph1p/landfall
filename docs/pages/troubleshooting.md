@@ -6,7 +6,7 @@ A site that does not load: check from the outside in.
 
 ```yuhwa
 direction: right
-legend: .ask check | .fix fix
+legend: .ask check this | .fix then fix this
 
 .ask [indigo]
 .fix [red]

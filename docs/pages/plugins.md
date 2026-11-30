@@ -15,11 +15,11 @@ legend: .local this machine | .server the server
 .server [blue]
 
 file "Plugin file" .local [sub: "~/.config/landfall/plugins"]
-panel "panel" .local [sub: "section in lf ui"]
+panel "Panel" .local [sub: "a section in lf ui"]
 job "Button" .local [sub: "a job in lf ui"]
-cmds "commands" .local [sub: "lf <plugin> <command>"]
+cmds "Commands" .local [sub: "lf <plugin> <command>"]
 script "ctx.script" .server [sub: "bash + PRELUDE over ssh"]
-journal "Journal" .server [sub: "record, saved", shape: cylinder]
+journal "Journal" .server [sub: "record and saved", shape: cylinder]
 
 file -> panel
 panel -> job: click
@@ -135,8 +135,8 @@ legend: .server the server | .stop a ban, 1 hour
 log "Traefik access log" .server [sub: "its Docker log file", shape: note]
 http "landfall-http" .server [sub: "30 answers 400-405 in 2m"]
 flood "landfall-http-flood" .server [sub: "600 requests in 1m, --flood"]
-bridge "all traffic dropped" .stop [sub: "DOCKER-USER, bridge network"]
-host "ports 80, 443 dropped" .stop [sub: "host network, ssh stays open"]
+bridge "All traffic dropped" .stop [sub: "DOCKER-USER, bridge network"]
+host "Ports 80, 443 dropped" .stop [sub: "host network, ssh stays open"]
 
 log -> http, flood
 http -> bridge, host

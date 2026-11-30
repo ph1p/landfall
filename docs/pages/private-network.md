@@ -22,7 +22,7 @@ legend: .local this machine | .server a server | --> public keys only
 .local [purple]
 .server [blue]
 
-you "your computer" .local [sub: "lf network add lan edge1 vps1 vps2"]
+you "Your computer" .local [sub: "lf network add lan edge1 vps1 vps2"]
 group lan "lan: WireGuard, UDP 51820" [blue, dashed] {
   edge1 "edge1" .server [sub: "10.77.0.1"]
   vps1 "vps1" .server [sub: "10.77.0.2"]

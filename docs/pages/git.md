@@ -84,13 +84,13 @@ legend: .ref a ref in this checkout | .env an environment (its own site) | --> l
 develop "develop" .ref
 main "main" .ref
 release "release/*" .ref
-tags "v*" .ref [sub: "tags, not v1.2.0-rc.1"]
+tags "v*" .ref [sub: "v1.2.0, not v1.2.0-rc.1"]
 feature "feature/x" .ref
 
 dev "dev" .env [sub: "shop-dev"]
 test "test" .env [sub: "shop-test"]
 prod "prod" .env [sub: "requireClean"]
-stop "refused" .no [sub: "--force deploys it anyway"]
+stop "Refused" .no [sub: "--force deploys it anyway"]
 
 develop -> dev
 main, release -> test
@@ -261,16 +261,16 @@ legend: .server on the server | .ask a check | .stop waits for the next run | .t
 .stop [slate, shape: pill]
 .todo [red, shape: pill]
 
-cron "cron line" .server [sub: "every 1m to 23h"]
-busy "another deploy runs?" .ask
-fetch "fetch the mirror" .server [sub: "/opt/landfall/repos/<host>-<repo>"]
-pick "newest ref of the rule" .server [sub: "branch head or highest tag"]
-seen "new commit?" .ask [sub: "newer than what runs, not seen before"]
-cfg "config files changed?" .ask [sub: "compose, package.json, .landfall.json"]
-deploy "deploy it" .server [sub: "new release, old one kept for undo"]
-skip "skip" .stop
-same "nothing to do" .stop
-manual "log: run lf deploy" .todo [sub: "commit not tried again"]
+cron "Cron line" .server [sub: "every 1m to 23h"]
+busy "Another deploy running?" .ask
+fetch "Fetch the mirror" .server [sub: "/opt/landfall/repos/<host>-<repo>"]
+pick "Newest ref of the rule" .server [sub: "branch head or highest tag"]
+seen "New commit?" .ask [sub: "newer than what runs, not seen before"]
+cfg "Config files changed?" .ask [sub: "compose, package.json, .landfall.json"]
+deploy "Deploy it" .server [sub: "new release, old one kept for undo"]
+skip "Skip" .stop
+same "Nothing to do" .stop
+manual "Log: run lf deploy" .todo [sub: "commit not tried again"]
 
 cron -> busy
 busy -> skip: yes

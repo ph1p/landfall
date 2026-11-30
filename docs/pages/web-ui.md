@@ -22,7 +22,7 @@ legend: .local this machine | .server the server
 
 browser "Browser" .local [sub: "session cookie"]
 group ui "lf ui on 127.0.0.1:4777" {
-  guard "auth" .local [sub: "token, host, origin"]
+  guard "Auth check" .local [sub: "token, host, origin"]
   reads "Reads" .local [sub: "core, same as --json"]
   jobs "Writes" .local [sub: "at most 20 jobs"]
 }

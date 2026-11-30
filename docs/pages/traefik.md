@@ -43,8 +43,8 @@ legend: .server Traefik | .site answered | .stop refused
 http "http://host" [shape: pill]
 https "https://host" [shape: pill]
 traefik "Traefik :443" .server [sub: "sniStrict"]
-site "the site" .site [sub: "host with a certificate"]
-redirect "redirect target" .site [sub: "redirects.yml"]
+site "The site" .site [sub: "host with a certificate"]
+redirect "Redirect target" .site [sub: "redirects.yml"]
 refused "TLS handshake fails" .stop [sub: "unknown host, no 404"]
 
 http -> https: redirect

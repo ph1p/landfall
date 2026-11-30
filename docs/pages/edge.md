@@ -13,14 +13,14 @@ legend: .edge the edge | .server a server of the group
 .server [blue]
 .out [red]
 
-browser "browsers" [shape: pill]
+browser "Browsers" [shape: pill]
 dns "DNS" [sub: "the domains point at edge1"]
 edge1 "edge1" .edge [sub: "Traefik, certificates, health checks"]
 group net "private network" [blue, dashed] {
   vps1 "vps1" .server [sub: "10.77.0.2, tls: lb"]
   vps2 "vps2" .server [sub: "10.77.0.3, tls: lb"]
 }
-other "any other address" .out
+other "Any other address" .out
 
 browser -> dns
 browser -> edge1: HTTPS

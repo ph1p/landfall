@@ -35,10 +35,10 @@ net "Internet" [shape: pill]
 group host "Server" {
   ufw "ufw" .server [sub: "rules for host ports"]
   ssh "ssh, host services" .open
-  blocked "denied port" .closed
+  blocked "Denied port" .closed
   nat "Docker NAT" .server [sub: "published ports"]
-  app "container :5432" .open [sub: "ports: 5432:5432"]
-  local "container on 127.0.0.1" .closed [sub: "ports: 127.0.0.1:5432:5432"]
+  app "Container :5432" .open [sub: "ports: 5432:5432"]
+  local "Container on 127.0.0.1" .closed [sub: "ports: 127.0.0.1:5432:5432"]
 }
 net -> ufw
 ufw -> ssh: allow

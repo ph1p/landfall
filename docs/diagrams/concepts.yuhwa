@@ -13,19 +13,19 @@ group machine "Your machine" [purple, dashed] {
   projectfile ".landfall.json" .local [document, sub: "name, server, domains"]
 }
 
-group vps "server · an ssh target" [blue] {
+group vps "A server (any ssh target)" [blue] {
   traefik "Traefik" .server [sub: "routes the domains"]
-  site "site" .server [sub: "one Compose project"]
-  releases "releases" .server [sub: "the last 5 · lf rollback"]
-  journal "journal" .server [sub: "every change · lf undo"]
-  tenant "tenant" .server [dashed, sub: "own rootless Docker"]
+  site "Site" .server [sub: "one Compose project"]
+  releases "Releases" .server [sub: "the last 5 · lf rollback"]
+  journal "Journal" .server [sub: "every change · lf undo"]
+  tenant "Tenant" .server [dashed, sub: "a login with its own rootless Docker"]
 }
 
-vps2 "more servers" [blue, dashed, sub: "a group: same site, same release"]
-domain "main domain" [pill, sub: "<site>.example.com or sslip.io"]
+vps2 "More servers" [blue, dashed, sub: "a group: same site, same release"]
+domain "Main domain" [pill, sub: "<site>.example.com or sslip.io"]
 
 projectfile -> lf: defaults
-lf -> traefik: "ssh: one bash script per run" [thick]
+lf -> traefik: "ssh, one bash script per run" [thick]
 traefik -> site
 site -> releases
 site -> journal: [opacity: 0]

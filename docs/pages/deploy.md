@@ -42,10 +42,10 @@ legend: .ask a question about the folder | .kind the kind of site
 
 start "lf deploy" [purple, sub: "--static: always static"]
 img "--image?" .ask
-cf "compose file?" .ask
-runs "runs an app?" .ask [sub: "no: its services run beside the app"]
-df "own Dockerfile?" .ask
-app "app detected or --start?" .ask
+cf "Compose file?" .ask
+runs "Runs an app?" .ask [sub: "no: its services run beside the app"]
+df "Own Dockerfile?" .ask
+app "App detected or --start?" .ask
 image "image" .kind
 compose "compose" .kind
 dockerfile "dockerfile" .kind [sub: "built on the server"]

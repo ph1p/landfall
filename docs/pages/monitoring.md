@@ -26,7 +26,7 @@ group mine "This machine" {
 group srv "Server" {
   log "Traefik access log" .server [sub: "summed with awk"]
   acme "acme.json, dynamic/" .server [sub: "+ Traefik log, 7 days"]
-  sites "your sites" .server [sub: "over HTTPS"]
+  sites "Your sites" .server [sub: "over HTTPS"]
 }
 traffic -> log: only counts come back
 certs -> acme: certificates, never keys
