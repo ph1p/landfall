@@ -1,5 +1,5 @@
 import { currentRelease, projectName, SECRETS_DIR, type Release, type SiteMeta, volumeDir } from "./meta";
-import { overrideYaml, splitFile } from "./override";
+import { overrideYaml, PIN_MARK, pinYaml, splitFile } from "./override";
 import { wantedReplicas } from "./scale";
 import { hookLines, type HookCall } from "./hooks";
 import { siteDir } from "./site";
@@ -20,6 +20,8 @@ export interface SiteHooks {
 
 // Not the script on stdin: Compose asks there, e.g. to recreate a volume whose configuration changed.
 const UP = "dc up -d --wait --wait-timeout 300 --remove-orphans </dev/null";
+/** Seconds after a start that the containers must keep running: a crash at boot shows by then. */
+export const SETTLE = 5;
 
 /** Where a site's traffic splits live for Traefik's file provider. */
 export const splitPath = (site: string) => `${DYNAMIC_DIR}/site-${site}.yml`;
@@ -101,6 +103,8 @@ function rollLines(meta: SiteMeta, release: Release, failed: string[] = []): str
 const upLines = (name: string, failed: string[] = [], only: string[] = []) => [
   `log "starting ${name}: waits up to 5 minutes for its containers to run (and be healthy, if they have a healthcheck)"`,
   `up=1; (cd -P current && ${only.length ? UP.replace(" </dev/null", ` --no-deps ${only.map(shq).join(" ")} </dev/null`) : UP}) || { up=0; log "${name} did not start:"; (cd -P current && dc ps -a >&2; dc logs --tail 30 >&2) || true; }`,
+  // Up and running is not yet working: a container that crashes at once and restarts (restart: unless-stopped) passes --wait.
+  `[ "$up" = 0 ] || (cd -P current && settled ${SETTLE}${only.map((s) => ` ${shq(s)}`).join("")}) || { up=0; log "${name} did not keep running"; }`,
   `if [ "$up" = 0 ]; then`,
   ...failed,
   `exit 1`,
@@ -162,6 +166,12 @@ function stageLines(meta: SiteMeta, proxy: Proxy, env: string | undefined, write
       ? []
       : [`[ -d ${SECRETS_DIR} ] || install -d -m 700 ${SECRETS_DIR}`, `(cd -P ${rel} && ln -sfn ../../${SECRETS_DIR} ${SECRETS_DIR}) || exit 1`]),
     `(cd -P ${rel} && ${write("compose.override.yaml", overrideYaml(meta, release, proxy))}) || { rm -f .env.new; exit 1; }`,
+    // Once per release, and only if Compose can merge it: the override stays what landfall runs.
+    ...(meta.adopted
+      ? []
+      : [
+          `(cd -P ${rel} && { grep -qxF ${shq(PIN_MARK)} compose.yaml || { ${write(".pin.yaml", pinYaml(meta, release))} && dc -f compose.yaml -f .pin.yaml config --no-interpolate --no-path-resolution --no-normalize >.pinned.yaml 2>/dev/null && { printf '%s\\n' ${shq(PIN_MARK)}; cat .pinned.yaml; } >compose.yaml; }; rm -f .pin.yaml .pinned.yaml; }) || true`,
+        ]),
     // The override binds them there: Docker cannot create a volume on a folder that is not.
     ...(meta.adopted ? [] : (meta.volumes ?? []).map((k) => `mkdir -p ${shq(volumeDir(meta.name, k))}`)),
   ];

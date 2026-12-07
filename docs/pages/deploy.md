@@ -219,7 +219,14 @@ Run `lf deploy` again, or **Redeploy** in `lf ui`.
 
 ## When a deploy fails
 
-Nothing goes live until the new release is built and pulled. If its containers do not start:
+Nothing goes live until the new release is built and pulled. landfall waits until the containers run, and until they are healthy if they have a healthcheck (up to 5 minutes).
+Then it waits 5 more seconds and looks again.
+
+- A container that restarts or exits with an error in those seconds fails the deploy. `restart: unless-stopped` hides a crash at boot otherwise.
+- A container that exits with code 0 is a finished one-shot job. It does not fail the deploy.
+- The deploy prints the last 30 log lines of each container that failed.
+
+If its containers do not start or do not keep running:
 
 - the previous release runs again with its old `.env` (new `-e` values wait in `.env.new` until then)
 - the failed release folder and its images are removed
@@ -254,6 +261,8 @@ When ssh cannot connect, deploy says why: `cannot connect to <host>: <ssh's last
 - It needs local Docker. Cross-platform builds need QEMU/binfmt, which Docker Desktop has.
 - Builds using `ssh`, `secrets`, `additional_contexts`, `platforms` or a remote context still build on the server.
 - Images get the same `<site>-<service>:<release>` tags, so rollbacks and cleanup work as usual.
+- The server gets only what it runs: the compose files and the files they read (`env_file`, bind mounts like `./config:/etc/app`, `configs`, `secrets`, `extends`, `include`). The sources stay here.
+- A path from a variable (`${CONF_DIR}:/etc/app`) or a mount of the whole folder (`./:/app`) uploads every file, as without `--build-local`.
 - Saved to `.landfall.json`; `--no-build-local` reverts. In `lf ui`: the deploy dialog's "Build them on this machine" box.
 
 ## Hooks
@@ -345,11 +354,12 @@ jobs:
 
 ## What gets uploaded
 
-The deployed folder, without `.git`, `node_modules`, `.DS_Store`, `.landfall.json`, `.env`, `.env.*`, `.secrets`,
+The deployed folder (with `--build-local`, only the part the server runs; see [Build on this machine](#build-on-this-machine)), without `.git`, `node_modules`, `.DS_Store`, `.landfall.json`, `.env`, `.env.*`, `.secrets`,
 `compose.override.*`, and for an app the runtime's build caches (e.g. `.venv`, `target`).
 
 Change that with `exclude` and `include` in `.landfall.json`: `.gitignore` syntax, paths relative to that file.
 `include` wins over everything, so it can bring back a default or what `.gitignore` leaves out.
+The one exception is a compose override (`compose.override.*`, `docker-compose.override.*`): it is for local use and is never uploaded.
 A deploy keeps both lists when it saves `.landfall.json`.
 
 ```json
@@ -447,6 +457,13 @@ A change made by hand on one of them makes the group drift. `lf sync` brings it 
 landfall's additions sit in the release's `compose.override.yaml`, plain Compose: the project name, image tags,
 Traefik labels (router `<site>_<service>` per service, `<site>_<service>_<port>` per extra route), the proxy network
 and `ports: !reset []`. `x-landfall` is a Compose extension field that `docker compose` ignores.
+landfall writes that file on the server. Your own `compose.override.yaml` stays on your machine.
+So when a container's `com.docker.compose.project.config_files` label names `releases/<id>/compose.override.yaml`, it is landfall's file.
+
+The release's `compose.yaml` also gets the project name and the tags of the images it built.
+landfall merges them in with `docker compose config` once per release, so the file loses its comments.
+Then `docker compose -f compose.yaml run <service>` uses the deployed image and the site's project, too.
+Without that, Compose names the project `current` and builds again. A release from `--build-local` has no sources to build from.
 
 To leave landfall, copy `compose.yaml` and that override to any Docker host and run `docker compose up -d`
 behind your own Traefik with the same labels, or drop the override and publish ports yourself.
