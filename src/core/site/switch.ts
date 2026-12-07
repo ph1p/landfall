@@ -20,6 +20,8 @@ export interface SiteHooks {
 
 // Not the script on stdin: Compose asks there, e.g. to recreate a volume whose configuration changed.
 const UP = "dc up -d --wait --wait-timeout 300 --remove-orphans </dev/null";
+/** Seconds after a start that the containers must keep running: a crash at boot shows by then. */
+export const SETTLE = 5;
 
 /** Where a site's traffic splits live for Traefik's file provider. */
 export const splitPath = (site: string) => `${DYNAMIC_DIR}/site-${site}.yml`;
@@ -101,6 +103,8 @@ function rollLines(meta: SiteMeta, release: Release, failed: string[] = []): str
 const upLines = (name: string, failed: string[] = [], only: string[] = []) => [
   `log "starting ${name}: waits up to 5 minutes for its containers to run (and be healthy, if they have a healthcheck)"`,
   `up=1; (cd -P current && ${only.length ? UP.replace(" </dev/null", ` --no-deps ${only.map(shq).join(" ")} </dev/null`) : UP}) || { up=0; log "${name} did not start:"; (cd -P current && dc ps -a >&2; dc logs --tail 30 >&2) || true; }`,
+  // Up and running is not yet working: a container that crashes at once and restarts (restart: unless-stopped) passes --wait.
+  `[ "$up" = 0 ] || (cd -P current && settled ${SETTLE}${only.map((s) => ` ${shq(s)}`).join("")}) || { up=0; log "${name} did not keep running"; }`,
   `if [ "$up" = 0 ]; then`,
   ...failed,
   `exit 1`,

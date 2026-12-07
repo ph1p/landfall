@@ -219,7 +219,14 @@ Run `lf deploy` again, or **Redeploy** in `lf ui`.
 
 ## When a deploy fails
 
-Nothing goes live until the new release is built and pulled. If its containers do not start:
+Nothing goes live until the new release is built and pulled. landfall waits until the containers run, and until they are healthy if they have a healthcheck (up to 5 minutes).
+Then it waits 5 more seconds and looks again.
+
+- A container that restarts or exits with an error in those seconds fails the deploy. `restart: unless-stopped` hides a crash at boot otherwise.
+- A container that exits with code 0 is a finished one-shot job. It does not fail the deploy.
+- The deploy prints the last 30 log lines of each container that failed.
+
+If its containers do not start or do not keep running:
 
 - the previous release runs again with its old `.env` (new `-e` values wait in `.env.new` until then)
 - the failed release folder and its images are removed

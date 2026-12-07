@@ -341,6 +341,28 @@ wait_ready() {
     done
   done
 }
+# settled <seconds> [service...]: run in a Compose project after up. The containers must still run <seconds> later,
+# not restarting and not restarted in between. One that exited 0 is done (a one-shot job). Else their logs and 1.
+settled() {
+  _t=$1; shift
+  _ids=$(dc ps -a -q "$@" 2>/dev/null) || return 0
+  [ -n "$_ids" ] || return 0
+  _rc0=""; for _c in $_ids; do _rc0="$_rc0 $_c:$(docker inspect -f '{{.RestartCount}}' "$_c" 2>/dev/null || echo 0)"; done
+  sleep "$_t"
+  _bad=0
+  for _c in $_ids; do
+    _s=$(docker inspect -f '{{.State.Status}} {{.State.Restarting}} {{.RestartCount}} {{.State.ExitCode}} {{slice .Name 1}}' "$_c" 2>/dev/null) || continue
+    read -r _st _rs _rc _ec _n <<<"$_s"
+    case "$_st $_rs:$_ec" in
+      "running false:"*) case "$_rc0 " in *" $_c:$_rc "*) continue ;; esac; _why="restarted $_rc times" ;;
+      "exited false:0") continue ;;
+      restarting*|*" true:"*) _why="is restarting (exit code $_ec, restarted $_rc times)" ;;
+      *) _why="$_st with exit code $_ec" ;;
+    esac
+    _bad=1; log "$_n $_why $_t seconds after it started, last logs:"; docker logs --tail 30 "$_c" >&2 2>&1 || true
+  done
+  [ "$_bad" = 0 ]
+}
 # The compose plugin's version, and whether a version has what sites need (2.24+: optional env_file, up --wait).
 compose_v() { docker compose version --short 2>/dev/null | sed 's/^v//'; }
 compose_ok() { case "$1" in 2.2[4-9]*|2.[3-9][0-9]*|2.[1-9][0-9][0-9]*|[3-9]*|[1-9][0-9]*) ;; *) return 1 ;; esac; }

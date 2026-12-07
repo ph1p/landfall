@@ -96,6 +96,9 @@ describe("deploy scripts", () => {
     const up = at(s, "up -d --wait", at(s, "site.json", mv));
     expect(at(s, "undo=")).toBeGreaterThan(build);
     expect(s.slice(up)).toMatch(/eval "\$undo"[\s\S]*_journal undo "\$jl"[\s\S]*exit 1/);
+    // Containers that crash and restart after up --wait passed fail the deploy the same way.
+    const settle = at(s, "settled 5) || { up=0;", up);
+    expect(s.slice(settle)).toMatch(/^[^\n]*\n[\s\S]*eval "\$undo"[\s\S]*exit 1/);
   });
 
   test("rolling: others start first, a changed service gets new containers ready before the old ones stop", async () => {
