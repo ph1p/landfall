@@ -275,16 +275,25 @@ export const serverSsh = defineCommand({
   args: "[name] [-- command...]",
   summary: `Open a shell on a server, or run a command there.
 
-Without a name: the server of ./.landfall.json (a group's primary), else the default server.`,
+Without a name: the server of ./.landfall.json (a group's primary), else the default server.
+A command gets a TTY when your terminal is one; -t forces it (lf ssh vps -t -- htop).`,
+  options: { tty: { type: "boolean", short: "t", desc: "allocate a TTY even without a local terminal (ssh -tt)" } },
   passthrough: true,
-  async run([name], _, rest) {
+  async run([name], o, args) {
+    const { tty, rest } = sshTty(args, !!o.tty);
     const project = name ? undefined : loadProject(process.cwd());
     const group = projectGroup(project);
     if (group.length > 1) info(c.dim(`${project!.name} runs on ${group.join(", ")}: this opens the primary, ${group[0]} (lf ssh <server> for another)`));
     const { server } = resolveServer(name ?? registeredServer(group[0]));
-    return sshExec(server, rest);
+    return sshExec(server, rest, { tty });
   },
 });
+
+/** ssh's own -t / -tt right after `--` asks for a TTY, as with plain ssh; it is not part of the remote command. */
+export function sshTty(args: string[], tty: boolean): { tty: boolean; rest: string[] } {
+  const flag = args[0] === "-t" || args[0] === "-tt";
+  return { tty: tty || flag, rest: flag ? args.slice(1) : args };
+}
 
 const stampRow = (st: StampStatus) => {
   const { text, note } = stampSummary(st);

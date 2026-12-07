@@ -22,8 +22,8 @@ export const setQuiet = (v: boolean) => (quiet = v);
 export const UPDATE = updateCommand();
 
 export interface SshOpts {
-  /** Allocate a TTY (interactive commands). */
-  tty?: boolean;
+  /** Allocate a TTY (interactive commands); "force" allocates one even when local stdin is not a terminal (ssh -tt). */
+  tty?: boolean | "force";
   /** Never prompt for passwords; fail instead. */
   batch?: boolean;
   /** Skip connection multiplexing (needed to honestly test key auth). */
@@ -78,7 +78,7 @@ function sshOptions(s: Server, o: SshOpts = {}): string[] {
   // Reuse one TCP/SSH session across the many calls a deploy makes.
   if (o.noMux) a.push("-o", "ControlPath=none");
   else a.push("-o", "ControlMaster=auto", "-o", `ControlPath=${controlDir()}/%C`, "-o", "ControlPersist=60");
-  a.push(o.tty ? "-t" : "-T");
+  a.push(o.tty === "force" ? "-tt" : o.tty ? "-t" : "-T");
   return a;
 }
 
@@ -191,10 +191,11 @@ export const REMOTE_PATH = `PATH="$PATH:/usr/local/sbin:/usr/local/bin"`;
 export const remoteEnv = (s: Server) => (s.tenant ? `${REMOTE_PATH}; ${tenantEnv(s)}` : REMOTE_PATH);
 
 /** Run an interactive command (or a login shell when cmd is empty). */
-export async function sshExec(s: Server, cmd: string[] = []): Promise<number> {
+/** A shell or one command on `s`. A TTY when local stdin is one; `tty` forces one (ssh -tt) for full-screen or interactive commands. */
+export async function sshExec(s: Server, cmd: string[] = [], o: { tty?: boolean } = {}): Promise<number> {
   const { code } = await spawnP(
     "ssh",
-    [...sshArgs(s, { tty: process.stdin.isTTY }), ...(cmd.length ? [`${remoteEnv(s)};`, ...cmd.map((c) => remotePath(s, c))] : [])],
+    [...sshArgs(s, { tty: o.tty ? "force" : process.stdin.isTTY }), ...(cmd.length ? [`${remoteEnv(s)};`, ...cmd.map((c) => remotePath(s, c))] : [])],
     {},
   );
   return code;

@@ -16,6 +16,7 @@ Key facts for agents:
 - Pass secrets on stdin (`--password-stdin`, `--dotenv -`) or in `LANDFALL_PASSWORD` / `LANDFALL_SECRET_<OPTION>`,
   never in argv.
 - `lf <command> --help` prints every option of a command.
+- `lf ssh <server> -- <cmd>` runs one command. Without a terminal it gets no TTY; `lf ssh <server> -t -- <cmd>` forces one.
 
 ## Docs
 

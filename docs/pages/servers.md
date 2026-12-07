@@ -126,7 +126,8 @@ lf server config vps --private-ip 10.0.0.2              # its address in a priva
 lf config --tunnel-only --keep 3                        # defaults for all servers; also lists landfall's paths
 lf server rm vps                                        # forget locally
 lf server uninstall vps                                 # remove landfall from the server (type the name)
-lf ssh vps -- docker ps
+lf ssh vps -- docker ps                                 # one command on vps
+lf ssh vps -t -- htop                                   # -t: a TTY even without a local terminal
 lf reboot                                               # reboot, wait, check containers run again
 ```
 
