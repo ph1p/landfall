@@ -120,7 +120,7 @@ export function SectionButtons({ n, nav }: { n: string; nav?: boolean }) {
       className={cx(look(false), "items-start cursor-default text-faint hover:bg-transparent hover:text-faint")}
       title={`Tenants: not on ${n}: ${noTenants}`}
     >
-      <Building2 className="size-3.5 flex-none opacity-50 mt-[3px]" aria-hidden="true" />
+      <Building2 className="size-3.5 flex-none opacity-50 mt-0.75" aria-hidden="true" />
       <span className="mr-auto min-w-0">
         Tenants
         <span className="block text-[11px] leading-tight truncate">{noTenants}</span>
