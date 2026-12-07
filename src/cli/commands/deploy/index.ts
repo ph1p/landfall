@@ -115,8 +115,8 @@ Kinds:
               Docusaurus, Hugo, Zola, MkDocs, mdBook, Pelican, Jekyll, Lume, …)
   image       --image: run a prebuilt image (e.g. ghcr.io/me/app:1.2)
 
-Every site is a Compose project on the server (/opt/landfall/sites/<name>/current),
-so \`docker compose\` works there without landfall. Settings are saved to
+Every site is a Compose project on the server: \`cd -P /opt/landfall/sites/<name>/current\`,
+then plain \`docker compose\` (ps, logs, run, up -d) works there without landfall. Settings are saved to
 ./.landfall.json, so later deploys are just \`lf deploy\`.
 
 -E staging deploys the project's staging environment as its own site (<name>-staging);

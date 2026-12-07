@@ -167,3 +167,17 @@ export function ejectYaml(meta: SiteMeta, r: Release, proxy: Proxy): string {
   ];
   return overrideText(header, meta, r, traefikLayer(meta, r, proxy), proxy);
 }
+
+/** The first line of a release's compose.yaml once pinYaml is merged into it. */
+export const PIN_MARK = "# landfall named the project and pinned the images it built here: docker compose -f compose.yaml finds them too";
+
+/**
+ * What a release's compose.yaml gets merged in: the project name and the tags of the images the release built.
+ * The override has them as well, but `docker compose -f compose.yaml` (or a project loaded from the `current`
+ * symlink without it) would otherwise be named after the folder and build again, which fails without the sources.
+ */
+export function pinYaml(meta: SiteMeta, r: Release): string {
+  const builds = r.services.filter((s) => s.build);
+  const services = builds.flatMap((s) => [`  ${q(s.name)}:`, `    image: ${q(builtImage(meta.name, s.name, r.id))}`]);
+  return [`name: ${q(projectName(meta))}`, ...(services.length ? ["services:", ...services] : [])].join("\n") + "\n";
+}

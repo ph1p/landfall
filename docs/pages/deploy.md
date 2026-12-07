@@ -460,6 +460,11 @@ and `ports: !reset []`. `x-landfall` is a Compose extension field that `docker c
 landfall writes that file on the server. Your own `compose.override.yaml` stays on your machine.
 So when a container's `com.docker.compose.project.config_files` label names `releases/<id>/compose.override.yaml`, it is landfall's file.
 
+The release's `compose.yaml` also gets the project name and the tags of the images it built.
+landfall merges them in with `docker compose config` once per release, so the file loses its comments.
+Then `docker compose -f compose.yaml run <service>` uses the deployed image and the site's project, too.
+Without that, Compose names the project `current` and builds again. A release from `--build-local` has no sources to build from.
+
 To leave landfall, copy `compose.yaml` and that override to any Docker host and run `docker compose up -d`
 behind your own Traefik with the same labels, or drop the override and publish ports yourself.
 `lf eject` does this in your project: it writes the live release's labels into `compose.traefik.yaml`

@@ -1,5 +1,5 @@
 import { currentRelease, projectName, SECRETS_DIR, type Release, type SiteMeta, volumeDir } from "./meta";
-import { overrideYaml, splitFile } from "./override";
+import { overrideYaml, PIN_MARK, pinYaml, splitFile } from "./override";
 import { wantedReplicas } from "./scale";
 import { hookLines, type HookCall } from "./hooks";
 import { siteDir } from "./site";
@@ -166,6 +166,12 @@ function stageLines(meta: SiteMeta, proxy: Proxy, env: string | undefined, write
       ? []
       : [`[ -d ${SECRETS_DIR} ] || install -d -m 700 ${SECRETS_DIR}`, `(cd -P ${rel} && ln -sfn ../../${SECRETS_DIR} ${SECRETS_DIR}) || exit 1`]),
     `(cd -P ${rel} && ${write("compose.override.yaml", overrideYaml(meta, release, proxy))}) || { rm -f .env.new; exit 1; }`,
+    // Once per release, and only if Compose can merge it: the override stays what landfall runs.
+    ...(meta.adopted
+      ? []
+      : [
+          `(cd -P ${rel} && { grep -qxF ${shq(PIN_MARK)} compose.yaml || { ${write(".pin.yaml", pinYaml(meta, release))} && dc -f compose.yaml -f .pin.yaml config --no-interpolate --no-path-resolution --no-normalize >.pinned.yaml 2>/dev/null && { printf '%s\\n' ${shq(PIN_MARK)}; cat .pinned.yaml; } >compose.yaml; }; rm -f .pin.yaml .pinned.yaml; }) || true`,
+        ]),
     // The override binds them there: Docker cannot create a volume on a folder that is not.
     ...(meta.adopted ? [] : (meta.volumes ?? []).map((k) => `mkdir -p ${shq(volumeDir(meta.name, k))}`)),
   ];

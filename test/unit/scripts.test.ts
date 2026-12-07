@@ -21,7 +21,7 @@ vi.mock("../../src/core/ssh/ssh", async (orig) => ({
 const { applySite, setWeights } = await import("../../src/core/site/apply");
 const { discardRelease } = await import("../../src/core/site/releases");
 const { lockSite } = await import("../../src/core/site/site");
-const { overrideYaml } = await import("../../src/core/site/override");
+const { overrideYaml, PIN_MARK, pinYaml } = await import("../../src/core/site/override");
 const { overview } = await import("../../src/core/server/overview");
 const { removeSite } = await import("../../src/core/site/lifecycle");
 const { readyLines, rmSplit, siteLines, switchJournal } = await import("../../src/core/site/switch");
@@ -265,6 +265,20 @@ describe("site shell run here", () => {
     const lines = siteLines(site("2", ["1", "2"]), OWN_PROXY, { recreate: ["web"], failed: ["put_back"] });
     const at = lines.findIndex((l) => l.includes("--force-recreate"));
     expect(lines.slice(at, at + 4)).toEqual([expect.stringMatching(/^if ! \(cd -P current/), "put_back", "exit 1", "fi"]);
+  });
+
+  test("compose.yaml gets the project name and the built images, once, after the override", () => {
+    const meta = site("2", ["1", "2"]);
+    meta.releases[1].services.push({ name: "db", networks: ["default"] } as any);
+    expect(pinYaml(meta, meta.releases[1])).toBe(`name: "blog"\nservices:\n  "web":\n    image: "blog-web:2"\n`);
+    const script = siteLines(meta, OWN_PROXY).join("\n");
+    parses(script);
+    const pin = at(script, "-f .pin.yaml config --no-interpolate --no-path-resolution --no-normalize", at(script, "compose.override.yaml"));
+    // Already pinned (a rollback to it): left alone. Compose cannot merge it: left alone, the deploy goes on.
+    expect(script.slice(script.lastIndexOf("\n", pin), pin)).toContain(`grep -qxF '${PIN_MARK}' compose.yaml ||`);
+    expect(script.slice(pin, script.indexOf("\n", pin))).toMatch(/rm -f \.pin\.yaml \.pinned\.yaml; \}\) \|\| true$/);
+    meta.adopted = "/srv/blog";
+    expect(siteLines(meta, OWN_PROXY).join("\n")).not.toContain(".pin.yaml");
   });
 
   test("a tls: lb site needs a Traefik with lb-only, checked before anything changes", () => {

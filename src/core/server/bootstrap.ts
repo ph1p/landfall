@@ -81,7 +81,7 @@ ${SITES}/<site>/        one Compose project per site
   .env                    the site's environment (lf env), mode 600
   site.json               landfall's notes: domains, releases
   current -> releases/<id>   the live release
-  releases/<id>/compose.yaml           the site's compose file as deployed
+  releases/<id>/compose.yaml           the site's compose file as deployed, with its project name and built images
   releases/<id>/compose.override.yaml  landfall's: Traefik labels, proxy network, project name
 ${JOURNAL}           every change landfall made, with the shell that undoes it
 ${STAMP_FILE}        the newest landfall that changed this server, and the upgrades applied (lf server upgrade)
