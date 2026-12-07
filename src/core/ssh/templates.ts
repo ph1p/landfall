@@ -352,7 +352,7 @@ settled() {
   _bad=0
   for _c in $_ids; do
     _s=$(docker inspect -f '{{.State.Status}} {{.State.Restarting}} {{.RestartCount}} {{.State.ExitCode}} {{slice .Name 1}}' "$_c" 2>/dev/null) || continue
-    read -r _st _rs _rc _ec _n <<<"$_s"
+    set -- $_s; _st=$1 _rs=$2 _rc=$3 _ec=$4 _n=$5
     case "$_st $_rs:$_ec" in
       "running false:"*) case "$_rc0 " in *" $_c:$_rc "*) continue ;; esac; _why="restarted $_rc times" ;;
       "exited false:0") continue ;;
