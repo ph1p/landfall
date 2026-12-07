@@ -7,6 +7,76 @@ landfall (`lf`) is a CLI. It sets up a server over ssh and runs your sites on it
 
 📖 **Documentation: [ph1p.github.io/landfall](https://ph1p.github.io/landfall/)**
 
+```yuhwa
+title: Project structure
+subtitle: what lives where, and what this PR touches
+theme: terminal
+panels: wrap
+
+treeview layout "acme" [sort: folders, counts: all, notes: column, lines: rounded, folder-color: teal, edge-width: 2, radius: 14, shadow, chevrons, compact, spacing: normal, edge-color: #595959] {
+  match **/*.test.ts [dim, icon: test]
+  match node_modules/ [collapsed]
+  match *.{png,svg} [purple]
+  apps/
+    web/
+      src/
+        main.ts: boots the app
+        router.ts
+        pages/
+          home.tsx [badge: new]
+          checkout.tsx
+        ...
+      public/
+        logo.svg
+        hero.png
+    api/
+      src/
+        main/
+          java/
+            com/
+              acme/
+                App.java: entry point
+                OrderController.java
+      build.gradle [icon: package]
+  packages/
+    ui/: shared components
+      Button.tsx [size: 2.1 KB]
+      Button.test.ts [size: 1.4 KB]
+      Card.tsx [size: 3.8 KB]
+    config/: lint and tsconfig presets
+      eslint.js
+      tsconfig.json
+  docs/ [collapsed]
+    intro.md
+    deploy.md
+  node_modules/
+    react/
+  .github/
+    workflows/
+      ci.yml: lint, test, build
+  pnpm-workspace.yaml
+  README.md [highlight]
+}
+
+treeview pr "feat: dark mode" [sort: folders, marks: letter, highlight-color: amber, line-color: gray, lines: dashed] {
+  src/
+    theme/
+      dark.ts [added, size: +120]
+      tokens.ts [modified, size: +8 −3]
+    old-colors.ts [deleted, size: −64]
+    App.tsx [modified, size: +2 −1]
+  tests/
+    theme.test.ts [added, size: +40]
+  .env [ignored]
+  CHANGELOG.md [modified, highlight]
+}
+
+layout {
+  layout at 14 6
+  pr at 581 7
+}
+
+```
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/public/landfall-dark.svg">
   <img alt="landfall: a laptop terminal runs lf setup, lf deploy, lf domains and lf env over ssh; the server runs a firewall, Traefik with four sites, one of them also on a second server, and a journal of every change; browsers reach the sites over HTTPS" src="docs/public/landfall.svg">
