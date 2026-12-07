@@ -25,6 +25,7 @@ import { lockSite, readSite, siteDir, validName } from "../../../core/site/site"
 import { dotenvLines, parseEnvPairs, readEnvFile } from "../../../core/site/dotenv";
 import { buildLocally, buildTmp, localBuilds, localImage, localImages, relayImages, samePlatforms, sendImage } from "../../../core/deploy/buildlocal";
 import { uploadList, uploadSize } from "../../../core/deploy/ignore";
+import { isComposeFile, runtimeFiles } from "../../../core/deploy/runfiles";
 import { journal, runScript, setUpState, shq } from "../../../core/ssh/ssh";
 import { undoRun } from "../../../core/ssh/journal";
 import { PRELUDE } from "../../../core/ssh/templates";
@@ -380,7 +381,27 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
         const files = KINDS[kind].files;
         const gitignore = !!(o.gitignore ?? project.gitignore);
         const buildLocal = !!(o["build-local"] ?? project.buildLocal);
-        const list = files === undefined ? [] : await uploadList(dir, { exclude: app?.ignore, project: src, gitignore, rules: project });
+        const folder = files === undefined ? [] : await uploadList(dir, { exclude: app?.ignore, project: src, gitignore, rules: project });
+        let list = folder;
+        // Built here: the server runs the images, so it gets the compose files and what they read, not the sources.
+        if (buildLocal && files === "") {
+          const own = [compose, layered, beside?.file].filter((f): f is string => !!f);
+          const texts = list
+            .filter((e) => !e.dir && (isComposeFile(e.path) || own.includes(e.path)))
+            .map((e) => fs.readFileSync(join(dir, e.path), "utf8"))
+            .concat(generated["compose.yaml"] ?? []);
+          const run = runtimeFiles(list, texts, own);
+          if ("variable" in run)
+            info(c.dim(`--build-local: uploading every file, since ${run.variable} in a compose file names a path only the server's .env knows`));
+          else if (run.list.length < list.length) {
+            info(
+              c.dim(
+                `--build-local: uploading only the compose files${run.refs.length ? ` and what they read (${run.refs.join(", ")})` : ""}; the build reads the rest here`,
+              ),
+            );
+            list = run.list;
+          }
+        }
         // The first upload of a site says what it sends: a folder of data or a build cache is easy to miss.
         if (files !== undefined && !prev) {
           const { total, files: n, largest } = uploadSize(list);
@@ -747,7 +768,7 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
         if (all[0]) report({ url: `https://${all[0]}` });
         if (all[0]) await checkLive(all[0]);
         if (files !== undefined && !group)
-          await offerSeed(server, name, dir, list, !!o["fill-volumes"]).catch((e) => warn(`volumes of ${name}: ${e?.message ?? e}`));
+          await offerSeed(server, name, dir, folder, !!o["fill-volumes"]).catch((e) => warn(`volumes of ${name}: ${e?.message ?? e}`));
       } finally {
         for (const [i, l] of [...locks.entries()].reverse())
           await l.unlock().catch((e) => warn(`could not unlock ${name}${group ? ` on ${names[i]}` : ""}: ${e?.message ?? e}`));

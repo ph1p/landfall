@@ -254,6 +254,8 @@ When ssh cannot connect, deploy says why: `cannot connect to <host>: <ssh's last
 - It needs local Docker. Cross-platform builds need QEMU/binfmt, which Docker Desktop has.
 - Builds using `ssh`, `secrets`, `additional_contexts`, `platforms` or a remote context still build on the server.
 - Images get the same `<site>-<service>:<release>` tags, so rollbacks and cleanup work as usual.
+- The server gets only what it runs: the compose files and the files they read (`env_file`, bind mounts like `./config:/etc/app`, `configs`, `secrets`, `extends`, `include`). The sources stay here.
+- A path from a variable (`${CONF_DIR}:/etc/app`) or a mount of the whole folder (`./:/app`) uploads every file, as without `--build-local`.
 - Saved to `.landfall.json`; `--no-build-local` reverts. In `lf ui`: the deploy dialog's "Build them on this machine" box.
 
 ## Hooks
@@ -345,7 +347,7 @@ jobs:
 
 ## What gets uploaded
 
-The deployed folder, without `.git`, `node_modules`, `.DS_Store`, `.landfall.json`, `.env`, `.env.*`, `.secrets`,
+The deployed folder (with `--build-local`, only the part the server runs; see [Build on this machine](#build-on-this-machine)), without `.git`, `node_modules`, `.DS_Store`, `.landfall.json`, `.env`, `.env.*`, `.secrets`,
 `compose.override.*`, and for an app the runtime's build caches (e.g. `.venv`, `target`).
 
 Change that with `exclude` and `include` in `.landfall.json`: `.gitignore` syntax, paths relative to that file.
