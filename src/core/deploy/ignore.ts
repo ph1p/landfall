@@ -3,8 +3,11 @@ import { lstat, readdir, readFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import type { ProjectConfig } from "../lib/project";
 
-/** Never uploaded: secrets, local state, and compose overrides (local-only by convention; landfall writes the server's). */
-export const EXCLUDE = [".git", "node_modules", ".DS_Store", ".landfall.json", ".env", ".env.*", ".secrets", "compose.override.*", "docker-compose.override.*"];
+/** Never uploaded, whatever include says: the compose overrides Compose merges on its own (local only; the server's is landfall's). */
+const NEVER = ["compose.override.*", "docker-compose.override.*"];
+
+/** Not uploaded unless include brings it back: secrets, local state, and the overrides. */
+export const EXCLUDE = [".git", "node_modules", ".DS_Store", ".landfall.json", ".env", ".env.*", ".secrets", ...NEVER];
 
 /** One line of a .gitignore, compiled. */
 export interface Rule {
@@ -97,6 +100,7 @@ function* walkUpload(root: string, o: ListOpts): Generator<string, Entry[], List
   const own: Layer[] = [
     { base: root, rules: parseIgnore([...EXCLUDE, ...(o.exclude ?? [])].join("\n")) },
     { base: project, rules: parseIgnore([...(o.rules?.exclude ?? []), ...(o.rules?.include ?? []).map((x) => `!${x}`)].join("\n")) },
+    { base: root, rules: parseIgnore(NEVER.join("\n")) },
   ];
   const out: Entry[] = [];
   function* walk(dir: string, git: Layer[]): Generator<string, void, Listing> {
@@ -151,7 +155,7 @@ async function list(dir: string, gitignore?: boolean): Promise<Listing> {
 /**
  * What an upload of `root` sends: folders before their contents, paths relative to `root` with `/`.
  * The .gitignore files go first, then the defaults, then .landfall.json's exclude, then
- * include: a later rule wins, so include sends what any of the others leaves out.
+ * include: a later rule wins, so include sends what any of the others leaves out, except a compose override.
  * An ignored folder is not entered, so nothing inside it can come back (as in git).
  */
 export async function uploadList(root: string, o: ListOpts = {}): Promise<Entry[]> {

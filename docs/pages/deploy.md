@@ -350,6 +350,7 @@ The deployed folder, without `.git`, `node_modules`, `.DS_Store`, `.landfall.jso
 
 Change that with `exclude` and `include` in `.landfall.json`: `.gitignore` syntax, paths relative to that file.
 `include` wins over everything, so it can bring back a default or what `.gitignore` leaves out.
+The one exception is a compose override (`compose.override.*`, `docker-compose.override.*`): it is for local use and is never uploaded.
 A deploy keeps both lists when it saves `.landfall.json`.
 
 ```json
@@ -447,6 +448,8 @@ A change made by hand on one of them makes the group drift. `lf sync` brings it 
 landfall's additions sit in the release's `compose.override.yaml`, plain Compose: the project name, image tags,
 Traefik labels (router `<site>_<service>` per service, `<site>_<service>_<port>` per extra route), the proxy network
 and `ports: !reset []`. `x-landfall` is a Compose extension field that `docker compose` ignores.
+landfall writes that file on the server. Your own `compose.override.yaml` stays on your machine.
+So when a container's `com.docker.compose.project.config_files` label names `releases/<id>/compose.override.yaml`, it is landfall's file.
 
 To leave landfall, copy `compose.yaml` and that override to any Docker host and run `docker compose up -d`
 behind your own Traefik with the same labels, or drop the override and publish ports yourself.

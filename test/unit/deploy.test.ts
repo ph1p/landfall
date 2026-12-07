@@ -344,6 +344,12 @@ describe("upload filtering", () => {
       "node_modules/a",
       "node_modules/a/index.js",
     ]);
+    // A compose override stays local even when include names it: the server's is landfall's own.
+    put("compose.override.yaml");
+    put("sub/docker-compose.override.yml");
+    expect(own({ include: ["compose.override.yaml", "**/docker-compose.override.yml", "*"] }).filter((p) => p.includes("override"))).toEqual([]);
+    fs.rmSync(join(root, "compose.override.yaml"));
+    fs.rmSync(join(root, "sub/docker-compose.override.yml"));
     // A folder left out is not looked into: a file in it does not come back alone.
     expect(own({ include: ["logs/a.log"] })).not.toContain("logs/a.log");
     const size = uploadSize(uploadListSync(root, { exclude: ["sub"] }));
