@@ -8,7 +8,7 @@ import { builtImage } from "../site/meta";
 import { exposedPorts } from "../site/analyze";
 import { onStop } from "../lib/job";
 import { runScript, shq, sshPipe } from "../ssh/ssh";
-import { c, fail, info, step } from "../lib/term";
+import { c, childOut, fail, info, step } from "../lib/term";
 
 /** One service's image, built on this machine instead of the server. */
 export interface LocalBuild {
@@ -88,7 +88,9 @@ export async function buildLocally(servers: Server[], builds: LocalBuild[]) {
   await dropAfter(tags, async () => {
     for (const b of builds) {
       step(`building ${b.service} here (${platform})`);
-      const r = spawnSync("docker", ["build", "--pull", "--platform", platform, "-t", b.tag, "-f", b.dockerfile, ...b.args, b.context], { stdio: "inherit" });
+      const r = spawnSync("docker", ["build", "--pull", "--platform", platform, "-t", b.tag, "-f", b.dockerfile, ...b.args, b.context], {
+        stdio: ["inherit", childOut(), "inherit"],
+      });
       if (r.status !== 0) fail(`building ${b.service} failed`);
     }
     for (const server of servers) {

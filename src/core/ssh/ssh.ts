@@ -10,7 +10,7 @@ import { LATEST_MIGRATION } from "./migrations";
 import { shq } from "../lib/quote";
 import { remotePath, tenantEnv } from "./paths";
 import { ROOT } from "./templates";
-import { c, CliError, fail, REPORT } from "../lib/term";
+import { c, childOut, CliError, fail, REPORT } from "../lib/term";
 import { updateCommand, VERSION } from "../lib/version";
 
 export { shq };
@@ -112,6 +112,8 @@ let drawn = false;
 const erase = () => drawn && ((drawn = false), origErr("\r\x1b[K"));
 const origErr = (s: string) => origWrite.err.call(process.stderr, s);
 const origWrite = { out: process.stdout.write, err: process.stderr.write };
+// The writes in place when the line started, put back when it ends: resultsOnly() may have sent stdout to stderr.
+let before = origWrite;
 function draw() {
   const w = [...waits.values()].sort((a, b) => a.since - b.since)[0];
   const secs = w ? Math.round((Date.now() - w.since) / 1000) : 0;
@@ -123,8 +125,9 @@ function waitStart(key: object, host: string) {
   waits.set(key, { host, since: Date.now() });
   if (ticker) return;
   // Anything else written meanwhile goes on a clean line.
-  process.stdout.write = ((...a: Parameters<typeof process.stdout.write>) => (erase(), origWrite.out.apply(process.stdout, a))) as typeof process.stdout.write;
-  process.stderr.write = ((...a: Parameters<typeof process.stderr.write>) => (erase(), origWrite.err.apply(process.stderr, a))) as typeof process.stderr.write;
+  const was = (before = { out: process.stdout.write, err: process.stderr.write });
+  process.stdout.write = ((...a: Parameters<typeof process.stdout.write>) => (erase(), was.out.apply(process.stdout, a))) as typeof process.stdout.write;
+  process.stderr.write = ((...a: Parameters<typeof process.stderr.write>) => (erase(), was.err.apply(process.stderr, a))) as typeof process.stderr.write;
   ticker = setInterval(draw, 1000);
   ticker.unref();
 }
@@ -133,8 +136,8 @@ function waitEnd(key: object) {
   clearInterval(ticker);
   ticker = undefined;
   erase();
-  process.stdout.write = origWrite.out;
-  process.stderr.write = origWrite.err;
+  process.stdout.write = before.out;
+  process.stderr.write = before.err;
 }
 
 function spawnP(
@@ -145,7 +148,7 @@ function spawnP(
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, {
       ...opts,
-      stdio: [opts.input !== undefined ? "pipe" : "inherit", opts.capture ? "pipe" : "inherit", quiet || opts.silent || opts.waitFor ? "pipe" : "inherit"],
+      stdio: [opts.input !== undefined ? "pipe" : "inherit", opts.capture ? "pipe" : childOut(), quiet || opts.silent || opts.waitFor ? "pipe" : "inherit"],
     });
     let stdout = "";
     let stderr = "";
@@ -508,9 +511,9 @@ export async function upload(s: Server, localDir: string, remoteDir: string, lis
   // No -r: the list names every folder and file, and -r would send what it leaves out of a folder.
   const args = ["-lptz", "--from0", "--files-from=-", `--copy-dest=${seed}`, "-e", shell, `${localDir.replace(/\/*$/, "")}/`, `${dest(s)}:${remoteDir}/`];
   if (rsync3 && process.stdout.isTTY) args.unshift("--info=progress2");
-  const rsync = spawn("rsync", args, { stdio: ["pipe", "inherit", "inherit"] });
-  rsync.stdin.on("error", () => {});
-  rsync.stdin.end(fileList(list));
+  const rsync = spawn("rsync", args, { stdio: ["pipe", childOut(), "inherit"] });
+  rsync.stdin!.on("error", () => {});
+  rsync.stdin!.end(fileList(list));
   const code = await new Promise<number>((done, reject) => (rsync.on("error", reject), rsync.on("close", (c) => done(c ?? 1))));
   if (code !== 0) fail(`rsync failed (exit ${code})`);
   return "rsync";
@@ -531,7 +534,7 @@ export async function sshPipe(s: Server, remote: string, local: string[] | { fil
   const env = { ...process.env, COPYFILE_DISABLE: "1" };
   const exit = (p: ChildProcess) => new Promise<number>((done) => p.on("close", (c) => done(c ?? 1)));
   const ssh = spawn("ssh", [...sshArgs(s), `${remoteEnv(s)}; ${remotePath(s, remote)}`], {
-    stdio: dir === "up" ? ["pipe", "inherit", "inherit"] : ["ignore", "pipe", "inherit"],
+    stdio: dir === "up" ? ["pipe", childOut(), "inherit"] : ["ignore", "pipe", "inherit"],
   });
   const done: Promise<number>[] = [exit(ssh)];
   await new Promise<void>((resolve, reject) => {
@@ -550,7 +553,7 @@ export async function sshPipe(s: Server, remote: string, local: string[] | { fil
       }
     } else {
       const p = spawn(local[0], local.slice(1), {
-        stdio: dir === "up" ? [input === undefined ? "ignore" : "pipe", "pipe", "inherit"] : ["pipe", "inherit", "inherit"],
+        stdio: dir === "up" ? [input === undefined ? "ignore" : "pipe", "pipe", "inherit"] : ["pipe", childOut(), "inherit"],
         env,
       });
       p.on("error", reject);

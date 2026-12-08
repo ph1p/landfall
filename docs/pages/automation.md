@@ -28,13 +28,14 @@ This page is the contract for running `lf` unattended. For CI, see also [Deploy 
 
 | area | commands |
 |---|---|
-| sites | `ls`, `sites info`, `edge`, `domains`, `env`, `secret`, `volumes`, `tunnels`, `check`, `scale`, `autoscale`, `weight`, `refs`, `git track`, `git key`, `ci init`, `ci rm`, `autodeploy` |
+| sites | `deploy`, `ls`, `sites info`, `edge`, `domains`, `env`, `secret`, `volumes`, `tunnels`, `check`, `scale`, `autoscale`, `weight`, `refs`, `git track`, `git key`, `ci init`, `ci rm`, `autodeploy` |
 | servers | `server list`, `server info`, `server upgrade`, `server config`, `server domain`, `config`, `tenant ls`, `tenant rights` |
 | monitoring | `stats`, `disk`, `traffic`, `certs` |
 | system | `system`, `services`, `keys`, `users`, `swap`, `log-limit`, `security`, `firewall`, `network` |
 | maintenance | `updates`, `scan`, `prune`, `traefik status`, `traefik access-log`, `traefik strict-tls`, `traefik dns`, `traefik behind`, `redirects`, `history` |
 | plugins | `plugins`, `analytics report`, `analytics path`, `analytics events`, `analytics vitals`, `analytics funnels`, `analytics storage`, `exposure check`, `fail2ban` (alias `bans`), `trivy`, `trivy images`, `trivy files`, and `lf <plugin>` for a plugin that prints its web UI section |
 
+- `deploy` prints `{site, server, environment, release, run, url, urls, responded, git}`, and `servers` for a group. `url` is `https://` and the first domain, or `null`; `responded` is the status it answered with after the deploy, or `null`. Builds, uploads and hooks write to stderr meanwhile. A failed deploy prints nothing on stdout. See [Read the result with `--json`](deploy.md#read-the-result-with---json).
 - `ls --others` adds containers landfall did not deploy: `{sites, others}`.
 - `edge` prints an `EdgeView`: `{site, edge, hosts, servers, healthcheck, sticky}`. `healthcheck` is `{path, interval}`, or null without one. With `--stats`, each server also has `requests` (`count`, `4xx`, `5xx`) and the view has `since` (seconds). Each server has `name`, `ip`, `weight`, `off` or `drain` when set, and `healthy` when the edge's Traefik knows it.
 - `history` on a group (`-s a,b` or `servers` in `.landfall.json`) prints a list: one history per server, each with its `server`.

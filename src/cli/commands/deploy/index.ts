@@ -32,7 +32,7 @@ import { PRELUDE } from "../../../core/ssh/templates";
 import { httpCert } from "../../../core/traefik/cert-mode";
 import { edgeDrain } from "../../../core/traefik/edge";
 import { groupTarget } from "../../target";
-import { ask, c, confirm, confirmRisky, fail, info, interactive, ok, passwordOption, report, step, warn } from "../../../core/lib/term";
+import { ask, c, confirm, confirmRisky, fail, info, interactive, ok, passwordOption, printJson, report, resultsOnly, step, warn } from "../../../core/lib/term";
 import { bytes, plural } from "../../../core/lib/format";
 import { slug } from "../../../core/lib/slug";
 import { deployRedirects } from "../../../core/site/domain-plan";
@@ -60,7 +60,7 @@ import { envAsker } from "./env";
 import { pickDomains } from "./domains";
 import { saveDeploy } from "./save";
 import { KINDS, planDeploy } from "./plan";
-import { checkLive, showRoutes } from "./output";
+import { checkLive, showRoutes, type DeployResult } from "./output";
 import { nextReleaseId } from "./release";
 
 /** Seconds between two lockSite clocks (YYYYMMDDhhmmss, UTC). */
@@ -191,8 +191,11 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
       desc: "a site on several servers: deploy to the servers that answer when one does not, or to the one -s names (the group drifts)",
     },
     ...SKIP_OPTIONS,
+    json: { type: "boolean", desc: "print the result as JSON on stdout (site, release, url, …); progress and build output go to stderr" },
   },
   async run([dirArg], o) {
+    // Before anything writes: builds, uploads and hooks print to stderr, so stdout holds the JSON alone.
+    if (o.json) resultsOnly();
     const cwd = process.cwd();
     // Read before any ssh: one with the inherited stdin would swallow `--dotenv -`.
     const dotenv = o.dotenv ? await readEnvFile(o.dotenv) : undefined;
@@ -269,6 +272,8 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
     // Where it got to: what onfailure is told failed, unless a hook did; in a group, on which server.
     let stage = "prebuild";
     let failedServer: string | undefined;
+    // What --json prints once the deploy is done.
+    let result: DeployResult | undefined;
     try {
       runLocalHook(hooks, "prebuild", vars, skip);
       stage = "build";
@@ -766,7 +771,19 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
         ok(`release ${c.bold(id)} live${group ? ` on ${plural(names.length, "server")} · run ${journal.run} (lf undo ${journal.run})` : ""}`);
         for (const d of all) console.log(`  ${c.cyan(`https://${d}`)}`);
         if (all[0]) report({ url: `https://${all[0]}` });
-        if (all[0]) await checkLive(all[0]);
+        const responded = all[0] ? await checkLive(all[0]) : undefined;
+        result = {
+          site: name,
+          server: serverName,
+          ...(group && { servers: names }),
+          environment: environment || null,
+          release: id,
+          run: journal.run,
+          url: all[0] ? `https://${all[0]}` : null,
+          urls: all.map((d) => `https://${d}`),
+          responded: responded ?? null,
+          git: release.git ?? null,
+        };
         if (files !== undefined && !group)
           await offerSeed(server, name, dir, folder, !!o["fill-volumes"]).catch((e) => warn(`volumes of ${name}: ${e?.message ?? e}`));
       } finally {
@@ -790,6 +807,7 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
       );
       throw e;
     }
+    if (o.json && result) printJson(result);
   },
 });
 

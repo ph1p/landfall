@@ -352,6 +352,96 @@ jobs:
 - A failed start restores the previous release and exits non-zero: the job fails, the site stays up.
 - With [git rules](git.md), `--for-ref "$GITHUB_REF"` deploys each branch or tag to the environment whose rule matches.
 
+### Read the result with `--json`
+
+```sh
+lf deploy --json -y                         # stdout: one JSON object; progress and build output: stderr
+lf deploy --json -y | jq -r .url            # just the URL, e.g. https://shop.example.com
+```
+
+```json
+{
+  "site": "shop-feature-login",
+  "server": "vps",
+  "environment": "feature-login",
+  "release": "20261208121530",
+  "run": "mih3x0k27q9f",
+  "url": "https://shop-feature-login.example.com",
+  "urls": ["https://shop-feature-login.example.com"],
+  "responded": 200,
+  "git": { "commit": "3f47afb0c2d1", "branch": "feature/login", "source": "ci", "ci": { "provider": "gitlab", "url": "https://gitlab.com/…/-/jobs/123" } }
+}
+```
+
+- stdout holds the JSON alone. Builds, uploads, hooks and progress write to stderr, also those of commands deploy runs.
+- `url` is the site's first domain, `urls` all of them. Both are `null` and `[]` for a site without a domain.
+- `responded` is the HTTP status the URL answered with after the deploy. It is `null` when it did not answer yet (DNS or the first certificate still pending).
+- `run` is the deploy's run id: `lf undo <run>` reverts it.
+- A failed deploy prints no JSON and exits 1. The error is on stderr.
+- A deploy to [several servers](group-deploy.md) prints one object, with `servers` listing each of them.
+
+### A preview URL per branch
+
+Give each branch its own [environment](#environments): `-E <branch>` deploys it as the site `<name>-<branch>`.
+With a [main domain](#main-domains) and its wildcard DNS record, that site gets `<name>-<branch>.example.com` without a DNS change.
+Without a main domain it gets `<name>-<branch>.<ip>.sslip.io`.
+The next run of the same branch deploys the same site, so the URL stays the same.
+
+```sh
+lf server domain vps example.com            # once: new sites get <site>.example.com
+lf deploy -E feature-login --json -y        # site shop-feature-login → https://shop-feature-login.example.com
+lf sites rm shop-feature-login -y           # the branch is merged: remove its site
+```
+
+GitLab shows the URL on the merge request and under *Operate → Environments*, when the job hands it over as a `dotenv` report:
+
+```yaml
+# .gitlab-ci.yml
+preview:
+  stage: deploy
+  image: node:22
+  rules:
+    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH
+  before_script:
+    - eval "$(ssh-agent -s)" && echo "$DEPLOY_KEY" | ssh-add -   # DEPLOY_KEY: a CI variable with the private key
+    - mkdir -p ~/.ssh && echo "$KNOWN_HOSTS" >> ~/.ssh/known_hosts  # KNOWN_HOSTS: ssh-keyscan -H <server>
+  script:
+    - npx landfall deploy -s deploy@203.0.113.10 -E "$CI_COMMIT_REF_SLUG" --json -y > deploy.json
+    - node -p '"PREVIEW_URL=" + require("./deploy.json").url' > deploy.env
+  artifacts:
+    reports:
+      dotenv: deploy.env
+  environment:
+    name: preview/$CI_COMMIT_REF_SLUG
+    url: $PREVIEW_URL
+    on_stop: preview-stop
+
+preview-stop:
+  stage: deploy
+  image: node:22
+  rules:
+    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH
+      when: manual
+  allow_failure: true
+  variables:
+    GIT_STRATEGY: none
+  before_script:
+    - eval "$(ssh-agent -s)" && echo "$DEPLOY_KEY" | ssh-add -
+    - mkdir -p ~/.ssh && echo "$KNOWN_HOSTS" >> ~/.ssh/known_hosts
+  script:
+    - npx landfall sites rm "shop-$CI_COMMIT_REF_SLUG" -s deploy@203.0.113.10 -y
+  environment:
+    name: preview/$CI_COMMIT_REF_SLUG
+    action: stop
+```
+
+- `$CI_COMMIT_REF_SLUG` is the branch name made safe for a hostname: lowercase, `-` for other characters, at most 63 characters.
+- A domain label holds at most 63 characters, `<name>-<branch>` included. Keep project and branch names short, or pass `-n <site>`.
+- `preview-stop` runs when the branch is deleted or merged, or by hand. Replace `shop` with the project's `name`.
+- With `jq` in the image: `PREVIEW_URL=$(jq -r .url deploy.json)`.
+- The same in GitHub Actions: `echo "url=$(jq -r .url deploy.json)" >> "$GITHUB_OUTPUT"`, then `environment: { name: preview, url: "${{ steps.deploy.outputs.url }}" }`.
+- To tell someone else, post the URL from the job, for example to a merge request comment or a chat webhook.
+
 ## What gets uploaded
 
 The deployed folder (with `--build-local`, only the part the server runs; see [Build on this machine](#build-on-this-machine)), without `.git`, `node_modules`, `.DS_Store`, `.landfall.json`, `.env`, `.env.*`, `.secrets`,

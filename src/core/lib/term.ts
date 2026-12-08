@@ -108,8 +108,29 @@ export async function confirmOverwrite(file: string, other: string) {
   if (existsSync(file) && !(await confirm(`${file} exists. Overwrite it?`, false))) fail(`${file} exists: ${other}`);
 }
 
+/** The real stdout's write while resultsOnly() is on; undefined while stdout is itself. */
+let resultWrite: typeof process.stdout.write | undefined;
+
+/**
+ * For --json on a command that also builds, uploads and runs hooks: stdout carries the result alone.
+ * Whatever else this process or a child it starts writes to stdout goes to stderr. printJson still reaches stdout.
+ */
+export function resultsOnly() {
+  if (resultWrite) return;
+  resultWrite = process.stdout.write;
+  // Through process.stderr.write as it is at the time: the "waiting for" line wraps it to erase itself first.
+  process.stdout.write = ((...a: Parameters<typeof process.stderr.write>) => process.stderr.write(...a)) as typeof process.stdout.write;
+}
+
+/** A child process's stdout: inherited, or stderr while resultsOnly() is on. */
+export const childOut = (): "inherit" | 2 => (resultWrite ? 2 : "inherit");
+
 /** --json output: indented, so it reads as well as it parses. */
-export const printJson = (x: unknown) => console.log(JSON.stringify(x, null, 2));
+export const printJson = (x: unknown) => {
+  const s = JSON.stringify(x, null, 2);
+  if (resultWrite) resultWrite.call(process.stdout, `${s}\n`);
+  else console.log(s);
+};
 
 export function table(rows: string[][]) {
   if (!rows.length) return;

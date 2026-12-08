@@ -6,7 +6,7 @@ import { type ProjectConfig } from "../../../core/lib/project";
 import { type SiteKind } from "../../../core/site/meta";
 import { CONTAINER_PATH } from "../../../core/site/compose-edit";
 import { envComposeFile } from "../../../core/site/compose-config";
-import { c, showStack, fail, info, step, warn } from "../../../core/lib/term";
+import { c, childOut, showStack, fail, info, step, warn } from "../../../core/lib/term";
 import { detectBuild } from "../../../core/deploy/frameworks";
 import { besideApp, composeFile, detectApp, detectStack, detectStaticDir, exposedPort } from "../../../core/deploy/projects";
 
@@ -73,7 +73,7 @@ export function planDeploy(
   if (buildCmd && !app) {
     install?.();
     step(`building locally: ${buildCmd}`);
-    const r = spawnSync(buildCmd, { cwd, shell: true, stdio: "inherit" });
+    const r = spawnSync(buildCmd, { cwd, shell: true, stdio: ["inherit", childOut(), "inherit"] });
     if (r.status !== 0) fail(`build failed (exit ${r.status})`);
   }
   // A compose file or Dockerfile runs it, but the app inside still names the framework.

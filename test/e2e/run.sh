@@ -156,6 +156,12 @@ expect site.test / v1
 [ "$(docker exec "$NAME" ls /opt/landfall/sites/site/releases | wc -l)" -eq 1 ] || die "release rm keeps only the live release"
 { ! lf rollback -y >/dev/null 2>&1; } || die "rollback to a removed release"
 pass "release rm deletes all but the live release"
+# --json: stdout is the result alone, for a CI job to read the URL from; progress goes to stderr.
+out=$(lf deploy --json -y 2>"$WORK/json.err") || { cat "$WORK/json.err"; die "deploy --json"; }
+jq -e '.site == "site" and .url == "https://site.test" and .urls == ["https://site.test"] and (.release | length > 0) and (.run | length > 0) and .environment == null' <<<"$out" >/dev/null ||
+  { echo "$out"; die "deploy --json prints the result"; }
+has "live" <"$WORK/json.err" || die "deploy --json keeps progress on stderr"
+pass "deploy --json prints only the result on stdout"
 # A host no site serves has no certificate: the handshake fails, no 404 and no wrong certificate.
 [ "$(code nope.invalid)" = 000 ] || die "unknown host answered"; pass "unknown host fails the handshake"
 { lf ls | has site; } || die "sites list shows site"; pass "sites list shows site"

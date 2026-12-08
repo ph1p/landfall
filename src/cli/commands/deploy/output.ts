@@ -1,4 +1,4 @@
-import { type Release } from "../../../core/site/meta";
+import { type Release, type ReleaseGit } from "../../../core/site/meta";
 import { routePlan } from "../../../core/site/routing";
 import { c, info, ok, warn } from "../../../core/lib/term";
 
@@ -23,7 +23,8 @@ export function showRoutes(services: Release["services"], domains: string[], liv
       console.error(`  ${`${s.name}:${p}`.padEnd(18)} ${c.dim(`private: lf tunnel <site> ${k}${s.paths?.[k] ? ` opens ${s.paths[k]}` : ""}`)}`);
 }
 
-export async function checkLive(domain: string) {
+/** The HTTP status https://<domain> answered with, or undefined when it did not answer. */
+export async function checkLive(domain: string): Promise<number | undefined> {
   info(c.dim(`checking https://${domain}`));
   try {
     const get = () => fetch(`https://${domain}`, { signal: AbortSignal.timeout(15000), redirect: "manual" });
@@ -36,8 +37,29 @@ export async function checkLive(domain: string) {
     if (res.status < 400) ok(`https://${domain} responded ${res.status}`);
     else if (res.status === 401) ok(`https://${domain} responded 401: it asks for its login`);
     else warn(`https://${domain} responded ${res.status}`);
+    return res.status;
   } catch (e: any) {
     const msg = e?.cause?.code ?? e?.code ?? e?.message ?? String(e);
     warn(`could not reach https://${domain} yet (${msg}). DNS or the first certificate may still be pending.`);
+    return undefined;
   }
+}
+
+/** What `lf deploy --json` prints: one object, also for a group. Documented in docs/pages/automation.md. */
+export interface DeployResult {
+  site: string;
+  /** The server it went to; in a group, the primary. */
+  server: string;
+  /** Every server of a group deploy, the primary first. */
+  servers?: string[];
+  environment: string | null;
+  release: string;
+  /** The run id: `lf undo <run>` reverts this deploy. */
+  run: string;
+  /** https:// and the site's first domain; null for a site without a domain. */
+  url: string | null;
+  urls: string[];
+  /** The HTTP status url answered with after the deploy; null when it did not answer (yet) or there is no url. */
+  responded: number | null;
+  git: ReleaseGit | null;
 }
