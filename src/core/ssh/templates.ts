@@ -99,7 +99,8 @@ export const F2B_WEB_JAIL = "/etc/fail2ban/jail.d/40-landfall-http.local";
  * with every new container, and the host network needs other ban rules than a bridge.
  * f2b_web_write <flood 0|1> [ignore…]: writes the jail file for the running proxy.
  * f2b_web_refresh: does that again after landfall recreated Traefik. A no-op without the jail file or when nothing
- * changed; never fails the command around it, and is not journaled: it only follows the container.
+ * changed; never fails the command around it, and is not journaled: it only follows the container. A stopped
+ * fail2ban is not reloaded: its next start reads the new file.
  * traefik_up <dc up -d args>: recreates landfall's Traefik, then f2b_web_refresh. Scripts that recreate it use this.
  */
 const F2B_WEB_SH = String.raw`
@@ -140,7 +141,7 @@ EOF
   mode=bridge; [ "$net" != host ] || mode=host
   case "$h" in "$id mode=$mode "*) return 0 ;; esac
   if can_root && f2b_web_write "$(printf %s "$h" | sed -n 's/.* flood=\([01]\).*/\1/p')" $(printf %s "$h" | sed -n 's/.* ignore=\([^ ]*\).*/\1/p' | tr , ' ') \
-    && $SUDO fail2ban-client reload >/dev/null 2>&1; then log "fail2ban's web jails now read the log of $p"
+    && { ! $SUDO fail2ban-client ping >/dev/null 2>&1 || $SUDO fail2ban-client reload >/dev/null 2>&1; }; then log "fail2ban's web jails now read the log of $p"
   else log "warning: fail2ban's web jails still read the old log of $p: run lf fail2ban web on"; fi
 }
 traefik_up() { (cd ${TRAEFIK_DIR} && dc up -d "$@" >&2) || return; f2b_web_refresh; }

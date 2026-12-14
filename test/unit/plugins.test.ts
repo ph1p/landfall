@@ -450,6 +450,8 @@ describe("fail2ban", () => {
     const fn = PRELUDE.slice(PRELUDE.indexOf("f2b_web_refresh() {"));
     expect(fn.split("\n")[1]).toContain("[ -e /etc/fail2ban/jail.d/40-landfall-http.local ]");
     expect(fn.split("\n")[1]).toContain("return 0");
+    // A stopped fail2ban (one whose old jail kept it from starting) gets the new file, not a failed reload.
+    expect(fn).toContain("{ ! $SUDO fail2ban-client ping >/dev/null 2>&1 || $SUDO fail2ban-client reload >/dev/null 2>&1; }");
   });
 });
 

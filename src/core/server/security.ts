@@ -285,6 +285,8 @@ if [ "$H_FAIL2BAN" = 1 ]; then
     printf '[sshd]\nbackend = systemd\n' | $SUDO tee $jail >/dev/null
     record "fail2ban reads sshd's log from the journal" "\$SUDO rm -f $jail"
   fi
+  # A Traefik recreated outside landfall leaves the web jails on a log that is gone, and fail2ban will not start.
+  f2b_web_refresh
   if ! $SUDO fail2ban-client ping >/dev/null 2>&1; then
     log "starting fail2ban"
     # restart: a running fail2ban that does not answer gets the jail written above.

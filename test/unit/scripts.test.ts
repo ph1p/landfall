@@ -367,6 +367,16 @@ describe("security", () => {
       expect(script).toContain(s);
   });
 
+  test("harden fail2ban: points the web jails at the running Traefik before it starts fail2ban", async () => {
+    scripts.length = 0;
+    await harden(server, ["fail2ban"]);
+    const [script] = scripts;
+    parses(script);
+    const part = script.slice(script.indexOf('if [ "$H_FAIL2BAN" = 1 ]'));
+    expect(part.indexOf("f2b_web_refresh")).toBeGreaterThan(0);
+    expect(part.indexOf("f2b_web_refresh")).toBeLessThan(part.indexOf('log "starting fail2ban"'));
+  });
+
   test("the system probe parses", async () => {
     scripts.length = 0;
     reply.stdout = "root=1\n";
