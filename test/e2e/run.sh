@@ -1054,7 +1054,8 @@ has "has no rsync" <<<"$out" || { echo "$out"; die "redeploy names the missing r
 expect site.test / v3
 pass "redeploy without rsync on the server uploads everything"
 lf undo -y >/dev/null 2>&1 || die "undo redeploy"
-expect site.test / v1
+# The static section's deploy --json left v2 live.
+expect site.test / v2
 pass "undo of a redeploy brings the previous release back"
 mkdir -p "$WORK/und/dist" && cd "$WORK/und" && echo '<h1>und</h1>' > dist/index.html
 lf deploy -d und.test -y >"$WORK/und.log" 2>&1 || { cat "$WORK/und.log"; die "deploy und"; }
