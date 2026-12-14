@@ -1,4 +1,5 @@
 // The scripts that change tenants: add, domains, limits, rights, stop/start, off and purge. Each returns a Job for asRoot.
+import { ini, lines, managed } from "../lib/confgen";
 import { shq } from "../lib/quote";
 import { NETWORK, PRELUDE, ROOT, SITES, TENANTS, TENANTS_STATE as STATE_FILE, TRAEFIK_DIR } from "../ssh/templates";
 import { TUNNEL_AUTH_FILE, TUNNEL_AUTH_SH, TUNNEL_LOCKED, TUNNEL_PASSWORD } from "../traefik/compose";
@@ -10,6 +11,19 @@ const DROPIN = "/etc/systemd/system/user@.service.d/landfall-delegate.conf";
 const APPARMOR = "/etc/apparmor.d/landfall-rootlesskit";
 const COMPOSE = `${TRAEFIK_DIR}/docker-compose.yml`;
 const COMPOSE_BEFORE = `${TENANTS}/traefik-compose.before.yml`;
+/** Ubuntu 24.04 keeps unprivileged user namespaces from programs without a profile: rootless Docker needs one. */
+const APPARMOR_PROFILE = lines(
+  managed("lf tenant add; lf tenant off removes it"),
+  "abi <abi/4.0>,",
+  "include <tunables/global>",
+  "",
+  `"/usr/bin/rootlesskit" flags=(unconfined) {`,
+  "  userns,",
+  "  include if exists <local/landfall-rootlesskit>",
+  "}",
+);
+/** User managers may limit cpu, memory and tasks: the tenant limits need it. */
+const DELEGATE = ini(managed("lf tenant add; lf tenant off removes it"), { Service: { Delegate: "cpu cpuset io memory pids" } }, "=");
 
 // Shared by scripts and undo shells: an undo runs with nothing but the PRELUDE.
 const FN = String.raw`
@@ -161,13 +175,13 @@ if [ ! -f ${STATE_FILE} ]; then
   command -v dockerd-rootless-setuptool.sh >/dev/null || { log "dockerd-rootless-setuptool.sh is missing after installing docker-ce-rootless-extras"; exit 1; }
 
   if [ "$ST_AA" = true ]; then
-    printf '# managed by landfall\nabi <abi/4.0>,\ninclude <tunables/global>\n\n"/usr/bin/rootlesskit" flags=(unconfined) {\n  userns,\n  include if exists <local/landfall-rootlesskit>\n}\n' | _put ${APPARMOR} 644
+    printf '%s' ${shq(APPARMOR_PROFILE)} | _put ${APPARMOR} 644
     apparmor_parser -r ${APPARMOR}
     record "AppArmor: rootlesskit may use user namespaces" "apparmor_parser -R ${APPARMOR} 2>/dev/null || true; rm -f ${APPARMOR}"
   fi
   if [ "$ST_DD" = true ]; then
     install -d -m 0755 "$(dirname ${DROPIN})"
-    printf '# managed by landfall\n[Service]\nDelegate=cpu cpuset io memory pids\n' | _put ${DROPIN} 644
+    printf '%s' ${shq(DELEGATE)} | _put ${DROPIN} 644
     systemctl daemon-reload
     record "systemd: user managers may limit cpu, memory and tasks" "rm -f ${DROPIN}; rmdir $(dirname ${DROPIN}) 2>/dev/null || true; systemctl daemon-reload"
   fi

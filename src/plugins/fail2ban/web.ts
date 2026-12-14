@@ -1,5 +1,6 @@
 // lf fail2ban web: ban web scanners and floods from Traefik's access log.
 import { type PluginContext, type UiAction, type UiBlock } from "../../core/plugins/plugin-api";
+import { managed } from "../../core/lib/confgen";
 import { writeFileCmd } from "../../core/ssh/ssh";
 import { F2B_WEB_JAIL, PROXY_CTR } from "../../core/ssh/templates";
 import { ACCESS_LOG_SH, parseAccessLog } from "../../core/traefik/accesslog";
@@ -16,7 +17,7 @@ const WEB_FILES = [FILTER_HTTP_FILE, FILTER_FLOOD_FILE, F2B_WEB_JAIL, "/etc/fail
 // Traefik's JSON access log as Docker's json-file log stores it: {"log":"{\"ClientAddr\":…}\n","stream":…,"time":…}.
 // Anchored at the line start: Traefik sorts the keys, so ClientAddr and ClientHost come first, and only the TCP
 // connection sets them. A path or Host header cannot name another address: Docker escapes its quotes once more.
-const FILTER_HEAD = String.raw`# landfall: lf fail2ban web. Reads Traefik's JSON access log in Docker's json-file log.
+const FILTER_HEAD = String.raw`${managed("lf fail2ban web. Reads Traefik's JSON access log in Docker's json-file log.")}
 # ClientAddr and ClientHost come first and only the connection sets them: a request cannot name another address.
 # Requests to /_lf/ (landfall's own endpoints, the analytics collector) never count.
 [Definition]

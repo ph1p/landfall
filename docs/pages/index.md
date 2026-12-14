@@ -32,6 +32,7 @@ cd my-site && lf deploy -s vps      # live at https://my-site.203-0-113-7.sslip.
 
 - **Servers are ssh targets.** Any `~/.ssh/config` alias: if `ssh vps` works, `lf deploy -s vps` works.
 - **No agent on the server.** Sites are plain Docker Compose projects under `/opt/landfall`. You can read, run and fix them by hand.
+- **Generated config files say so.** Traefik, fail2ban, kernel and systemd files start with `# managed by landfall — ` and the command that changes them. Each file is replaced in one step: nothing ever reads half a file.
 - **Your compose.yaml is the site.** `docker compose up` runs it locally. `lf deploy` runs the same file behind HTTPS.
 - **Failed deploys roll back.** A release whose containers do not start is replaced by the previous one.
 - **Every change is journaled** on the server. `lf undo` reverts most of them. [History and undo](history.md) lists the rest.

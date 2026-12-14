@@ -1,6 +1,7 @@
 // Tenants on a server: their files, the state read back from the server, names, domains and ports. The scripts that change them are in scripts.ts.
 import { DOMAIN, type Server } from "../lib/config";
 import { covers } from "../lib/domain-match";
+import { managed } from "../lib/confgen";
 import { fail } from "../lib/fail";
 import { runScript } from "../ssh/ssh";
 import { effectiveSsh } from "../ssh/sshconfig";
@@ -115,7 +116,7 @@ const sniRule = (d: string) => (d.startsWith("*.") ? `HostSNIRegexp(\`^[a-z0-9-]
 /** The central Traefik's route to a tenant: TLS passes through untouched, the client address in a PROXY header. */
 export function routeYaml(user: string, port: number, domains: string[]): string {
   const id = `tenant-${user}`;
-  return `# managed by landfall — rewritten by \`lf tenant domains\`
+  return `${managed("rewritten by `lf tenant domains`")}
 # domains: ${domains.join(" ")}
 tcp:
   routers:

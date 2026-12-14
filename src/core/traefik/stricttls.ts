@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { posix } from "node:path";
 import tls from "node:tls";
+import { managed } from "../lib/confgen";
 import { isSeq, parse, parseDocument } from "yaml";
 import { appendItems, commandOf, composeTarget, composeUp, recreateProxy, rewriteCompose, setting, type ComposeTarget, type ProxyCompose } from "./accesslog";
 import type { Server } from "../lib/config";
@@ -55,7 +56,7 @@ export const DEFAULT_CERT_HINT = `hostnames no site serves get traefik's self-si
 export const PROVIDER_DIR = "/etc/traefik/dynamic";
 /** The file landfall writes into the provider folder; `off` removes only this one. */
 export const STRICT_FILE = "landfall-tls.yml";
-export const STRICT_TLS_FILE = `# written by landfall (lf traefik strict-tls on); lf traefik strict-tls off removes it
+export const STRICT_TLS_FILE = `${managed("lf traefik strict-tls on; lf traefik strict-tls off removes it")}
 tls:
   options:
     default:

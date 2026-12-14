@@ -1,3 +1,6 @@
+import { managed } from "../lib/confgen";
+import { shq } from "../lib/quote";
+
 /** Everything landfall puts on a server lives below this root. */
 export const ROOT = "/opt/landfall";
 export const SITES = `${ROOT}/sites`;
@@ -115,7 +118,7 @@ EOF
   [ -n "$lp" ] || { log "$p has no Docker log file to read"; return 1; }
   mode=bridge; [ "$net" != host ] || mode=host
   {
-    echo "# landfall: lf fail2ban web. Rewritten when landfall recreates Traefik; lf fail2ban config <jail> tunes a jail."
+    echo ${shq(managed("lf fail2ban web. Rewritten when landfall recreates Traefik; lf fail2ban config <jail> tunes a jail."))}
     echo "# container=$id mode=$mode flood=$flood ignore=$(echo "$@" | tr ' ' ,)"
     for j in landfall-http $([ "$flood" != 1 ] || echo landfall-http-flood); do
       # Bridge: published ports pass FORWARD, never INPUT; DOCKER-USER is where Docker lets rules in first.

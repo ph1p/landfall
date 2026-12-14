@@ -10,6 +10,7 @@ import { fullSystem, KERNEL_PROC, KERNEL_SETTINGS, system, type SystemInfo } fro
 import { EMPTY_PASSWORDS, OPEN_ENV_FILES, PRELUDE, SITES, SSHD_OPTIONS_CONF, SYSCTL_CONF } from "../ssh/templates";
 import { HARDEN_SSH } from "./bootstrap";
 import { shq } from "../lib/quote";
+import { ini, lines, managed } from "../lib/confgen";
 import { bySeverity, type Severity } from "../site/file-rules";
 import { plural } from "../lib/format";
 import { HARDEN_PARTS, hardenFlag, type HardenPart } from "./harden-parts";
@@ -267,6 +268,15 @@ export async function securityNotes(name: string, s: Server, admin?: Server) {
   }
 }
 
+// The files hardening writes. Each starts with the same header, so a look at the server says who wrote it.
+/** Debian 12 logs sshd to the journal only: without this the sshd jail finds no log and fail2ban will not start. */
+const F2B_SSHD_JOURNAL = ini(managed("lf harden fail2ban; sshd logs to the journal here"), { sshd: { backend: "systemd" } });
+const SYSCTL_TEXT = ini(managed("lf harden kernel; lf undo puts the old settings back"), {
+  "": Object.fromEntries(KERNEL_SETTINGS.map((k) => [k.key, k.value])),
+});
+const APT_AUTO = lines(managed("lf harden updates"), 'APT::Periodic::Update-Package-Lists "1";', 'APT::Periodic::Unattended-Upgrade "1";');
+const APK_AUTO = lines("#!/bin/sh", managed("lf harden updates"), "apk upgrade --no-cache --quiet");
+
 const HARDEN = String.raw`
 if [ "$H_SSH" = 1 ]; then
   if [ -d /etc/ssh ]; then
@@ -282,7 +292,7 @@ if [ "$H_FAIL2BAN" = 1 ]; then
   # Debian 12 logs to the journal only: the sshd jail's /var/log/auth.log never appears and fail2ban will not start.
   jail=/etc/fail2ban/jail.d/00-landfall.local
   if [ ! -e /var/log/auth.log ] && [ ! -e /var/log/secure ] && [ -d /run/systemd/system ] && [ ! -e $jail ]; then
-    printf '[sshd]\nbackend = systemd\n' | _put $jail
+    printf '%s' ${shq(F2B_SSHD_JOURNAL)} | _put $jail
     record "fail2ban reads sshd's log from the journal" "\$SUDO rm -f $jail"
   fi
   # A Traefik recreated outside landfall leaves the web jails on a log that is gone, and fail2ban will not start.
@@ -302,7 +312,7 @@ if [ "$H_SSH_OPTIONS" = 1 ]; then
   else log "no /etc/ssh, ssh-options skipped"; fi
 fi
 if [ "$H_KERNEL" = 1 ]; then
-  want=$(printf '%s\n' ${KERNEL_SETTINGS.map((k) => shq(`${k.key} = ${k.value}`)).join(" ")})
+  want=${shq(SYSCTL_TEXT.trimEnd())}
   if [ "$($SUDO cat ${SYSCTL_CONF} 2>/dev/null || true)" != "$want" ]; then
     log "tightening kernel network settings"
     # The values now, so lf undo puts the running kernel back too, not only the file.
@@ -351,7 +361,7 @@ if [ "$H_UPDATES" = 1 ]; then
         log "turning on automatic security updates"
         f=/etc/apt/apt.conf.d/20auto-upgrades
         undo=$(saved $f)
-        printf '%s\n' 'APT::Periodic::Update-Package-Lists "1";' 'APT::Periodic::Unattended-Upgrade "1";' | _put $f keep
+        printf '%s' ${shq(APT_AUTO)} | _put $f keep
         record "turned on automatic security updates" "$undo"
       fi ;;
     apk)
@@ -360,7 +370,7 @@ if [ "$H_UPDATES" = 1 ]; then
         # A stable Alpine branch only gets fixes, so upgrading all of it is what apt's security updates do.
         f=/etc/periodic/daily/landfall-upgrade
         if [ ! -e $f ]; then
-          printf '#!/bin/sh\napk upgrade --no-cache --quiet\n' | _put $f 755
+          printf '%s' ${shq(APK_AUTO)} | _put $f 755
           record "turned on automatic updates" "\$SUDO rm -f $f"
         fi
         if ! pidof crond >/dev/null; then

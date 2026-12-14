@@ -1,4 +1,5 @@
 // Traefik's own compose file, and the YAML and label quoting the generated files share.
+import { managed } from "../lib/confgen";
 import { ACCESS_LOG_FLAGS } from "./traffic-merge";
 import { DYNAMIC_DIR, NETWORK, TRAEFIK_DIR, TUNNEL_PORT, LB_ONLY, TUNNEL_ROUTER } from "../ssh/templates";
 
@@ -43,7 +44,7 @@ export const TUNNEL_AUTH = "tunnel-auth@file";
 export const TUNNEL_LOCKED = `grep -q '${TUNNEL_AUTH}' ${TRAEFIK_DIR}/docker-compose.yml 2>/dev/null`;
 
 /** The file provider's config for TUNNEL_AUTH_FILE. */
-export const tunnelAuthYaml = (htpasswd: string) => `# managed by landfall: the dashboard tunnel's login (lf traefik dashboard prints it)
+export const tunnelAuthYaml = (htpasswd: string) => `${managed("the dashboard tunnel's login; lf traefik dashboard prints it")}
 http:
   middlewares:
     tunnel-auth:
@@ -72,7 +73,7 @@ fi
 export const DNS_ENV = "dns.env";
 
 /** dynamic/landfall.yml: hosts no router serves get no certificate, so they look like nothing is there. */
-export const TLS_FILE = `# managed by landfall — rewritten by \`lf traefik setup\`; other files in this folder are yours
+export const TLS_FILE = `${managed("rewritten by `lf traefik setup`; other files in this folder are yours")}
 tls:
   options:
     default:
@@ -155,7 +156,7 @@ export function traefikCompose(o: TraefikOpts): string {
       `traefik.http.middlewares.dashboard-auth.basicauth.users=${composeEscape(o.dashboard.htpasswd)}`,
     );
   }
-  return `# managed by landfall — regenerate with \`lf traefik setup\`
+  return `${managed("regenerate with `lf traefik setup`")}
 services:
   traefik:
     image: ${o.image}

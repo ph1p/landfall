@@ -1,4 +1,5 @@
 // No node: imports: the web page uses this too.
+import { managed } from "../lib/confgen";
 import { fail } from "../lib/fail";
 
 /**
@@ -26,7 +27,7 @@ export interface ServerRedirect {
   path: boolean;
 }
 
-const HEADER = "# managed by landfall — change it with `lf redirect add` / `lf redirect rm`";
+const HEADER = managed("change it with `lf redirect add` / `lf redirect rm`");
 /** Path and query of the request, whatever host it came on. */
 const KEEP_PATH = "^https?://[^/]+(.*)";
 const PREFIX = "redirect-";

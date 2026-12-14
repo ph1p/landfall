@@ -358,7 +358,7 @@ describe("security", () => {
     });
     for (const s of [
       `sshd_dropin /etc/ssh/sshd_config.d/01-landfall-options.conf "sshd: no empty passwords, no X11 forwarding" 'PermitEmptyPasswords no'`,
-      "'net.ipv4.tcp_syncookies = 1'",
+      "\nnet.ipv4.tcp_syncookies = 1\n",
       'record "kernel settings in /etc/sysctl.d/90-landfall.conf"',
       "record \"turned on time sync\" '$SUDO timedatectl set-ntp false'",
       'user_nopw "$u"',
