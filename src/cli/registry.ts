@@ -8,40 +8,17 @@ import { ciInit, ciRm } from "./commands/ci";
 import { gitKey, gitTrack } from "./commands/git";
 import { promote, refs } from "./commands/refs";
 import { eject, init } from "./commands/init";
-import {
-  serverAdd,
-  serverConfig,
-  serverDomain,
-  serverInfo,
-  serverList,
-  serverRemove,
-  serverSsh,
-  serverUninstall,
-  serverUpgrade,
-  serverUse,
-} from "./commands/server";
+import { serverAdd, serverInfo, serverList, serverRemove, serverSsh, serverUninstall, serverUpgrade, serverUse } from "./commands/server";
+import { serverConfig, serverDomain } from "./commands/server-config";
 import { firewallAllow, firewallDeny, firewallDisable, firewallEnable, firewallRemove, firewallStatus, firewallUpdate } from "./commands/firewall";
 import { historyLog, historyUndo } from "./commands/history";
 import { sync } from "./commands/sync";
 import { edge, edgeAdd, edgeRemove } from "./commands/edge";
 import { network, networkAdd, networkRemove } from "./commands/network";
 import { keygen, setup } from "./commands/setup";
-import {
-  sitesEnv,
-  sitesSecret,
-  sitesInfo,
-  sitesList,
-  sitesLogs,
-  sitesRemove,
-  sitesAdopt,
-  sitesRestart,
-  releaseRemove,
-  sitesRollback,
-  sitesStart,
-  sitesStop,
-  sitesTunnel,
-  tunnelsList,
-} from "./commands/sites";
+import { sitesInfo, sitesList, sitesLogs, sitesRemove, sitesAdopt, sitesRestart, releaseRemove, sitesRollback, sitesStart, sitesStop } from "./commands/sites";
+import { sitesEnv, sitesSecret } from "./commands/env";
+import { sitesTunnel, tunnelsList } from "./commands/tunnels";
 import { diskCmd, statsCmd } from "./commands/stats";
 import { certsCmd, checkCmd, trafficCmd } from "./commands/traffic";
 import { pruneCmd, rebootCmd } from "./commands/manage";

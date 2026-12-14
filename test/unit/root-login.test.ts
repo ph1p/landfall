@@ -13,7 +13,7 @@ process.env.LANDFALL_CONFIG_DIR = dir;
 process.env.LANDFALL_SSH_CONFIG = join(dir, "ssh");
 const { CONFIG_PATH, loadConfig } = await import("../../src/core/lib/config");
 const { sameMachineLogins } = await import("../../src/core/ssh/sshconfig");
-const { serverConfig } = await import("../../src/cli/commands/server");
+const { serverConfig } = await import("../../src/cli/commands/server-config");
 
 const SSH = `Host vps
   HostName 203.0.113.7

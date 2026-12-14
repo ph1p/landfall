@@ -15,7 +15,8 @@ process.env.LANDFALL_CONFIG_DIR = dir;
 process.env.LANDFALL_SSH_CONFIG = join(dir, "ssh");
 const { CONFIG_PATH, updateConfig, loadConfig, patchServer, useServer, forgetServer } = await import("../../src/core/lib/config");
 const { config } = await import("../../src/cli/commands/config");
-const { serverAdd, serverConfig, serverDomain } = await import("../../src/cli/commands/server");
+const { serverAdd } = await import("../../src/cli/commands/server");
+const { serverConfig, serverDomain } = await import("../../src/cli/commands/server-config");
 const { ensureKeyLogin } = await import("../../src/core/ssh/login");
 const term = await import("../../src/core/lib/term");
 

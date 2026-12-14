@@ -46,12 +46,12 @@ runs on Node 22.4+, so do not use runtime APIs newer than that in `src/core` or 
 | `src/core/server/` | one server as a whole: facts, system, security, firewall, users, updates, stats, prune, inventory |
 | `src/core/tenants/` | tenant logins: who is one (`login.ts`), their rights and invites (`policy.ts`), the state (`tenants.ts`), the scripts that change them (`scripts.ts`) |
 | `src/core/site/` | one site on a server: compose analysis, releases, site status, hooks, volumes, domains |
-| `src/core/deploy/` | getting code to a server: sources, git, local builds, framework detection, CI, autodeploy |
+| `src/core/deploy/` | getting code to a server: sources, git, local builds, framework detection (`runtimes/`: one file per language), CI, autodeploy |
 | `src/core/traefik/` | the proxy: Traefik config, traffic and access logs, redirects, strict TLS |
 | `src/core/views/` | read models that `--json` prints and the web UI reads: views, dashboard, infra graph |
 | `src/core/plugins/` | the plugin contract and loader |
 | `src/core/ssh/ssh.ts` | `runScript` (bash over ssh), `shq` (shell quoting), file writes, uploads |
-| `src/core/ssh/templates.ts` | remote shell: `PRELUDE` helpers, paths (`ROOT`, `SITES`, `TRAEFIK_DIR`), small shared scripts |
+| `src/core/ssh/templates.ts` | remote shell: `PRELUDE` helpers, the server stamp; re-exports `layout.ts` (paths: `ROOT`, `SITES`, `TRAEFIK_DIR`), `proxy-shell.ts` (Traefik and fail2ban web shell), `probes.ts` (read-only checks) |
 | `src/core/server/bootstrap.ts` | the setup scripts: `BOOTSTRAP`, the read-only `PROBE`, sshd hardening, the compose plugin |
 | `src/core/traefik/compose.ts` | Traefik's compose file (`traefikCompose`) and the YAML and label quoting |
 | `src/core/ssh/journal.ts` | parse the server journal, plan `lf undo` |
