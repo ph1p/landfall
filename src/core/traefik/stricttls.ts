@@ -3,7 +3,7 @@ import { posix } from "node:path";
 import tls from "node:tls";
 import { managed } from "../lib/confgen";
 import { isSeq, parse, parseDocument } from "yaml";
-import { appendItems, commandOf, composeTarget, composeUp, recreateProxy, rewriteCompose, setting, type ComposeTarget, type ProxyCompose } from "./accesslog";
+import { appendItems, commandOf, composeTarget, proxyUp, recreateProxy, rewriteCompose, setting, type ComposeTarget, type ProxyCompose } from "./accesslog";
 import type { Server } from "../lib/config";
 import { shq } from "../lib/quote";
 import { runScript, writeFileCmd } from "../ssh/ssh";
@@ -205,7 +205,7 @@ export function planStrictTls(p: ProxyCompose, prov: FileProvider, dir: DynamicD
 /** Writes or removes landfall's sniStrict file, adds the file provider to the compose file if planned, reloads Traefik. */
 export async function writeStrictTls(server: Server, plan: StrictTlsPlan) {
   const restart = `docker restart ${shq(plan.container)} >/dev/null`;
-  const up = plan.reload === "recreate" ? `${composeUp(plan)} && f2b_web_refresh` : plan.reload === "restart" ? restart : "";
+  const up = plan.reload === "recreate" ? proxyUp(plan) : plan.reload === "restart" ? restart : "";
   const what = plan.on
     ? `traefik ${plan.container} refuses unknown hosts (${plan.path})`
     : `traefik ${plan.container} answers unknown hosts again (${plan.path})`;

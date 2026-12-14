@@ -280,10 +280,13 @@ export function planAccessLog(p: ProxyCompose, on = true): AccessLogPlan | { err
 }
 
 /** Shell: recreate the proxy's compose service, with sudo when the compose file is not readable. */
-export const composeUp = (p: Omit<ComposeTarget, "sha256" | "text" | "container">) => {
+const composeUp = (p: Omit<ComposeTarget, "sha256" | "text" | "container">) => {
   const args = `-p ${shq(p.project)} --project-directory ${shq(p.dir)} -f ${shq(p.file)} up -d ${shq(p.service)}`;
   return `if [ -r ${shq(p.file)} ]; then dc ${args}; else $SUDO docker compose ${args}; fi`;
 };
+
+/** Shell: recreate the proxy from its compose file; fail2ban's web jails follow its new log. */
+export const proxyUp = (p: Omit<ComposeTarget, "sha256" | "text" | "container">) => `${composeUp(p)} && f2b_web_refresh`;
 
 /** Shell: recreate the proxy from its compose file and wait until it runs; fail2ban's web jails follow its new log. */
 export const recreateProxy = (p: Omit<ComposeTarget, "sha256" | "text">) => `log ${shq(`recreating ${p.container}`)}
@@ -306,7 +309,7 @@ export async function writeAccessLog(server: Server, plan: AccessLogPlan) {
     server,
     `${PRELUDE}
 ${rewriteCompose(plan)}
-record ${shq(`turned ${plan.on ? "on the JSON" : "off the"} access log of traefik ${plan.container} (${plan.file})`)} "$u"${shq(` && ${composeUp(plan)} && f2b_web_refresh`)}
+record ${shq(`turned ${plan.on ? "on the JSON" : "off the"} access log of traefik ${plan.container} (${plan.file})`)} "$u"${shq(` && ${proxyUp(plan)}`)}
 ${recreateProxy(plan)}
 ${plan.on ? "" : `[ ! -e ${F2B_WEB_JAIL} ] || log "warning: fail2ban's web jails read this access log and now ban nobody: lf fail2ban web off turns them off"`}`,
   );

@@ -135,7 +135,7 @@ export async function webStatus(ctx: PluginContext, admin?: string): Promise<{ s
 }
 
 // Ends the undo of web on and web off: the jails follow the running Traefik again, fail2ban reads them.
-const UNDO_TAIL = "f2b_web_refresh; \\$SUDO fail2ban-client reload >/dev/null";
+const UNDO_TAIL = "f2b_reload";
 
 // Writes the filters and the jails, keeps a tuning (50- files) except the flood jail's when it goes, reloads.
 // A config fail2ban refuses is put back before anything is journaled.
@@ -148,8 +148,8 @@ ${writeFileCmd(FILTER_FLOOD_FILE, FILTER_FLOOD)}
 # shellcheck disable=SC2086
 f2b_web_write "$F2B_FLOOD" $F2B_IGNORE
 [ "$F2B_FLOOD" = 1 ] || _as /etc/fail2ban/jail.d rm -f ${TUNE_FLOOD_FILE}
-if ! { $SUDO fail2ban-client reload >/dev/null 2>&1 && $SUDO fail2ban-client status landfall-http >/dev/null 2>&1; }; then
-  eval "$undo"; $SUDO fail2ban-client reload >/dev/null 2>&1 || true
+if ! { f2b_reload 2>/dev/null && $SUDO fail2ban-client status landfall-http >/dev/null 2>&1; }; then
+  eval "$undo"; f2b_reload 2>/dev/null || true
   echo "fail2ban did not take the web jails; nothing changed (see: journalctl -u fail2ban, or /var/log/fail2ban.log)" >&2; exit 1
 fi
 record "fail2ban web jails on$([ "$F2B_FLOOD" = 1 ] && echo ' (with floods)' || true)" "$undo ${UNDO_TAIL}"
@@ -163,7 +163,7 @@ for f in ${WEB_FILES.join(" ")}; do
   _as "$(dirname "$f")" rm -f "$f"
 done
 [ -n "$undo" ] || { echo "already off"; exit 0; }
-$SUDO fail2ban-client reload >/dev/null
+f2b_reload
 record "fail2ban web jails off" "$undo ${UNDO_TAIL}"
 `;
 

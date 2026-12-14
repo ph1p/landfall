@@ -249,26 +249,24 @@ _as() { if [ -w "$1" ]; then shift; "$@"; else shift; $SUDO "$@"; fi; }
 # _put <file> [mode|keep]: stdin to <file>, mode 644 unless given. A temp file, then mv: readers never see half a file,
 # a root-owned one is replaced too, and a secret is never readable by others (mktemp makes the temp file 600).
 # keep: an existing file keeps its mode and owner (sshd_config is 600 on some systems, sudoers 440); a new one gets 644.
-_put() {
-  local d t m=644 o=""
-  [ $# -lt 2 ] || m=$2
-  d=$(dirname "$1")
-  if [ "$m" = keep ]; then
-    m=644
-    if _as "$d" test -e "$1"; then
-      # GNU stat on servers; the BSD form lets the unit tests run this on macOS.
-      o=$(_as "$d" stat -c '%a %u:%g' "$1" 2>/dev/null || _as "$d" stat -f '%Lp %u:%g' "$1") || return 1
-      read -r m o <<EOF
-$o
-EOF
-    fi
+# The body of _put, one sh run under one sudo: a sudo per step would log each one and ask the policy each time.
+# GNU stat on servers; the BSD form lets the unit tests run it on macOS.
+_PUT_SH='m=$2 o=""
+if [ "$m" = keep ]; then
+  m=644
+  if [ -e "$1" ]; then
+    m=$(stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1") && o=$(stat -c %u:%g "$1" 2>/dev/null || stat -f %u:%g "$1") || exit 1
   fi
-  t=$(_as "$d" mktemp "$d/.$(basename "$1").XXXXXX") || return 1
-  { _as "$d" tee "$t" >/dev/null && _as "$d" chmod "$m" "$t" \
-    && { [ -z "$o" ] || _as "$d" chown "$o" "$t"; } && _as "$d" mv -f "$t" "$1"; } \
-    || { _as "$d" rm -f "$t"; return 1; }
-  # SELinux: the temp file got the folder's label, which is not always the file's own.
-  ! command -v restorecon >/dev/null 2>&1 || _as "$d" restorecon "$1" 2>/dev/null || true
+fi
+t=$(mktemp "$(dirname "$1")/.$(basename "$1").XXXXXX") || exit 1
+# A bind-mounted file (/etc/hostname in a container) cannot be renamed over: it is written in place instead.
+{ cat > "$t" && chmod "$m" "$t" && { [ -z "$o" ] || chown "$o" "$t"; } \
+  && { mv -f "$t" "$1" 2>/dev/null || { cat "$t" > "$1" && rm -f "$t"; }; }; } || { rm -f "$t"; exit 1; }
+# SELinux: the temp file got the label of the folder, which is not always the one of the file.
+! command -v restorecon >/dev/null 2>&1 || restorecon "$1" 2>/dev/null || true'
+_put() {
+  [ $# -ge 2 ] || set -- "$1" 644
+  _as "$(dirname "$1")" sh -c "$_PUT_SH" sh "$1" "$2"
 }
 # saved <file>: back the file up, print the shell that puts it back (or removes it if it was new).
 saved() {

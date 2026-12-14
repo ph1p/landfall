@@ -127,7 +127,7 @@ if [ -n "$missing" ]; then
   log "installing base packages:$missing"
   pkg_install $missing
   case " $missing " in *" fail2ban "*)
-    { svc enable fail2ban && svc start fail2ban; } >/dev/null 2>&1 || log "could not start fail2ban (systemctl status fail2ban)" ;;
+    f2b_start >/dev/null 2>&1 || log "could not start fail2ban (systemctl status fail2ban)" ;;
   esac
   record "installed packages$missing"
 fi

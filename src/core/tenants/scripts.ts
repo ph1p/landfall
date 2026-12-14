@@ -23,6 +23,8 @@ const APPARMOR_PROFILE = lines(
   "}",
 );
 /** User managers may limit cpu, memory and tasks: the tenant limits need it. */
+/** The tenant's rootless dockerd: published ports through rootlesskit's builtin driver. */
+const ROOTLESS_DROPIN = ini(managed("lf tenant add"), { Service: { Environment: "DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER=builtin" } }, "=");
 const DELEGATE = ini(managed("lf tenant add; lf tenant off removes it"), { Service: { Delegate: "cpu cpuset io memory pids" } }, "=");
 
 // Shared by scripts and undo shells: an undo runs with nothing but the PRELUDE.
@@ -253,7 +255,7 @@ user_up "$U"
 runuser -u "$U" -- sh -c 'umask 077; c=$1/.config; mkdir -p "$c/docker" "$c/systemd/user/docker.service.d"
 ${USER_PUT}
 printf "{\n  \"data-root\": \"%s/docker\",\n  \"ip\": \"127.0.0.1\"\n}\n" "$2" | put "$c/docker/daemon.json"
-printf "[Service]\nEnvironment=DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER=builtin\n" | put "$c/systemd/user/docker.service.d/landfall.conf"' sh "$H" "$TROOT"
+printf "%s" "$3" | put "$c/systemd/user/docker.service.d/landfall.conf"' sh "$H" "$TROOT" ${shq(ROOTLESS_DROPIN)}
 [ -f "$H/.config/systemd/user/docker.service" ] || as_user "$U" dockerd-rootless-setuptool.sh install >&2
 as_user "$U" docker context use rootless >/dev/null
 as_user "$U" systemctl --user daemon-reload

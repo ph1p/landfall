@@ -348,7 +348,9 @@ export async function serviceAction(s: Server, verb: "restart" | "start" | "stop
   if (!UNIT.test(unit)) fail(`not a service name: ${unit}`);
   const undo = verb === "start" ? "stop" : verb === "stop" ? "start" : "";
   const what = `${verb} service ${unit}`;
-  await runScript(s, [PRELUDE, `svc ${verb} ${shq(unit)}`, `record ${shq(what)}${undo ? ` ${shq(`svc ${undo} ${shq(unit)}`)}` : ""}`].join("\n"));
+  // fail2ban will not start with its web jails on the log of a Traefik that is gone: point them at the running one.
+  const sync = verb !== "stop" && /^fail2ban(\.service)?$/.test(unit) ? "f2b_web_sync || true" : "";
+  await runScript(s, [PRELUDE, sync, `svc ${verb} ${shq(unit)}`, `record ${shq(what)}${undo ? ` ${shq(`svc ${undo} ${shq(unit)}`)}` : ""}`].join("\n"));
 }
 
 /** Shell that prints a service's last lines: journald, else OpenRC's usual log files. */
@@ -404,8 +406,9 @@ export const removeSwap = (s: Server) => runScript(s, PRELUDE + REMOVE_SWAP);
 
 export const HOSTNAME = /^(?=.{1,63}$)[a-z0-9]([a-z0-9-]*[a-z0-9])?$/i;
 
+// An if, not a || b && c: set -e ignores a failure inside such a list, and the command would report success.
 const SET_HOSTNAME = (v: string) =>
-  `$SUDO hostnamectl set-hostname ${shq(v)} 2>/dev/null || { printf '%s\\n' ${shq(v)} | _put /etc/hostname keep && $SUDO hostname ${shq(v)}; }`;
+  `if ! $SUDO hostnamectl set-hostname ${shq(v)} 2>/dev/null; then printf '%s\\n' ${shq(v)} | _put /etc/hostname keep; $SUDO hostname ${shq(v)}; fi`;
 
 export async function setHostname(s: Server, old: string, name: string) {
   if (!HOSTNAME.test(name)) fail(`not a host name: ${name} (letters, digits and -, up to 63)`);

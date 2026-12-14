@@ -166,9 +166,11 @@ lf fail2ban web off                              # remove the web jails
 
 The jails read Traefik's Docker log file, which changes when Traefik is recreated.
 landfall rewrites the jails whenever it recreates Traefik (`lf traefik setup`, `lf traefik access-log`, `lf traefik strict-tls`, `lf update`, `lf tenant`).
+It also rewrites them before it starts or reloads fail2ban (`lf harden`, `lf fail2ban config`, `lf services start fail2ban`, `lf services restart fail2ban`).
+A jail on a log that is gone keeps fail2ban from starting.
 That needs root or passwordless sudo; without it the command warns.
 `lf fail2ban web` then says the jails read an old log. Run `lf fail2ban web on` to fix it.
-Do the same after you recreate Traefik by hand.
+After you recreate Traefik by hand, run `lf services restart fail2ban`.
 
 `lf traffic <site>` shows each client's 4xx answers beside its requests: who is close to a ban.
 In the web UI, the fail2ban panel turns the web jails on, changes their settings, and removes them (`lf fail2ban web off`).

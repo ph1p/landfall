@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -395,7 +395,7 @@ describe("fail2ban", () => {
       "/etc/fail2ban/filter.d/landfall-traefik.conf",
       "/etc/fail2ban/filter.d/landfall-traefik-flood.conf",
       "f2b_web_write",
-      "fail2ban-client reload",
+      "f2b_reload",
       "record ",
     ];
     // Each step after the one before it (the paths also appear earlier, in the list saved backs up).
@@ -446,12 +446,32 @@ describe("fail2ban", () => {
     expect(remove("sshd")).toBeUndefined();
   });
 
-  test("f2b_web_refresh follows a recreated Traefik, and does nothing without the web jails", () => {
-    const fn = PRELUDE.slice(PRELUDE.indexOf("f2b_web_refresh() {"));
+  test("f2b_web_sync does nothing without the web jails", () => {
+    const fn = PRELUDE.slice(PRELUDE.indexOf("f2b_web_sync() {"));
     expect(fn.split("\n")[1]).toContain("[ -e /etc/fail2ban/jail.d/40-landfall-http.local ]");
-    expect(fn.split("\n")[1]).toContain("return 0");
-    // A stopped fail2ban (one whose old jail kept it from starting) gets the new file, not a failed reload.
-    expect(fn).toContain("{ ! $SUDO fail2ban-client ping >/dev/null 2>&1 || $SUDO fail2ban-client reload >/dev/null 2>&1; }");
+    expect(fn.split("\n")[1]).toContain("return 1");
+  });
+
+  // Run for real with fail2ban, svc and f2b_web_sync stubbed: every start and reload points the jails at the running
+  // Traefik first, and a stopped fail2ban (one whose old jail kept it from starting) is not reloaded.
+  test.each([
+    ["f2b_web_refresh", "0", "0", "sync reload"],
+    ["f2b_web_refresh", "0", "1", "sync"],
+    ["f2b_web_refresh", "1", "0", "nosync"],
+    ["f2b_reload", "1", "0", "nosync reload"],
+    ["f2b_start", "1", "1", "nosync enable restart"],
+  ])("%s with sync=%s ping=%s: %s", (fn, sync, ping, want) => {
+    const sh = `${PRELUDE}
+SUDO=""
+set -euo pipefail
+# The stubs write to fd 3: the helpers silence stdout and stderr of what they run.
+f2b_web_sync() { if [ ${sync} = 0 ]; then echo sync >&3; return 0; fi; echo nosync >&3; return 1; }
+fail2ban-client() { case "$1" in ping) return ${ping} ;; *) echo "$1" >&3 ;; esac; }
+svc() { echo "$1" >&3; }
+${fn} 3>&1 >/dev/null 2>&1`;
+    const r = spawnSync("bash", ["-c", sh], { encoding: "utf8" });
+    expect(r.status).toBe(0);
+    expect(r.stdout.trim().split("\n").join(" ")).toBe(want);
   });
 });
 

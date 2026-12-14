@@ -295,12 +295,13 @@ if [ "$H_FAIL2BAN" = 1 ]; then
     printf '%s' ${shq(F2B_SSHD_JOURNAL)} | _put $jail
     record "fail2ban reads sshd's log from the journal" "\$SUDO rm -f $jail"
   fi
-  # A Traefik recreated outside landfall leaves the web jails on a log that is gone, and fail2ban will not start.
+  # A Traefik recreated outside landfall leaves the web jails on a log that is gone: a running fail2ban reloads them,
+  # a stopped one would not start (f2b_start points them at the running Traefik first).
   f2b_web_refresh
   if ! $SUDO fail2ban-client ping >/dev/null 2>&1; then
     log "starting fail2ban"
     # restart: a running fail2ban that does not answer gets the jail written above.
-    { svc enable fail2ban; svc restart fail2ban; } >/dev/null 2>&1 || true
+    f2b_start >/dev/null 2>&1 || true
     up=0; for _ in 1 2 3 4 5 6; do $SUDO fail2ban-client ping >/dev/null 2>&1 && { up=1; break; }; sleep 1; done
     if [ $up = 1 ]; then record "started fail2ban" 'svc stop fail2ban; svc disable fail2ban'
     else echo "fail2ban did not start; see: lf services logs fail2ban" >&2; exit 1; fi
