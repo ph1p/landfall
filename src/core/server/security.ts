@@ -392,7 +392,7 @@ if [ "$H_UPDATES" = 1 ]; then
           undo=$(saved $f)
           if grep -q '^[[:space:]]*apply_updates' $f 2>/dev/null; then $SUDO sed -i 's/^[[:space:]]*apply_updates.*/apply_updates = yes/' $f
           elif grep -q '^\[commands\]' $f 2>/dev/null; then $SUDO sed -i '/^\[commands\]/a apply_updates = yes' $f
-          else { $SUDO cat $f 2>/dev/null || true; printf '[commands]\napply_updates = yes\n'; } | _put $f keep; fi
+          else add_line $f '[commands]' 'apply_updates = yes'; fi
           record "automatic updates install, not only download" "$undo"
         fi
         t=dnf5-automatic.timer; systemctl cat $t >/dev/null 2>&1 || t=dnf-automatic.timer

@@ -1,10 +1,10 @@
 // The config files landfall writes: one header line, and the text formats they share. No node: imports.
 
-/**
- * The first line of every config file landfall writes: who owns it and how to change it.
- * OWN_TRAEFIK and the tenant scripts look for "managed by landfall": keep those words.
- */
-export const managed = (how: string) => `# managed by landfall — ${how}`;
+/** The words the ownership checks (OWN_TRAEFIK, the tenant scripts) look for in a file landfall wrote. */
+export const MANAGED_MARK = "managed by landfall";
+
+/** The first line of every config file landfall writes: who owns it and how to change it. */
+export const managed = (how: string) => `# ${MANAGED_MARK} — ${how}`;
 
 type Value = string | number | boolean;
 
@@ -16,14 +16,14 @@ function line(key: string, value: Value, sep: string): string {
 }
 
 /**
- * An INI-style file (systemd units, fail2ban jails, wg-quick): the header, then `[section]` and `key<sep>value` lines.
- * The section "" holds keys before any section. An array repeats the key (systemd's Environment=); undefined leaves it out.
+ * An INI-style file (systemd units, fail2ban jails): the header, then `[section]` and `key<sep>value` lines.
+ * The section "" holds keys before any section.
  */
-export function ini(head: string, sections: Record<string, Record<string, Value | Value[] | undefined>>, sep = " = "): string {
+export function ini(head: string, sections: Record<string, Record<string, Value>>, sep = " = "): string {
   const out = [head];
   for (const [name, keys] of Object.entries(sections)) {
     if (name) out.push(`${out.length > 1 ? "\n" : ""}[${name}]`);
-    for (const [k, v] of Object.entries(keys)) for (const x of v === undefined ? [] : Array.isArray(v) ? v : [v]) out.push(line(k, x, sep));
+    for (const [k, v] of Object.entries(keys)) out.push(line(k, v, sep));
   }
   return `${out.join("\n")}\n`;
 }

@@ -49,6 +49,12 @@ _set_migration() {
   [ $# -lt 2 ] || record "landfall migration $1: $2" "_set_migration $prev"
 }`;
 
+/**
+ * put <file>: write stdin to the file through a temporary file and a rename, as the user running it (sh, no sudo).
+ * For files in a user's home, where root must not write. No single quotes: it goes inside sh -c '...'.
+ */
+export const USER_PUT = String.raw`put() { t=$(mktemp "$(dirname "$1")/.$(basename "$1").XXXXXX") && cat > "$t" && mv -f "$t" "$1" || { rm -f "$t"; exit 1; }; }`;
+
 /** Shared shell helpers prepended to every remote script. */
 export const PRELUDE = String.raw`
 # useradd, visudo, gpasswd and friends live in sbin, which a non-root PATH often lacks.
@@ -250,13 +256,16 @@ _put() {
   if [ "$m" = keep ]; then
     m=644
     if _as "$d" test -e "$1"; then
-      m=$(_as "$d" stat -c %a "$1" 2>/dev/null || _as "$d" stat -f %Lp "$1") || return 1
-      o=$(_as "$d" stat -c %u:%g "$1" 2>/dev/null || _as "$d" stat -f %u:%g "$1") || return 1
+      # GNU stat on servers; the BSD form lets the unit tests run this on macOS.
+      o=$(_as "$d" stat -c '%a %u:%g' "$1" 2>/dev/null || _as "$d" stat -f '%Lp %u:%g' "$1") || return 1
+      read -r m o <<EOF
+$o
+EOF
     fi
   fi
   t=$(_as "$d" mktemp "$d/.$(basename "$1").XXXXXX") || return 1
   { _as "$d" tee "$t" >/dev/null && _as "$d" chmod "$m" "$t" \
-    && { [ -z "$o" ] || [ "$o" = "$(id -u):$(id -g)" ] || _as "$d" chown "$o" "$t"; } && _as "$d" mv -f "$t" "$1"; } \
+    && { [ -z "$o" ] || _as "$d" chown "$o" "$t"; } && _as "$d" mv -f "$t" "$1"; } \
     || { _as "$d" rm -f "$t"; return 1; }
   # SELinux: the temp file got the folder's label, which is not always the file's own.
   ! command -v restorecon >/dev/null 2>&1 || _as "$d" restorecon "$1" 2>/dev/null || true
@@ -277,6 +286,11 @@ restore_file() { # restore_file <backup> <file>
   # Gone = an earlier undo already put it back and failed later on (retrying must get past it), or it was pruned.
   _as "$d" test -e "$1" || { log "backup $1 is gone (already restored, or older than the last ${KEEP_BACKUPS}), $2 left as is"; return 0; }
   _as "$d" cp -p "$1" "$2" && _as "$d" rm -f "$1"
+}
+add_line() { # add_line <file> <line>...: append the lines, keeping the file's owner and mode
+  local f=$1
+  shift
+  { $SUDO cat "$f" 2>/dev/null || true; printf '%s\n' "$@"; } | _put "$f" keep
 }
 drop_line() { # drop_line <file> <line>: remove an exact line, keeping the file's owner and mode
   $SUDO test -e "$1" || return 0
@@ -319,8 +333,9 @@ key_drop() {
   h=$(home_of "$1")
   [ -n "$h" ] || return 0
   as_owner "$1" "$_KEY_SH"'[ -e "$f" ] || exit 0
-t=$(grep -vxF -- "$2" "$f" || true); n=$(mktemp "$d/.authorized_keys.XXXXXX")
-{ [ -z "$t" ] || printf "%s\n" "$t"; } > "$n" && mv -f "$n" "$f" || { rm -f "$n"; exit 1; }' "$h" "$2"
+${USER_PUT}
+t=$(grep -vxF -- "$2" "$f" || true)
+{ [ -z "$t" ] || printf "%s\n" "$t"; } | put "$f"' "$h" "$2"
 }
 # key_has <user> <key line>: whether the line is in the user's authorized_keys.
 key_has() {

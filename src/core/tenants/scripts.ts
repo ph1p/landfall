@@ -1,7 +1,7 @@
 // The scripts that change tenants: add, domains, limits, rights, stop/start, off and purge. Each returns a Job for asRoot.
-import { ini, lines, managed } from "../lib/confgen";
+import { ini, lines, managed, MANAGED_MARK } from "../lib/confgen";
 import { shq } from "../lib/quote";
-import { NETWORK, PRELUDE, ROOT, SITES, TENANTS, TENANTS_STATE as STATE_FILE, TRAEFIK_DIR } from "../ssh/templates";
+import { NETWORK, PRELUDE, USER_PUT, ROOT, SITES, TENANTS, TENANTS_STATE as STATE_FILE, TRAEFIK_DIR } from "../ssh/templates";
 import { TUNNEL_AUTH_FILE, TUNNEL_AUTH_SH, TUNNEL_LOCKED, TUNNEL_PASSWORD } from "../traefik/compose";
 import { cleanRights, rightsText, type Rights } from "./policy";
 import { checkLimits, routeYaml, tenantJson, type Job, type Limits, type TenantFile, type TenantsState } from "./tenants";
@@ -126,7 +126,7 @@ const SERVERWIDE = String.raw`
 [ -d /run/systemd/system ] || { log "tenants need systemd"; exit 1; }
 [ "$(stat -fc %T /sys/fs/cgroup)" = cgroup2fs ] || { log "tenants need cgroup v2"; exit 1; }
 command -v runuser >/dev/null 2>&1 || { log "runuser is missing (util-linux)"; exit 1; }
-grep -qs "managed by landfall" ${COMPOSE} || { log "the central Traefik is not landfall's own: run lf traefik setup first"; exit 1; }
+grep -qs "${MANAGED_MARK}" ${COMPOSE} || { log "the central Traefik is not landfall's own: run lf traefik setup first"; exit 1; }
 docker inspect traefik >/dev/null 2>&1 || { log "the central traefik container is not running"; exit 1; }
 PM=$(pkg_mgr)
 case "$PM" in apt-get|dnf) ;; *) log "tenants need apt or dnf: Docker's rootless extras come from download.docker.com"; exit 1 ;; esac
@@ -251,7 +251,7 @@ for d in docker sites traefik traefik/letsencrypt traefik/dynamic; do install -d
 loginctl enable-linger "$U"
 user_up "$U"
 runuser -u "$U" -- sh -c 'umask 077; c=$1/.config; mkdir -p "$c/docker" "$c/systemd/user/docker.service.d"
-put() { t=$(mktemp "$1.XXXXXX") && cat > "$t" && mv -f "$t" "$1" || { rm -f "$t"; exit 1; }; }
+${USER_PUT}
 printf "{\n  \"data-root\": \"%s/docker\",\n  \"ip\": \"127.0.0.1\"\n}\n" "$2" | put "$c/docker/daemon.json"
 printf "[Service]\nEnvironment=DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER=builtin\n" | put "$c/systemd/user/docker.service.d/landfall.conf"' sh "$H" "$TROOT"
 [ -f "$H/.config/systemd/user/docker.service" ] || as_user "$U" dockerd-rootless-setuptool.sh install >&2

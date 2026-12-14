@@ -11,9 +11,9 @@ describe("config files", () => {
     expect(TLS_FILE.startsWith("# managed by landfall — ")).toBe(true);
   });
 
-  test("ini: sections, repeated keys, keys before any section, the separator", () => {
-    expect(ini(managed("x"), { "": { a: 1 }, sshd: { backend: "systemd", skip: undefined }, Service: { Environment: ["A=1", "B=2"] } })).toBe(
-      "# managed by landfall — x\na = 1\n\n[sshd]\nbackend = systemd\n\n[Service]\nEnvironment = A=1\nEnvironment = B=2\n",
+  test("ini: sections, keys before any section, the separator", () => {
+    expect(ini(managed("x"), { "": { a: 1 }, sshd: { backend: "systemd" }, Service: { Environment: "A=1" } })).toBe(
+      "# managed by landfall — x\na = 1\n\n[sshd]\nbackend = systemd\n\n[Service]\nEnvironment = A=1\n",
     );
     expect(ini("# h", { Service: { Delegate: "cpu memory" } }, "=")).toBe("# h\n[Service]\nDelegate=cpu memory\n");
     expect(lines("# h", "a", "b")).toBe("# h\na\nb\n");

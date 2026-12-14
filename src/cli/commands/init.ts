@@ -150,10 +150,10 @@ function adopt(root: string, file: string, a: NonNullable<ReturnType<typeof dete
     for (const w of a.warnings) warn(w);
     return;
   }
-  fs.writeFileSync(join(root, file), r.compose);
+  writeAtomic(join(root, file), r.compose);
   showDiff(file, before, r.compose);
   if (r.moved.length) {
-    fs.writeFileSync(join(root, overFile), r.override);
+    writeAtomic(join(root, overFile), r.override);
     showDiff(overFile, overBefore ?? "", r.override);
   }
   const at = relative(process.cwd(), root) || ".";

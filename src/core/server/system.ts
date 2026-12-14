@@ -385,7 +385,7 @@ if ! mk; then
 fi
 record "created ${mb} MB swap at /swapfile" '$SUDO swapoff /swapfile 2>/dev/null; $SUDO rm -f /swapfile'
 if ! grep -qxF '${FSTAB}' /etc/fstab 2>/dev/null; then
-  { $SUDO cat /etc/fstab 2>/dev/null || true; printf '%s\n' '${FSTAB}'; } | _put /etc/fstab keep
+  add_line /etc/fstab '${FSTAB}'
   record "added /swapfile to /etc/fstab" "drop_line /etc/fstab '${FSTAB}'"
 fi
 `;
