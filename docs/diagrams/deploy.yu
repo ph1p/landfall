@@ -1,5 +1,5 @@
 // What `lf deploy` makes of a folder, in README.md and docs/pages/index.md.
-// Render with `pnpm docs:diagrams`; edit visually with `pnpm dlx yuhwa edit docs/diagrams/deploy.yuhwa`.
+// Render with `pnpm docs:diagrams`; edit visually with `pnpm dlx yuhwa edit docs/diagrams/deploy.yu`.
 title: What `lf deploy` makes of a folder
 subtitle: landfall checks these in order; the first match wins
 direction: right

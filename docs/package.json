@@ -5,15 +5,15 @@
   "scripts": {
     "dev": "vocs dev",
     "build": "vocs build",
-    "diagrams": "for f in diagrams/*.yuhwa; do n=$(basename $f .yuhwa); yuhwa render $f -o public/$n.svg && yuhwa render $f --theme midnight -o public/$n-dark.svg || exit 1; done"
+    "diagrams": "for f in diagrams/*.yu; do n=$(basename $f .yu); yuhwa render $f -o public/$n.svg && yuhwa render $f --theme midnight -o public/$n-dark.svg || exit 1; done"
   },
   "devDependencies": {
     "@svgr/core": "^8.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "vite": "^8.4.1",
+    "vite": "^8.4.3",
     "vocs": "2.14.1",
     "waku": "1.0.0-rc.5",
-    "yuhwa": "^1.7.0"
+    "yuhwa": "^2.1.1"
   }
 }

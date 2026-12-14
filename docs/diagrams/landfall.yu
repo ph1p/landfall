@@ -1,5 +1,5 @@
 // The overview image in README.md and docs/pages/index.md.
-// Render with `pnpm docs:diagrams`; edit visually with `pnpm dlx yuhwa edit docs/diagrams/landfall.yuhwa`.
+// Render with `pnpm docs:diagrams`; edit visually with `pnpm dlx yuhwa edit docs/diagrams/landfall.yu`.
 title: Bare server to HTTPS in **two commands**
 subtitle: One CLI sets up Linux servers over ssh and deploys Docker Compose sites behind Traefik, with your domains and automatic certificates.
 direction: right
