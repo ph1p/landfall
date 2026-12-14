@@ -190,7 +190,7 @@ if [ ! -f ${STATE_FILE} ]; then
     cp -p ${COMPOSE} ${COMPOSE_BEFORE}
     [ ! -f ${TRAEFIK_DIR}/.landfall.sha256 ] || cp -p ${TRAEFIK_DIR}/.landfall.sha256 ${COMPOSE_BEFORE}.sha256
     undo="$(saved ${COMPOSE}); $(saved ${TRAEFIK_DIR}/.landfall.sha256); traefik_up --force-recreate"
-    printf '%s' "$TRAEFIK_HOST" > ${COMPOSE}
+    printf '%s' "$TRAEFIK_HOST" | _put ${COMPOSE} keep
     [ ! -f ${TRAEFIK_DIR}/.landfall.sha256 ] || (cd ${TRAEFIK_DIR} && sha256sum docker-compose.yml > .landfall.sha256)
     traefik_up --force-recreate
     record "central Traefik on the host network, its dashboard tunnel behind a password" "$undo"
@@ -237,8 +237,9 @@ for d in docker sites traefik traefik/letsencrypt traefik/dynamic; do install -d
 loginctl enable-linger "$U"
 user_up "$U"
 runuser -u "$U" -- sh -c 'umask 077; c=$1/.config; mkdir -p "$c/docker" "$c/systemd/user/docker.service.d"
-printf "{\n  \"data-root\": \"%s/docker\",\n  \"ip\": \"127.0.0.1\"\n}\n" "$2" > "$c/docker/daemon.json"
-printf "[Service]\nEnvironment=DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER=builtin\n" > "$c/systemd/user/docker.service.d/landfall.conf"' sh "$H" "$TROOT"
+put() { t=$(mktemp "$1.XXXXXX") && cat > "$t" && mv -f "$t" "$1" || { rm -f "$t"; exit 1; }; }
+printf "{\n  \"data-root\": \"%s/docker\",\n  \"ip\": \"127.0.0.1\"\n}\n" "$2" | put "$c/docker/daemon.json"
+printf "[Service]\nEnvironment=DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER=builtin\n" | put "$c/systemd/user/docker.service.d/landfall.conf"' sh "$H" "$TROOT"
 [ -f "$H/.config/systemd/user/docker.service" ] || as_user "$U" dockerd-rootless-setuptool.sh install >&2
 as_user "$U" docker context use rootless >/dev/null
 as_user "$U" systemctl --user daemon-reload

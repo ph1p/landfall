@@ -411,12 +411,12 @@ sshd_dropin() {
   if [ "$($SUDO cat "$file" 2>/dev/null || true)" != "$want" ]; then
     $SUDO install -d /etc/ssh/sshd_config.d
     back=$(saved "$file")
-    printf '%s\n' "$want" | $SUDO tee "$file" >/dev/null
+    printf '%s\n' "$want" | _put "$file" keep
   fi
   if ! grep -qE '^\s*Include\s+/etc/ssh/sshd_config.d' /etc/ssh/sshd_config; then
     if [ -n "$back" ]; then back="$back; "; fi
     back="$back$(saved /etc/ssh/sshd_config)"
-    printf 'Include /etc/ssh/sshd_config.d/*.conf\n%s' "$($SUDO cat /etc/ssh/sshd_config)" | $SUDO tee /etc/ssh/sshd_config >/dev/null
+    printf 'Include /etc/ssh/sshd_config.d/*.conf\n%s' "$($SUDO cat /etc/ssh/sshd_config)" | _put /etc/ssh/sshd_config keep
   fi
   [ -n "$back" ] || return 0
   log "$what"
@@ -455,14 +455,26 @@ record() {
 }
 # Run as $SUDO only when <dir> is not writable: deploy users own ${ROOT} and need no sudo.
 _as() { if [ -w "$1" ]; then shift; "$@"; else shift; $SUDO "$@"; fi; }
-# _put <file> [mode]: stdin to <file>, mode 644 unless given. A temp file, then mv: readers never see half a file,
+# _put <file> [mode|keep]: stdin to <file>, mode 644 unless given. A temp file, then mv: readers never see half a file,
 # a root-owned one is replaced too, and a secret is never readable by others (mktemp makes the temp file 600).
+# keep: an existing file keeps its mode and owner (sshd_config is 600 on some systems, sudoers 440); a new one gets 644.
 _put() {
-  local d t m=644
+  local d t m=644 o=""
   [ $# -lt 2 ] || m=$2
   d=$(dirname "$1")
+  if [ "$m" = keep ]; then
+    m=644
+    if _as "$d" test -e "$1"; then
+      m=$(_as "$d" stat -c %a "$1" 2>/dev/null || _as "$d" stat -f %Lp "$1") || return 1
+      o=$(_as "$d" stat -c %u:%g "$1" 2>/dev/null || _as "$d" stat -f %u:%g "$1") || return 1
+    fi
+  fi
   t=$(_as "$d" mktemp "$d/.$(basename "$1").XXXXXX") || return 1
-  { _as "$d" tee "$t" >/dev/null && _as "$d" chmod "$m" "$t" && _as "$d" mv -f "$t" "$1"; } || { _as "$d" rm -f "$t"; return 1; }
+  { _as "$d" tee "$t" >/dev/null && _as "$d" chmod "$m" "$t" \
+    && { [ -z "$o" ] || [ "$o" = "$(id -u):$(id -g)" ] || _as "$d" chown "$o" "$t"; } && _as "$d" mv -f "$t" "$1"; } \
+    || { _as "$d" rm -f "$t"; return 1; }
+  # SELinux: the temp file got the folder's label, which is not always the file's own.
+  ! command -v restorecon >/dev/null 2>&1 || _as "$d" restorecon "$1" 2>/dev/null || true
 }
 # saved <file>: back the file up, print the shell that puts it back (or removes it if it was new).
 saved() {
@@ -487,7 +499,7 @@ drop_line() { # drop_line <file> <line>: remove an exact line, keeping the file'
   # point it at another file.
   [ "$($SUDO readlink -f -- "$1")" = "$1" ] || { log "$1 is reached through a symlink; landfall does not write through it"; return 1; }
   t=$($SUDO grep -vxF -- "$2" "$1" || true)
-  { [ -z "$t" ] || printf '%s\n' "$t"; } | $SUDO tee "$1" >/dev/null
+  { [ -z "$t" ] || printf '%s\n' "$t"; } | _put "$1" keep
 }
 # as_owner <user> <bash script> [args]: runs the script as <user>, with $1.. set to the args. For files in a home the
 # user controls: written with the user's rights, a symlink there cannot point root at another file.
@@ -522,8 +534,8 @@ key_drop() {
   h=$(home_of "$1")
   [ -n "$h" ] || return 0
   as_owner "$1" "$_KEY_SH"'[ -e "$f" ] || exit 0
-t=$(grep -vxF -- "$2" "$f" || true)
-{ [ -z "$t" ] || printf "%s\n" "$t"; } > "$f"' "$h" "$2"
+t=$(grep -vxF -- "$2" "$f" || true); n=$(mktemp "$d/.authorized_keys.XXXXXX")
+{ [ -z "$t" ] || printf "%s\n" "$t"; } > "$n" && mv -f "$n" "$f" || { rm -f "$n"; exit 1; }' "$h" "$2"
 }
 # key_has <user> <key line>: whether the line is in the user's authorized_keys.
 key_has() {

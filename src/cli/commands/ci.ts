@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { defineCommand } from "../cmd";
 import { ciKeyScript, ciPlan, ciServers, ciView, knownHosts, type CiPlan } from "../../core/deploy/ci";
-import { configDir, resolveServer } from "../../core/lib/config";
+import { configDir, resolveServer, writeAtomic } from "../../core/lib/config";
 import { PROJECT_FILE } from "../../core/lib/project";
 import { FORGES, loggedIn } from "../../core/deploy/forge";
 import { onStop } from "../../core/lib/job";
@@ -126,7 +126,7 @@ them, it writes the values to files for you to add. Commit and push the file.`,
 
     const target = join(p.root, p.file);
     fs.mkdirSync(dirname(target), { recursive: true });
-    fs.writeFileSync(target, p.yaml);
+    writeAtomic(target, p.yaml);
     ok(`wrote ${p.file}`);
     if (p.include) info(`your .gitlab-ci.yml needs it: ${c.bold(p.include.replace(/\n\s*/g, " "))}`);
     info(`commit and push it: git add ${p.here}${p.untracked ? ` ${PROJECT_FILE}` : ""} && git commit -m "ci: deploy with landfall" && git push`);

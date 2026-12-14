@@ -385,7 +385,7 @@ if ! mk; then
 fi
 record "created ${mb} MB swap at /swapfile" '$SUDO swapoff /swapfile 2>/dev/null; $SUDO rm -f /swapfile'
 if ! grep -qxF '${FSTAB}' /etc/fstab 2>/dev/null; then
-  printf '%s\n' '${FSTAB}' | $SUDO tee -a /etc/fstab >/dev/null
+  { $SUDO cat /etc/fstab 2>/dev/null || true; printf '%s\n' '${FSTAB}'; } | _put /etc/fstab keep
   record "added /swapfile to /etc/fstab" "drop_line /etc/fstab '${FSTAB}'"
 fi
 `;
@@ -405,7 +405,7 @@ export const removeSwap = (s: Server) => runScript(s, PRELUDE + REMOVE_SWAP);
 export const HOSTNAME = /^(?=.{1,63}$)[a-z0-9]([a-z0-9-]*[a-z0-9])?$/i;
 
 const SET_HOSTNAME = (v: string) =>
-  `$SUDO hostnamectl set-hostname ${shq(v)} 2>/dev/null || { printf '%s\\n' ${shq(v)} | $SUDO tee /etc/hostname >/dev/null && $SUDO hostname ${shq(v)}; }`;
+  `$SUDO hostnamectl set-hostname ${shq(v)} 2>/dev/null || { printf '%s\\n' ${shq(v)} | _put /etc/hostname keep && $SUDO hostname ${shq(v)}; }`;
 
 export async function setHostname(s: Server, old: string, name: string) {
   if (!HOSTNAME.test(name)) fail(`not a host name: ${name} (letters, digits and -, up to 63)`);
@@ -426,7 +426,7 @@ export async function setHostname(s: Server, old: string, name: string) {
 export const TIMEZONE = /^[A-Za-z0-9_+-]+(\/[A-Za-z0-9_+-]+)*$/;
 
 const SET_TZ = (tz: string) =>
-  `$SUDO timedatectl set-timezone ${shq(tz)} 2>/dev/null || { $SUDO ln -sf /usr/share/zoneinfo/${shq(tz)} /etc/localtime && printf '%s\\n' ${shq(tz)} | $SUDO tee /etc/timezone >/dev/null; }`;
+  `$SUDO timedatectl set-timezone ${shq(tz)} 2>/dev/null || { $SUDO ln -sf /usr/share/zoneinfo/${shq(tz)} /etc/localtime && printf '%s\\n' ${shq(tz)} | _put /etc/timezone keep; }`;
 
 export async function setTimezone(s: Server, old: string, tz: string) {
   if (!TIMEZONE.test(tz)) fail(`not a time zone: ${tz} (e.g. Europe/Berlin, UTC)`);

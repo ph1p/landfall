@@ -209,14 +209,15 @@ ${
 }${writeFileCmd("dynamic/landfall.yml", TLS_FILE)}
 # The dashboard tunnel arrives from the gateway of the network (bridge mode): only it may use the tunnel entrypoint.
 gw=$(docker network inspect ${NETWORK} -f '{{range .IPAM.Config}}{{.Gateway}} {{end}}' 2>/dev/null | tr ' ' '\\n' | grep -m1 '[.]' || true)
-printf 'LANDFALL_GATEWAY=%s\\n' "\${gw:-127.0.0.1}" > .env
+{ printf 'LANDFALL_GATEWAY=%s\\n' "\${gw:-127.0.0.1}"
 ${
   tenant
     ? `sub=$(docker network inspect ${NETWORK} -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' 2>/dev/null | tr ' ' '\\n' | grep -m1 '[.]' || true)
-printf 'LANDFALL_SUBNET=%s\\n' "\${sub:-127.0.0.1/32}" >> .env
+printf 'LANDFALL_SUBNET=%s\\n' "\${sub:-127.0.0.1/32}"
 `
     : ""
-}${tunnelAuth ? TUNNEL_AUTH_SH : ""}if [ -e docker-compose.yml ]; then
+}} | _put .env
+${tunnelAuth ? TUNNEL_AUTH_SH : ""}if [ -e docker-compose.yml ]; then
   ${writeFileCmd(".docker-compose.yml.new", compose)}
   # .landfall.sha256: what landfall wrote last. A different file was edited by hand.
   if [ -f .landfall.sha256 ] && ! sha256sum -c --status .landfall.sha256 2>/dev/null && ! cmp -s .docker-compose.yml.new docker-compose.yml && [ -z "${o.force ? "1" : ""}" ]; then

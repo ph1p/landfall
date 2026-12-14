@@ -97,7 +97,7 @@ old=$($SUDO cat "$f" 2>/dev/null || true)
 get() { printf '%s\n' "$old" | sed -n "s/^$1[[:space:]]*=[[:space:]]*//p" | tail -1; }
 bt=\${F2B_BANTIME:-$(get bantime)}; ft=\${F2B_FINDTIME:-$(get findtime)}; mr=\${F2B_MAXRETRY:-$(get maxretry)}
 undo=$(saved "$f")
-{ printf '[%s]\n' "$F2B_JAIL"; [ -z "$bt" ] || echo "bantime = $bt"; [ -z "$ft" ] || echo "findtime = $ft"; [ -z "$mr" ] || echo "maxretry = $mr"; } | $SUDO tee "$f" >/dev/null
+{ printf '[%s]\n' "$F2B_JAIL"; [ -z "$bt" ] || echo "bantime = $bt"; [ -z "$ft" ] || echo "findtime = $ft"; [ -z "$mr" ] || echo "maxretry = $mr"; } | _put "$f" keep
 $SUDO fail2ban-client reload >/dev/null
 record "fail2ban jail $F2B_JAIL: bantime \${bt:-default}, findtime \${ft:-default}, maxretry \${mr:-default}" "$undo; \$SUDO fail2ban-client reload >/dev/null"
 `.replace(/\\\$\{/g, "${");

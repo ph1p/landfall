@@ -282,7 +282,7 @@ if [ "$H_FAIL2BAN" = 1 ]; then
   # Debian 12 logs to the journal only: the sshd jail's /var/log/auth.log never appears and fail2ban will not start.
   jail=/etc/fail2ban/jail.d/00-landfall.local
   if [ ! -e /var/log/auth.log ] && [ ! -e /var/log/secure ] && [ -d /run/systemd/system ] && [ ! -e $jail ]; then
-    printf '[sshd]\nbackend = systemd\n' | $SUDO tee $jail >/dev/null
+    printf '[sshd]\nbackend = systemd\n' | _put $jail
     record "fail2ban reads sshd's log from the journal" "\$SUDO rm -f $jail"
   fi
   # A Traefik recreated outside landfall leaves the web jails on a log that is gone, and fail2ban will not start.
@@ -312,7 +312,7 @@ ${KERNEL_PROC}
 KEYS
     $SUDO install -d /etc/sysctl.d
     undo=$(saved ${SYSCTL_CONF})
-    printf '%s\n' "$want" | $SUDO tee ${SYSCTL_CONF} >/dev/null
+    printf '%s\n' "$want" | _put ${SYSCTL_CONF}
     record "kernel settings in ${SYSCTL_CONF}" "$undo; \$SUDO sysctl -q -w$prev >/dev/null 2>&1 || true"
   fi
   # A container, or a kernel without IPv6, cannot set every key: the file still applies at boot where it can.
@@ -351,7 +351,7 @@ if [ "$H_UPDATES" = 1 ]; then
         log "turning on automatic security updates"
         f=/etc/apt/apt.conf.d/20auto-upgrades
         undo=$(saved $f)
-        printf '%s\n' 'APT::Periodic::Update-Package-Lists "1";' 'APT::Periodic::Unattended-Upgrade "1";' | $SUDO tee $f >/dev/null
+        printf '%s\n' 'APT::Periodic::Update-Package-Lists "1";' 'APT::Periodic::Unattended-Upgrade "1";' | _put $f keep
         record "turned on automatic security updates" "$undo"
       fi ;;
     apk)
@@ -360,7 +360,7 @@ if [ "$H_UPDATES" = 1 ]; then
         # A stable Alpine branch only gets fixes, so upgrading all of it is what apt's security updates do.
         f=/etc/periodic/daily/landfall-upgrade
         if [ ! -e $f ]; then
-          printf '#!/bin/sh\napk upgrade --no-cache --quiet\n' | $SUDO tee $f >/dev/null && $SUDO chmod 755 $f
+          printf '#!/bin/sh\napk upgrade --no-cache --quiet\n' | _put $f 755
           record "turned on automatic updates" "\$SUDO rm -f $f"
         fi
         if ! pidof crond >/dev/null; then
@@ -382,7 +382,7 @@ if [ "$H_UPDATES" = 1 ]; then
           undo=$(saved $f)
           if grep -q '^[[:space:]]*apply_updates' $f 2>/dev/null; then $SUDO sed -i 's/^[[:space:]]*apply_updates.*/apply_updates = yes/' $f
           elif grep -q '^\[commands\]' $f 2>/dev/null; then $SUDO sed -i '/^\[commands\]/a apply_updates = yes' $f
-          else printf '[commands]\napply_updates = yes\n' | $SUDO tee -a $f >/dev/null; fi
+          else { $SUDO cat $f 2>/dev/null || true; printf '[commands]\napply_updates = yes\n'; } | _put $f keep; fi
           record "automatic updates install, not only download" "$undo"
         fi
         t=dnf5-automatic.timer; systemctl cat $t >/dev/null 2>&1 || t=dnf-automatic.timer

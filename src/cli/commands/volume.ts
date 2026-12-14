@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { parse } from "yaml";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { defineCommand, serverOpt } from "../cmd";
-import { checkInt, expandHome, type Server } from "../../core/lib/config";
+import { checkInt, expandHome, type Server, writeAtomic } from "../../core/lib/config";
 import { loadProject, PROJECT_FILE, projectGroup, saveProject } from "../../core/lib/project";
 import { GROUP_VOLUME_FIX } from "../../core/site/compose-config";
 import { addVolumeMount, CONTAINER_PATH, removeVolumeMount, volumeName } from "../../core/site/compose-edit";
@@ -352,7 +352,7 @@ an app, Dockerfile or image keeps the path in .landfall.json. Redeploy to apply.
       const service = m?.[1] ?? (services.length === 1 ? services[0] : fail(`which service? lf volume add <service>:${path} (${services.join(", ")})`));
       const file = join(d.path, d.compose!);
       const { compose, key } = addVolumeMount(fs.readFileSync(file, "utf8"), service, path, o.as, o.local);
-      fs.writeFileSync(file, compose);
+      writeAtomic(file, compose);
       ok(`${d.compose}: ${service} keeps ${path} in volume ${key}${per}`);
       const doc = copies && parse(compose);
       if (doc && !doc.services?.[service]?.["x-landfall"]?.server && !doc.volumes?.[key]?.["x-landfall"]?.local)
@@ -424,7 +424,7 @@ function unmount(d: ReturnType<typeof detectProject>, key: string, service?: str
     const file = join(d.path, d.compose!);
     const { compose, from } = removeVolumeMount(fs.readFileSync(file, "utf8"), key, service);
     if (!from.length) return false;
-    fs.writeFileSync(file, compose);
+    writeAtomic(file, compose);
     ok(`${d.compose}: ${from.join(", ")} no longer mount${from.length === 1 ? "s" : ""} ${key}`);
     return true;
   }

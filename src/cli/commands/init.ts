@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { defineCommand, serverOpt } from "../cmd";
-import { checkInt } from "../../core/lib/config";
+import { checkInt, writeAtomic } from "../../core/lib/config";
 import { loadProject } from "../../core/lib/project";
 import { adoptCompose, volumeName } from "../../core/site/compose-edit";
 import { currentRelease } from "../../core/site/meta";
@@ -207,7 +207,7 @@ there, and lf deploy goes on as before.`,
     if (before === text) return ok(`${EJECT_FILE} is up to date`);
     showDiff(EJECT_FILE, before ?? "", text);
     if (!(await confirm(before === undefined ? `Write ${EJECT_FILE}?` : `Overwrite ${EJECT_FILE}?`))) return;
-    fs.writeFileSync(path, text);
+    writeAtomic(path, text);
     ok(`wrote ${EJECT_FILE} from release ${release.id} of ${site}`);
     info(`run it:  docker compose -f ${file} -f ${EJECT_FILE} up -d`);
     info(

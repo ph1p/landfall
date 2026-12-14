@@ -565,7 +565,7 @@ test("the first tenant checks the central compose file before any change, then w
   const check = s.indexOf(`printf '%s' "$TRAEFIK_BRIDGE" | cmp -s -`);
   expect(check).toBeGreaterThan(-1);
   expect(check).toBeLessThan(s.indexOf("write_state\n"));
-  expect(s).toContain(`printf '%s' "$TRAEFIK_HOST" > /opt/landfall/traefik/docker-compose.yml`);
+  expect(s).toContain(`printf '%s' "$TRAEFIK_HOST" | _put /opt/landfall/traefik/docker-compose.yml`);
   expect(scripts.add.env).toMatchObject({ TRAEFIK_BRIDGE: "bridge\n", TRAEFIK_HOST: "host\n", TRAEFIK_OPEN: "open\n" });
 });
 
@@ -577,7 +577,7 @@ test("the first tenant puts a password on the dashboard tunnel before the compos
   expect(s).toContain(`if [ "$ST_HN" = false ] || printf '%s' "$TRAEFIK_OPEN" | cmp -s - /opt/landfall/traefik/docker-compose.yml; then`);
   const auth = s.indexOf(`record "set a password on traefik's dashboard tunnel"`);
   expect(auth).toBeGreaterThan(s.indexOf("write_state\n"));
-  expect(auth).toBeLessThan(s.indexOf(`printf '%s' "$TRAEFIK_HOST" >`));
+  expect(auth).toBeLessThan(s.indexOf(`printf '%s' "$TRAEFIK_HOST" | _put`));
   expect(s).toContain("printf '%s\\n' \"$TUNNEL_PW\" | _put /opt/landfall/traefik/tunnel.password 600");
 });
 

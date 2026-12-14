@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { defineCommand, logOpts, paintStatus, removal, serverOpt, splitAssignments } from "../cmd";
 import { serverTarget, siteTarget, siteTargets } from "../target";
-import { checkInt, resolveServer, type Server } from "../../core/lib/config";
+import { checkInt, resolveServer, type Server, writeAtomic } from "../../core/lib/config";
 import { loadProject, projectEdge } from "../../core/lib/project";
 import { COMPOSE_FILES, OVERRIDE_FILES, secretUsers } from "../../core/site/compose-config";
 import { currentRelease, gitLabel, projectName, SECRET_NAME, SECRETS_DIR, type SiteMeta } from "../../core/site/meta";
@@ -387,7 +387,7 @@ export const sitesEnv = defineCommand({
       if (o.pull === "-") return void process.stdout.write(env);
       if (o.pull) {
         await confirmOverwrite(o.pull, "pick another file");
-        fs.writeFileSync(o.pull, env, { mode: 0o600 });
+        writeAtomic(o.pull, env, 0o600);
         fs.chmodSync(o.pull, 0o600);
         return ok(`wrote ${envEntries(env).length} variables of ${site} to ${o.pull}`);
       }

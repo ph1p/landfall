@@ -119,8 +119,7 @@ if ! command -v wg-quick >/dev/null 2>&1; then
 fi
 $SUDO install -d -m 700 ${DIR}
 if ! $SUDO test -s ${key}; then
-  $SUDO install -m 600 /dev/null ${key}
-  wg genkey | $SUDO tee ${key} >/dev/null
+  wg genkey | _put ${key} 600
   record ${shq(`network ${name}: made a key`)} '$SUDO rm -f '${shq(key)}
 fi
 $SUDO cat ${key} | wg pubkey`;
