@@ -22,7 +22,10 @@ export function App() {
       <Nav />
       <Pick />
       <main
-        className={cx("@container min-w-0", S.map ? "overflow-hidden" : "overflow-auto px-8 pt-7 pb-12 max-[760px]:px-4 max-[760px]:pt-4 max-[760px]:pb-10")}
+        className={cx(
+          "@container relative min-w-0",
+          S.map ? "overflow-hidden" : "overflow-auto px-8 pt-7 pb-12 max-[760px]:px-4 max-[760px]:pt-4 max-[760px]:pb-10",
+        )}
       >
         <Main />
       </main>

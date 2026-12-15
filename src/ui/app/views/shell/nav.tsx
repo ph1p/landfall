@@ -114,7 +114,7 @@ export function Nav() {
     );
   };
   return (
-    <nav className="border-r border-line bg-bg overflow-auto flex flex-col max-[760px]:hidden">
+    <nav className="relative border-r border-line bg-bg overflow-auto flex flex-col max-[760px]:hidden">
       <div className="sticky top-0 z-1 bg-bg flex gap-1.5 px-3 pt-3.5 pb-2">
         <input
           type="search"
