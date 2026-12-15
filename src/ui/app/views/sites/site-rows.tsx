@@ -3,7 +3,7 @@ import { S, ago, render, sv, tilde } from "../../lib/store";
 import type { SiteMeta, SiteStatus } from "../../lib/types";
 import { run, TunnelBtn, tunnelFor } from "../../lib/jobs";
 import { go, groupHref } from "../../lib/api";
-import { ACTS, Badge, Btn, BtnGroup, HIDE, Kv, MONO, NAME, SHOW, cx, Icon } from "../../ui/kit";
+import { ACTS, Badge, Btn, HIDE, Kv, MONO, NAME, SHOW, cx, Icon } from "../../ui/kit";
 import { MenuBtn } from "../../ui/menu";
 import { DomainChip, siteSettings } from "../domains";
 import { HookList } from "../hooks";
@@ -88,32 +88,20 @@ export function SiteRows({ n, site }: { n: string; site: SiteStatus }) {
           Edit
         </Btn>
       )}
-      <BtnGroup label={`Containers of ${name}`}>
-        <Btn cls="sm" title={`Follow the logs of all its services (lf logs ${name} -f)`} on={() => run(["logs", name, ...sv(n), "-f"])}>
-          <Icon name="logs" />
-          <span className={TIGHT}>Logs</span>
-        </Btn>
-        <Btn cls="sm" title={`Restart its containers, a moment offline (lf restart ${name})`} on={() => run(["restart", name, ...sv(n)])}>
-          <Icon name="restart" />
-          <span className={TIGHT}>Restart</span>
-        </Btn>
-        {up ? (
-          <Btn cls="sm hover:text-bad" title={`Stop its containers (lf stop ${name})`} on={stop}>
-            <Icon name="stop" />
-            <span className={TIGHT}>Stop</span>
-          </Btn>
-        ) : (
-          <Btn cls="sm" title={`Start its containers (lf start ${name})`} on={() => run(["start", name, ...sv(n)])}>
-            <Icon name="start" />
-            <span className={TIGHT}>Start</span>
-          </Btn>
-        )}
-      </BtnGroup>
+      <Btn cls="sm" title={`Follow the logs of all its services (lf logs ${name} -f)`} on={() => run(["logs", name, ...sv(n), "-f"])}>
+        <Icon name="logs" />
+        <span className={TIGHT}>Logs</span>
+      </Btn>
       <MenuBtn
         title={`More for ${name}`}
         cls="sm ghost"
         dots
         items={[
+          { label: "Restart", hint: `lf restart ${name}`, title: "Restart its containers, a moment offline", run: () => run(["restart", name, ...sv(n)]) },
+          up
+            ? { label: "Stop…", hint: `lf stop ${name}`, title: "Stop its containers: the site goes offline", run: stop }
+            : { label: "Start", hint: `lf start ${name}`, title: "Start its containers", run: () => run(["start", name, ...sv(n)]) },
+          "-",
           managed &&
             older.length > 0 && {
               label: "Roll back",
@@ -364,66 +352,76 @@ export function SiteRows({ n, site }: { n: string; site: SiteStatus }) {
       ))}
     </>
   );
+  // Kind and how many of its services run: under the deploy age, or beside it on a phone.
+  const upCount = services.filter((x) => isUp(x.status)).length;
+  const what = (
+    <div
+      className={cx("text-sm", many && upCount < services.length ? "text-warn" : "faint")}
+      title={services.map((x) => `${x.service}: ${x.status.toLowerCase()}`).join("\n")}
+    >
+      {kind}
+      {many && (upCount < services.length ? ` · ${upCount} of ${services.length} up` : ` · ${services.length} services`)}
+    </div>
+  );
   return (
     <>
       <tr className="cursor-pointer hover:[&>td]:bg-hover" onClick={toggle}>
         <td>
-          <div className={NAME}>
-            <StatusDot status={status} />
-            <button
-              type="button"
-              className="border-0 bg-transparent shadow-none px-1 py-0.5 -ml-1 inline-flex items-center gap-1 text-inherit font-semibold hover:bg-transparent hover:underline"
-              aria-expanded={open}
-              onClick={(e) => (e.stopPropagation(), toggle())}
-            >
-              <b>{name}</b>{" "}
-              {open ? <ChevronDown className="size-3.5 text-faint" aria-hidden="true" /> : <ChevronRight className="size-3.5 text-faint" aria-hidden="true" />}
-            </button>
-            {!!m.auth?.length && (
-              <span className="ml-1 text-dim" title="password protected" role="img" aria-label="password protected">
-                <Lock className="size-3" aria-hidden="true" />
-              </span>
-            )}
-            {group && (
-              <a
-                href={groupHref(name)}
-                className="ml-1 no-underline"
-                title={`${name} runs on ${group.servers.join(", ")} (.landfall.json's servers): open the group`}
-                onClick={(e) => e.stopPropagation()}
+          {/* Narrow: name, deploy age and the actions share one line, wrapping on a phone; the domains go under it. */}
+          <div className="narrow:flex narrow:flex-wrap narrow:items-center narrow:gap-x-3 narrow:gap-y-1.5">
+            <div className={NAME}>
+              <StatusDot status={status} />
+              <button
+                type="button"
+                className="border-0 bg-transparent shadow-none px-1 py-0.5 -ml-1 inline-flex items-center gap-1 text-inherit font-semibold hover:bg-transparent hover:underline"
+                aria-expanded={open}
+                onClick={(e) => (e.stopPropagation(), toggle())}
               >
-                <Badge>group · {group.servers.length} servers</Badge>
-              </a>
-            )}
+                <b>{name}</b>{" "}
+                {open ? (
+                  <ChevronDown className="size-3.5 text-faint" aria-hidden="true" />
+                ) : (
+                  <ChevronRight className="size-3.5 text-faint" aria-hidden="true" />
+                )}
+              </button>
+              {!!m.auth?.length && (
+                <span className="ml-1 text-dim" title="password protected" role="img" aria-label="password protected">
+                  <Lock className="size-3" aria-hidden="true" />
+                </span>
+              )}
+              {group && (
+                <a
+                  href={groupHref(name)}
+                  className="ml-1 no-underline"
+                  title={`${name} runs on ${group.servers.join(", ")} (.landfall.json's servers): open the group`}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <Badge>group · {group.servers.length} servers</Badge>
+                </a>
+              )}
+            </div>
+            <div className={cx(SHOW, "gap-1.5 text-sm dim whitespace-nowrap")}>
+              {cur && <span>{ago(cur.at)} ·</span>}
+              {what}
+            </div>
+            {/* In their own narrow column the actions would stack one per line. */}
+            <div className={cx(SHOW, "ml-auto @max-[480px]:ml-0 @max-[480px]:basis-full")}>{acts}</div>
           </div>
-          <div className={cx(CHIPS, SHOW, "mt-1")}>{where}</div>
-          {/* On a phone the actions go under the name: in their own narrow column they stack one per line. */}
-          <div className={cx(SHOW, "mt-2 [&>div]:justify-start!")}>{acts}</div>
+          <div className={cx(CHIPS, SHOW, "mt-1.5")}>{where}</div>
         </td>
         <td className={HIDE}>
           <div className={CHIPS}>{where}</div>
         </td>
-        <td className={HIDE}>
-          <Badge title={services.map((x) => x.service).join(", ")}>{kind}</Badge>
-          {many &&
-            (() => {
-              const up = services.filter((x) => isUp(x.status)).length;
-              return (
-                <span
-                  className={cx("block mt-1 text-sm", up < services.length ? "text-warn" : "faint")}
-                  title={services.map((x) => `${x.service}: ${x.status.toLowerCase()}`).join("\n")}
-                >
-                  {up < services.length ? `${up} of ${services.length} up` : `${services.length} services`}
-                </span>
-              );
-            })()}
+        <td className={cx(HIDE, "whitespace-nowrap")}>
+          <div className="dim">{cur ? ago(cur.at) : m.adopted ? "adopted" : ""}</div>
+          {what}
         </td>
-        <td className={cx(HIDE, "dim")}>{cur ? ago(cur.at) : ""}</td>
         {/* One line: wrapped, the ⋯ menu would sit alone under the buttons. */}
         <td className={cx(ACTS, HIDE, "[&>div]:flex-nowrap")}>{acts}</td>
       </tr>
       {open && (
         <tr>
-          <td colSpan={5} className="bg-[color-mix(in_srgb,var(--hover)_60%,transparent)]">
+          <td colSpan={4} className="bg-[color-mix(in_srgb,var(--hover)_60%,transparent)]">
             {detail}
           </td>
         </tr>

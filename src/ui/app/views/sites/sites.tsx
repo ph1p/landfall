@@ -115,9 +115,8 @@ export function SitesView({ n, o }: { n: string; o: Overview }) {
         <Table
           head={
             <>
-              <th>Site</th>
+              <th className="narrow:sr-only">Site</th>
               <th className={HIDE}>Domains</th>
-              <th className={HIDE}>Kind</th>
               <th className={HIDE}>Deployed</th>
               <th className={HIDE}>
                 <span className={SR}>Actions</span>
