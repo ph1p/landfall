@@ -18,23 +18,23 @@ laptop "~/shop" [frame: terminal your laptop] {
   {green | ✓} *certificate issued*
 }
 
-browser "shop.example.com" [frame: browser shop.example.com, green] {
+browser "Visitors" [frame: browser https://shop.example.com, green] {
   Your shop, live
 }
 
 group vps "vps · no agent installed" [indigo, meta: /opt/landfall] {
   firewall "Firewall" [caps: true, meta: lf firewall] {
-    ufw 22 · 80 · 443 || [[green: fail2ban]]
+    ufw 22 · 80 · 443 || {chip, green | fail2ban}
   }
   traefik "Traefik" [hexagon, indigo, sub: "Let's Encrypt · HTTP/3"]
   shop "shop.example.com" .site [meta: compose] {
-    [[web :3000]] [[postgres]]
+    {chip | web :3000} {chip | postgres}
   }
   blog "blog.example.com" .site [meta: static] {
-    [[nginx:alpine]]
+    {chip | nginx:alpine}
   }
   api "api.example.com" .site [meta: Dockerfile] {
-    [[app :8080]]
+    {chip | app :8080}
   }
   journal "Journal · every run" [caps: true, meta: lf undo] {
     #3 14:52 || deploy shop
@@ -45,21 +45,9 @@ group vps "vps · no agent installed" [indigo, meta: /opt/landfall] {
 
 vps2 "vps2" [indigo, dashed, sub: "same release"]
 
-laptop -> firewall: "ssh, one script per run" [thick]
-browser -> firewall: HTTPS :443 [flow]
+laptop => firewall: "ssh, one script per run"
+browser --> firewall: HTTPS :443
 firewall -> traefik
 traefik -> shop, blog, api
-firewall -> journal: [opacity: 0]
-api -> vps2: group [dashed]
-
-layout {
-  laptop at 37 46
-  browser at 67 324
-  firewall at 477 175
-  traefik at 779 123
-  shop at 1073 101
-  blog at 1084 221
-  api at 1076 329
-  journal at 751 226
-  vps2 at 1382 243
-}
+firewall -> journal: records [dotted]
+api --> vps2: group
