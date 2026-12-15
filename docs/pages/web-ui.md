@@ -46,8 +46,8 @@ lf -> browser: "output, live" [dashed]
 | Groups      | one entry per site that runs on several servers (`#group/<site>`): `lf sites info -s <servers>`, `deploy -s <servers>`, `sync`, `restart`, `rollback`, `stop`, `start`, `check`, `edge`. See [Groups in the web UI](group-ui.md) |
 | Map         | every server and what runs on it, as connected nodes; adds a server, a site or a domain, and deploys a dropped project (see below) |
 | Server menu | `lf server info`, `server use`, `reboot`, `server rm`, `server uninstall` |
-| Sites       | `lf ls`, `sites info`, `deploy`, `rollback`, `release rm`, `logs`, `restart`/`stop`/`start`, `env`, `secret`, `domains`, `auth`, `tunnel`, `scale`, `weight`, `sites rm`. A site's menu runs `lf check <site>`, `lf stats <site>`, and opens its traffic |
-| Stats       | `lf stats` (new sample every 5s while open), `lf disk` on request, Clean up… (`lf prune`) |
+| Sites       | `lf ls`, `sites info`, `deploy`, `rollback`, `release rm`, `logs`, `restart`/`stop`/`start`, `env`, `secret`, `domains`, `auth`, `tunnel`, `scale`, `weight`, `sites rm`. A site's ⋯ menu holds restart, stop/start and rollback, runs `lf check <site>`, `lf stats <site>`, and opens its traffic |
+| Stats       | `lf stats` (new sample every 5s while open; containers grouped by site or compose project, groups over 3 folded), `lf disk` on request with "Free up space" tips (Clean up… runs `lf prune`, Remove… runs `lf release rm --keep 2`), read-only finders (`lf ssh -- du/find`) |
 | Traffic     | `lf traffic --since 1h/24h/7d`, `lf certs`; a site's `lf traffic <site>`. The Sites tab shows failing requests of the last 24h and whether each domain answers over HTTPS |
 | Traefik     | `lf traefik status` (routes), `traefik logs`, `traefik restart`, `traefik use`, `traefik access-log on/off/clear` (Traffic tab, "Access log"), `traefik setup --no-access-log` (Settings), `traefik rm` |
 | Updates     | `lf updates`, `lf update` |

@@ -1,16 +1,17 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { svText, S, http, plural, render, sv, errorMessage, isTenant } from "../lib/store";
-import type { DiskUsage, PrunePlan } from "../lib/types";
+import type { ContainerStats, DiskUsage, PrunePlan } from "../lib/types";
 import { STATS_LOG, fetchInto, load } from "../lib/api";
 import { run } from "../lib/jobs";
-import { dialog } from "../ui/dialog";
+import { confirmDlg, dialog } from "../ui/dialog";
+import { DISK_FINDERS, diskTips, type DiskTip } from "../../../core/server/disk-tips";
 import { JOURNAL_KEEP, shortName, totalSize } from "../../../core/server/reclaim";
 import { pruneFlags, prunePlan } from "./prune-plan";
 import { toast } from "../ui/toast";
 import { Badge, Body, Btn, Card, CardHead, Actions, Note, Spin, Sub, Loading, pending, cx, NUM, HIDE, Table } from "../ui/kit";
 import { Zero, pct, StatusDot, isUp, size } from "./shared";
 import { cpuPct } from "../../../core/lib/format";
-import { RotateCw } from "lucide-react";
+import { ChevronDown, ChevronRight, RotateCw } from "lucide-react";
 import { GroupLink } from "./group/group";
 
 // ---- stats ---------------------------------------------------------------------
@@ -75,7 +76,6 @@ export function StatsView({ n }: { n: string }) {
   const memUsed = s.mem.total - s.mem.available;
   const swapUsed = s.mem.swapTotal - s.mem.swapFree;
   const procs = s.procs.slice(0, 8);
-  const up = (x: { status: string }) => isUp(x.status);
   return (
     <>
       <Meters>
@@ -138,52 +138,7 @@ export function StatsView({ n }: { n: string }) {
                 </>
               }
             >
-              {s.containers.map((x) => (
-                <tr key={x.name}>
-                  <td>
-                    <StatusDot status={x.status} />
-                    <span className="mono">{x.name}</span>
-                    <div className="faint">{x.image}</div>
-                  </td>
-                  <td className={HIDE}>
-                    {x.site ? (
-                      <>
-                        <b>{x.site}</b>{" "}
-                        <GroupLink n={n} site={x.site}>
-                          group
-                        </GroupLink>
-                      </>
-                    ) : (
-                      <span className="faint">{x.project || "-"}</span>
-                    )}
-                  </td>
-                  <td className={NUM}>{up(x) ? cpuPct(x.cpu) : ""}</td>
-                  <td className={NUM}>
-                    {up(x) ? (
-                      <>
-                        {size(x.mem)}
-                        {x.memLimit && x.memLimit < s.mem.total ? (
-                          <div className="faint" title="Set by mem_limit or deploy.resources in its compose file">
-                            limit {size(x.memLimit)}
-                          </div>
-                        ) : null}
-                      </>
-                    ) : (
-                      <span className="faint">{x.status}</span>
-                    )}
-                  </td>
-                  <td className={cx(NUM, HIDE)} title="since the container started">
-                    {up(x) ? (
-                      <>
-                        ↓ {size(x.net.rx)} <span className="faint">·</span> ↑ {size(x.net.tx)}
-                      </>
-                    ) : (
-                      ""
-                    )}
-                  </td>
-                  <td className={cx(NUM, HIDE)}>{x.restarts ? <Badge kind="warn">{x.restarts}</Badge> : <Zero />}</td>
-                </tr>
-              ))}
+              <ContainerRows n={n} list={s.containers} total={s.mem.total} />
             </Table>
           </Card>
         )
@@ -343,6 +298,123 @@ function pruneFlow(n: string, d: DiskUsage) {
     );
 }
 
+/** Containers of one site or compose project together: big projects fold into one summed row. */
+function ContainerRows({ n, list, total }: { n: string; list: ContainerStats[]; total: number }) {
+  const groups = new Map<string, ContainerStats[]>();
+  for (const x of list) {
+    const k = x.site || x.project || x.name;
+    groups.set(k, [...(groups.get(k) ?? []), x]);
+  }
+  return (
+    <>
+      {[...groups].map(([k, xs]) => {
+        if (xs.length === 1) return <ContainerRow key={k} n={n} x={xs[0]} total={total} />;
+        // Small projects start open, big ones folded; S.open remembers the flip.
+        const key = `ctr:${n}:${k}`;
+        const open = xs.length <= 3 !== S.open.has(key);
+        const toggle = () => (S.open.has(key) ? S.open.delete(key) : S.open.add(key), render());
+        const running = xs.filter((x) => isUp(x.status));
+        const sum = (f: (x: ContainerStats) => number) => running.reduce((a, x) => a + f(x), 0);
+        const restarts = xs.reduce((a, x) => a + x.restarts, 0);
+        const site = xs[0].site;
+        return (
+          <Fragment key={k}>
+            <tr className="cursor-pointer hover:[&>td]:bg-hover" onClick={toggle}>
+              <td>
+                <button
+                  type="button"
+                  className="border-0 bg-transparent shadow-none p-0 inline-flex items-center gap-1.5 text-inherit font-semibold hover:bg-transparent hover:underline"
+                  aria-expanded={open}
+                  onClick={(e) => (e.stopPropagation(), toggle())}
+                >
+                  {open ? (
+                    <ChevronDown className="size-3.5 text-faint" aria-hidden="true" />
+                  ) : (
+                    <ChevronRight className="size-3.5 text-faint" aria-hidden="true" />
+                  )}
+                  <span className="mono">{k}</span>
+                </button>{" "}
+                <Badge kind={running.length < xs.length ? "warn" : undefined}>
+                  {running.length < xs.length ? `${running.length} of ${xs.length} up` : xs.length}
+                </Badge>
+              </td>
+              <td className={HIDE}>
+                {site ? (
+                  <>
+                    <b>{site}</b>{" "}
+                    <GroupLink n={n} site={site}>
+                      group
+                    </GroupLink>
+                  </>
+                ) : (
+                  <span className="faint">compose project</span>
+                )}
+              </td>
+              <td className={NUM}>{cpuPct(sum((x) => x.cpu))}</td>
+              <td className={NUM}>{size(sum((x) => x.mem))}</td>
+              <td className={cx(NUM, HIDE)}>
+                ↓ {size(sum((x) => x.net.rx))} <span className="faint">·</span> ↑ {size(sum((x) => x.net.tx))}
+              </td>
+              <td className={cx(NUM, HIDE)}>{restarts ? <Badge kind="warn">{restarts}</Badge> : <Zero />}</td>
+            </tr>
+            {open && xs.map((x) => <ContainerRow key={x.name} n={n} x={x} total={total} child />)}
+          </Fragment>
+        );
+      })}
+    </>
+  );
+}
+
+function ContainerRow({ n, x, total, child }: { n: string; x: ContainerStats; total: number; child?: boolean }) {
+  const up = isUp(x.status);
+  return (
+    <tr className={child ? "[&>td]:bg-hover/40" : undefined}>
+      <td className={child ? "pl-9!" : undefined}>
+        <StatusDot status={x.status} />
+        <span className="mono">{child && x.service ? x.service : x.name}</span>
+        <div className="faint">{x.image}</div>
+      </td>
+      <td className={HIDE}>
+        {child ? null : x.site ? (
+          <>
+            <b>{x.site}</b>{" "}
+            <GroupLink n={n} site={x.site}>
+              group
+            </GroupLink>
+          </>
+        ) : (
+          <span className="faint">{x.project || "-"}</span>
+        )}
+      </td>
+      <td className={NUM}>{up ? cpuPct(x.cpu) : ""}</td>
+      <td className={NUM}>
+        {up ? (
+          <>
+            {size(x.mem)}
+            {x.memLimit && x.memLimit < total ? (
+              <div className="faint" title="Set by mem_limit or deploy.resources in its compose file">
+                limit {size(x.memLimit)}
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <span className="faint">{x.status}</span>
+        )}
+      </td>
+      <td className={cx(NUM, HIDE)} title="since the container started">
+        {up ? (
+          <>
+            ↓ {size(x.net.rx)} <span className="faint">·</span> ↑ {size(x.net.tx)}
+          </>
+        ) : (
+          ""
+        )}
+      </td>
+      <td className={cx(NUM, HIDE)}>{x.restarts ? <Badge kind="warn">{x.restarts}</Badge> : <Zero />}</td>
+    </tr>
+  );
+}
+
 const H3 = ({ children }: { children: ReactNode }) => <h3 className="mt-4 mx-4.5 mb-1.5 text-sm text-dim font-semibold">{children}</h3>;
 
 function DiskCard({ n }: { n: string }) {
@@ -412,6 +484,7 @@ function DiskCard({ n }: { n: string }) {
           </Btn>
         </>,
       )}
+      <FreeSpace n={n} d={d} />
       {d.dockerDf.length > 0 && (
         <>
           <H3>Docker</H3>
@@ -439,7 +512,7 @@ function DiskCard({ n }: { n: string }) {
                 <td>{x.name}</td>
                 <td className={NUM}>{size(x.size)}</td>
                 <td className={NUM}>
-                  {x.releases} · {size(x.releasesSize)}
+                  {size(x.releasesSize)} <span className="faint">in {plural(x.releases, "release")}</span>
                 </td>
               </tr>
             ))}
@@ -452,7 +525,9 @@ function DiskCard({ n }: { n: string }) {
           <Table cols={[["Volume"], ["Size", NUM], ["Used by", NUM]]}>
             {vols.map((x) => (
               <tr key={x.name}>
-                <td className="mono">{x.name}</td>
+                <td className="mono" title={x.name}>
+                  {shortName(x.name)}
+                </td>
                 <td className={NUM}>{size(x.size)}</td>
                 <td className={NUM}>{x.links ? plural(x.links, "container") : <Badge kind="warn">nothing</Badge>}</td>
               </tr>
@@ -483,5 +558,71 @@ function DiskCard({ n }: { n: string }) {
         <div className="h-2" />
       )}
     </Card>
+  );
+}
+
+/** What to remove, worked out from the analysis, and read-only finders for what landfall does not track. */
+function FreeSpace({ n, d }: { n: string; d: DiskUsage }) {
+  const tips = diskTips(d);
+  const act = (t: DiskTip) => {
+    if (!t.lf) return null;
+    const hint = `lf ${t.lf.join(" ")}`;
+    // prune has its own dialog with every option and the sizes: open that instead of running the flags blind.
+    if (t.lf[0] === "prune")
+      return d.docker ? (
+        <Btn cls="sm" on={() => pruneFlow(n, d)} disabled={planning.has(n)} title={hint}>
+          Clean up…
+        </Btn>
+      ) : null;
+    return (
+      <Btn
+        cls="sm"
+        title={hint}
+        on={() =>
+          confirmDlg({
+            title: `Run ${hint}?`,
+            text: "Removed releases are gone for rollback. This cannot be undone.",
+            ok: "Remove",
+            danger: true,
+            onOk: () => run([...t.lf!, ...sv(n), "-y"], { server: n, after: () => (loadDisk(n), []) }),
+          })
+        }
+      >
+        Remove…
+      </Btn>
+    );
+  };
+  return (
+    <>
+      <H3>Free up space</H3>
+      <ul className="m-0 mx-4.5 p-0 list-none grid gap-2">
+        {tips.map((t, i) => (
+          <li key={i} className="flex items-start gap-3 max-[560px]:flex-col max-[560px]:gap-1.5">
+            <span className={cx("flex-1 min-w-0", !t.lf && "text-warn")}>
+              {t.text}
+              {!!t.frees && (
+                <>
+                  {" "}
+                  <Badge kind="ok" title="About this much space comes back">
+                    ~{size(t.frees)}
+                  </Badge>
+                </>
+              )}
+              {t.lf && <span className="block faint mono text-sm mt-0.5">lf {t.lf.join(" ")}</span>}
+            </span>
+            {act(t)}
+          </li>
+        ))}
+        {!tips.length && <li className="dim">Nothing landfall tracks stands out: images, cache, volumes, logs and releases are small.</li>}
+      </ul>
+      <p className="mt-3 mx-4.5 mb-1.5 text-sm dim">Find what landfall does not track. Read-only: each prints a list in the output panel.</p>
+      <div className="mx-4.5 mb-2 flex flex-wrap gap-1.5">
+        {DISK_FINDERS.map((f) => (
+          <Btn key={f.label} cls="sm" title={`${f.title}\n${f.cmd}`} on={() => run(["ssh", n, "--", f.cmd], { server: n })}>
+            {f.label}
+          </Btn>
+        ))}
+      </div>
+    </>
   );
 }

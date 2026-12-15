@@ -5,6 +5,8 @@ import { isUp } from "../../core/site/status";
 import { bytes, duration, pct } from "../../core/lib/format";
 import { diskUsage, stats, type DiskUsage, type Stats } from "../../core/server/stats";
 import { ROOT } from "../../core/ssh/templates";
+import { DISK_FINDERS, diskTips } from "../../core/server/disk-tips";
+import { shq } from "../../core/lib/quote";
 import { c, fail, table, printJson } from "../../core/lib/term";
 
 /** A 10-cell bar, yellow from 70%, red from 90%. */
@@ -145,6 +147,12 @@ function printDisk(name: string, d: DiskUsage) {
     d.root ? "" : "sizes below root-owned folders and container logs need root or passwordless sudo: they may be missing",
   ].filter(Boolean);
   if (notes.length) console.log("\n" + notes.map((n) => c.dim(n)).join("\n"));
+  const tips = diskTips(d);
+  console.log(`\n${c.bold("Freeing space")}`);
+  for (const t of tips) console.log(`- ${t.text}${t.lf ? `\n  ${c.cyan(`lf ${t.lf.join(" ")} -s ${name}`)}` : ""}`);
+  if (!tips.length) console.log(c.dim("- nothing landfall tracks stands out"));
+  console.log(c.dim("\nWhat landfall does not track (read-only, prints a list):"));
+  for (const f of DISK_FINDERS) console.log(`- ${f.title}\n  ${c.cyan(`lf ssh ${name} -- ${shq(f.cmd)}`)}`);
 }
 
 export const diskCmd = defineCommand({

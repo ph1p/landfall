@@ -158,6 +158,24 @@ With [tenants](tenants.md), `stats` also shows each tenant's CPU and memory agai
 `stats` samples one second over ssh; nothing runs on the server between calls. One core = 100% process CPU.
 `disk` adds up folders, so a full disk takes seconds. Without root or passwordless sudo, it may miss root-owned folders and container logs.
 
+`disk` ends with tips for freeing space, biggest win first. Each tip names the command that frees it:
+
+- unused images and build cache: `lf prune`, `lf prune --all`
+- volumes no container mounts: `lf prune --volumes --dry-run` (check the list before you delete)
+- container logs and the systemd journal: `lf prune --logs`, then `lf log-limit 10m`
+- a site with many releases: `lf release rm <site> --keep 2`
+
+A disk over 85% full comes first, as a warning.
+
+Below the tips, `disk` prints read-only commands for what landfall does not track. They only list, nothing is deleted:
+
+```sh
+lf ssh prod -- 'du -xh -d 2 / | sort -rh | head -25'   # the largest folders
+```
+
+The full commands also find files over 100 MB, files over 10 MB unchanged for 180 days, and package caches.
+They use `sudo -n` when it works without a password.
+
 ### Prune
 
 ```sh
