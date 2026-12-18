@@ -4,6 +4,7 @@ import { fetchInto, load } from "../lib/api";
 import { ifOk, run } from "../lib/jobs";
 import { ACTS, Actions, Badge, Btn, Card, CardHead, Empty, HIDE, MONO, Note, PRE, SR, Sub, cx, pending, Table } from "../ui/kit";
 import { MenuBtn } from "../ui/menu";
+import { sudoDialog } from "./flows/server-dialogs";
 import { closeDialog, confirmDlg, DBTNS, DFORM, dialog, DTEXT, DTITLE, domainOk, keyError, openDialog, userNameError, words, type Values } from "../ui/dialog";
 import { bytes } from "../../../core/lib/format";
 import { copy, toast } from "../ui/toast";
@@ -224,6 +225,11 @@ function NoTenants({ n, v }: { n: string; v: Tenants }) {
       {!why && (
         <Btn cls="primary" on={() => addDlg(n, v)}>
           Add tenant
+        </Btn>
+      )}
+      {why && !f?.can?.admin && (
+        <Btn cls="primary" on={() => sudoDialog(n, `Tenants need root on ${n}.`)}>
+          Give the sudo password
         </Btn>
       )}
     </Empty>

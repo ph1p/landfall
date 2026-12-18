@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
-import { S, sv } from "../../lib/store";
+import { S, serverNamed, sv } from "../../lib/store";
 import type { DnsCheck } from "../../lib/types";
 import { load, refreshState } from "../../lib/api";
 import { ifOk, run } from "../../lib/jobs";
 import { toast } from "../../ui/toast";
 import { Actions, Badge, Body, Btn, Card, CardHead, Kv, MONO, Note, Sub, cx, pending } from "../../ui/kit";
 import { MenuBtn } from "../../ui/menu";
-import { loginDialog, privateIpDialog, providerDialog, rootLoginDialog } from "../flows/server-dialogs";
+import { forgetSudo, loginDialog, privateIpDialog, providerDialog, rootLoginDialog, sudoDialog } from "../flows/server-dialogs";
 import { confirmDlg, dialog, promptDlg } from "../../ui/dialog";
 import { RegistriesCard } from "./registries";
 import { NetworksCard } from "./networks";
@@ -99,11 +99,33 @@ export function SettingsView({ n }: { n: string }) {
       ) : (
         <span className="dim">{others.length ? `tries root, then ${others.map((o) => o.alias).join(", ")}` : "tries root's key login"}</span>
       )}{" "}
-      <span className="dim">· when {x.ssh.user} has no passwordless sudo</span>{" "}
+      <span className="dim">· a key login for root work, when {x.ssh.user} has no passwordless sudo</span>{" "}
       <Btn cls="sm" on={() => rootLoginDialog(n, x.ssh.rootAlias, others)}>
         Change
       </Btn>
     </>,
+  ]);
+  const sudoSrc = serverNamed(n)?.sudo;
+  saved.push([
+    "sudo password",
+    <span title="Kept by lf ui in memory until it stops: not on disk, not in a command line. Commands and reads on this server get it, as -K would.">
+      <span className={sudoSrc ? "" : "dim"}>{sudoSrc === "server" ? "given on this page" : sudoSrc === "run" ? "from $LANDFALL_SUDO_PASSWORD" : "none"}</span>{" "}
+      <span className="dim">
+        · for root work when {x.ssh.user}
+        {x.saved?.admin ? ` or ${x.saved.admin}` : ""} may sudo only with a password
+      </span>{" "}
+      <Btn cls="sm" on={() => sudoDialog(n)}>
+        {sudoSrc === "server" ? "Change" : "Give"}
+      </Btn>
+      {sudoSrc === "server" && (
+        <>
+          {" "}
+          <Btn cls="sm" on={() => void forgetSudo(n)}>
+            Forget
+          </Btn>
+        </>
+      )}
+    </span>,
   ]);
   saved.push([
     "private address",

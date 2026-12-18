@@ -1,6 +1,8 @@
 import { startJob, type Job } from "../../core/lib/job";
 import { MAX_JOBS } from "../../core/lib/job-limits";
-import { newRunId } from "../../core/ssh/ssh";
+import { resolveServer, type Server } from "../../core/lib/config";
+import { givenSudoPassword, newRunId, serverSudoPasswords } from "../../core/ssh/ssh";
+import { keepSudoPassword } from "../../core/ssh/privilege";
 import { bodyJson, failure, json } from "./http";
 import { jobCwd } from "./local";
 
@@ -18,6 +20,8 @@ interface WebJob {
    */
   opts: JobOpts;
   had: { password: boolean; sudoPassword: boolean };
+  /** The server to keep this job's sudo password for, until lf ui stops, once the job succeeds with it. */
+  remember?: Server;
 }
 type JobOpts = { server?: string; password?: string; sudoPassword?: string; cwd?: string };
 
@@ -53,6 +57,15 @@ const NO_JOB = new Set(["ui", "web"]);
 
 const tooMany = () => [...jobs.values()].filter((j) => j.job.code === undefined).length >= MAX_RUNNING;
 
+/** The server a job runs on (by name; none named: the default), if there is one. */
+function sudoServer(name: string | undefined): Server | undefined {
+  try {
+    return resolveServer(name).server;
+  } catch {
+    return undefined;
+  }
+}
+
 function startWebJob(argv: string[], o: JobOpts, policy: JobArgsPolicy): WebJob {
   // The journal credits what the job changes to this id, so it can be undone as one.
   const id = newRunId();
@@ -61,7 +74,12 @@ function startWebJob(argv: string[], o: JobOpts, policy: JobArgsPolicy): WebJob 
   let ended = false;
   const changed = () => {
     listeners.forEach((f) => f());
-    if (w.job.code !== undefined && !ended) ((ended = true), forget(w));
+    if (w.job.code !== undefined && !ended) {
+      ended = true;
+      // Checked like one given in Settings: the job may have worked through a root key login, not sudo.
+      if (w.job.code === 0 && w.remember && opts.sudoPassword) void keepSudoPassword(w.remember, opts.sudoPassword);
+      forget(w);
+    }
   };
   // A copy: a retry starts from these, and forgetting one job's passwords must not touch the other's.
   const opts = { ...o };
@@ -71,7 +89,16 @@ function startWebJob(argv: string[], o: JobOpts, policy: JobArgsPolicy): WebJob 
     shown: policy.mask(argv),
     server: o.server,
     startedAt: new Date().toISOString(),
-    job: startJob(argv, () => changed(), { ...opts, env: { LANDFALL_RUN: id } }),
+    // A job that brings no sudo password of its own gets every server's (Settings, or remembered from a retry), so
+    // one on several servers (-g, lf edge) sudoes on each with its own, else the one lf ui started with
+    // ($LANDFALL_SUDO_PASSWORD). Only the job input carries them: opts and had stay as the page sent them, so a retry
+    // still asks when it fails.
+    job: startJob(argv, () => changed(), {
+      ...opts,
+      sudoPassword: opts.sudoPassword || givenSudoPassword(undefined),
+      sudoPasswords: opts.sudoPassword ? undefined : serverSudoPasswords(),
+      env: { LANDFALL_RUN: id },
+    }),
     listeners,
     opts,
     had: { password: !!o.password, sudoPassword: !!o.sudoPassword },
@@ -217,12 +244,15 @@ export async function jobsApi(req: Request, name: string | undefined, sub: strin
   }
   // The same job again with the login's sudo password (what -K asks for), handed over beside argv.
   if (method === "POST" && sub === "sudo") {
-    const { sudoPassword } = await bodyJson<{ sudoPassword?: unknown }>(req);
+    const { sudoPassword, remember } = await bodyJson<{ sudoPassword?: unknown; remember?: unknown }>(req);
     if (w.job.code === undefined) return failure("only a finished job", 400);
     if (typeof sudoPassword !== "string" || !sudoPassword) return failure("no sudo password given", 400);
     if (w.had.password && !w.opts.password) return failure(GONE, 410);
     if (tooMany()) return failure("too many jobs running", 429);
-    return json(jobInfo(startWebJob(w.argv, { ...w.opts, sudoPassword }, policy)));
+    const again = startWebJob(w.argv, { ...w.opts, sudoPassword }, policy);
+    // Kept for the server until lf ui stops, once the job worked and sudo takes it: a wrong one must not serve the next jobs.
+    if (remember === true) again.remember = sudoServer(w.opts.server);
+    return json(jobInfo(again));
   }
   if (method === "POST" && sub === "stop") {
     w.job.stop();

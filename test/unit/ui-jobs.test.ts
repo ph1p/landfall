@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Job } from "../../src/core/lib/job";
 
@@ -12,6 +15,11 @@ vi.mock("../../src/core/lib/job", async (orig) => ({
     return job;
   },
 }));
+
+// Jobs look up their server's sudo password: never in the real config.
+const cfgDir = fs.mkdtempSync(join(tmpdir(), "lf-ui-jobs-"));
+process.env.LANDFALL_CONFIG_DIR = cfgDir;
+process.env.LANDFALL_SSH_CONFIG = join(cfgDir, "ssh");
 
 const { jobsApi, RETRY_MS, STALL_MS } = await import("../../src/ui/server/jobs");
 const { trimOutput } = await import("../../src/core/lib/job");
@@ -88,6 +96,49 @@ describe("job retries", () => {
     expect(started.at(-1)!.opts).toMatchObject({ password: "pw", sudoPassword: "sp" });
     vi.advanceTimersByTime(RETRY_MS);
     expect((await call(post(`/${j.id}/sudo`, { sudoPassword: "sp" }), j.id, "sudo")).status).toBe(410);
+  });
+
+  test("lf ui's own sudo password ($LANDFALL_SUDO_PASSWORD) serves jobs that bring none", async () => {
+    const { setSudoPassword } = await import("../../src/core/ssh/ssh");
+    setSudoPassword("ui");
+    try {
+      const j = await start({ argv: ["update"] });
+      expect(j.opts.sudoPassword).toBe("ui");
+      expect((await start({ argv: ["update"], sudoPassword: "sp" })).opts.sudoPassword).toBe("sp");
+      // Not one the job brought: it has nothing to forget, and a failed one still offers the sudo retry.
+      finish(j, 1);
+      expect((await call(post(`/${j.id}/sudo`, { sudoPassword: "sp" }), j.id, "sudo")).status).toBe(200);
+      expect(started.at(-1)!.opts.sudoPassword).toBe("sp");
+    } finally {
+      setSudoPassword(undefined);
+    }
+  });
+
+  test("a server's own sudo password serves its jobs, and a retry can keep it once it worked", async () => {
+    const { givenSudoPassword, setServerSudoPassword } = await import("../../src/core/ssh/ssh");
+    const vps = { host: "vps" };
+    setServerSudoPassword(vps, "vp");
+    try {
+      // Every job gets each server's own, by machine: one on several servers (-g, lf edge) sudoes on each with its own.
+      const vpsJob = await start({ argv: ["update", "-s", "vps"], server: "vps" });
+      expect(vpsJob.opts.sudoPassword).toBeUndefined();
+      expect(Object.values(vpsJob.opts.sudoPasswords as object)).toEqual(["vp"]);
+      // A password the job brings is the only one it gets.
+      expect((await start({ argv: ["update", "-s", "vps"], server: "vps", sudoPassword: "sp" })).opts.sudoPasswords).toBeUndefined();
+      setServerSudoPassword(vps, undefined);
+      const j = await start({ argv: ["update", "-s", "vps"], server: "vps" });
+      finish(j, 1);
+      // Kept only once the retry worked with it: a failed one keeps nothing.
+      expect((await call(post(`/${j.id}/sudo`, { sudoPassword: "bad", remember: true }), j.id, "sudo")).status).toBe(200);
+      finish(started.at(-1)!, 1);
+      expect(givenSudoPassword(vps)).toBeUndefined();
+      expect((await call(post(`/${j.id}/sudo`, { sudoPassword: "good", remember: true }), j.id, "sudo")).status).toBe(200);
+      finish(started.at(-1)!, 0);
+      // Per machine: the admin login on the same host gets it too.
+      expect(givenSudoPassword({ host: "vps", user: "ops" })).toBe("good");
+    } finally {
+      setServerSudoPassword(vps, undefined);
+    }
   });
 
   test("a body that is not JSON is the client's mistake", async () => {

@@ -48,6 +48,8 @@ export interface RunOpts {
   /** Run that job again (it is the server that has its argv unmasked): with --force, or with the sudo password. */
   retry?: string;
   sudoPassword?: string;
+  /** With sudoPassword: lf ui keeps it for the job's server once the retry succeeds. */
+  keep?: boolean;
   after?: Job["after"];
 }
 
@@ -62,7 +64,10 @@ export async function run(argv: string[], o: RunOpts = {}) {
   try {
     // A retry runs the job's own argv on the server: the page only has it with passwords masked.
     info = o.retry
-      ? await http(`/api/jobs/${encodeURIComponent(o.retry)}/${o.sudoPassword ? "sudo" : "force"}`, o.sudoPassword ? { sudoPassword: o.sudoPassword } : {})
+      ? await http(
+          `/api/jobs/${encodeURIComponent(o.retry)}/${o.sudoPassword ? "sudo" : "force"}`,
+          o.sudoPassword ? { sudoPassword: o.sudoPassword, remember: !!o.keep } : {},
+        )
       : await http("/api/jobs", { argv, server: o.server ?? argvServer(argv) ?? S.sel ?? undefined, password: o.password, cwd: o.cwd });
   } catch (e) {
     return toast(errorMessage(e));
@@ -116,11 +121,20 @@ function finished(j: Job) {
       run: () =>
         dialog({
           title: "Run it again with the sudo password?",
-          text: `${sudo}\n\nThe ssh login's password, for sudo on the server (what -K asks for). Used for this run only: not stored, not in the command line.`,
-          // Not trimmed: a password may end in a space.
-          fields: [{ name: "pw", type: "password", label: "sudo password", required: "The sudo password" }],
+          text: `${sudo}\n\nThe password sudo asks for on the server (what -K asks for). It goes to the command on its input: not on disk, not in the command line.`,
+          fields: [
+            // Not trimmed: a password may end in a space.
+            { name: "pw", type: "password", label: "sudo password", required: "The sudo password" },
+            {
+              name: "keep",
+              type: "check",
+              label: info.server ? `Keep it for ${info.server} until lf ui stops` : "Keep it until lf ui stops",
+              value: true,
+              hint: "Only in the memory of lf ui, and only once the command worked with it. Settings → sudo password forgets it.",
+            },
+          ],
           ok: "Run again",
-          onOk: (v) => run(info.argv, { server: info.server, retry: info.id, sudoPassword: String(v.pw), after: j.after }),
+          onOk: (v) => run(info.argv, { server: info.server, retry: info.id, sudoPassword: String(v.pw), keep: !!v.keep, after: j.after }),
         }),
     });
   }

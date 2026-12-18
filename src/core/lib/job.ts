@@ -94,9 +94,9 @@ export function trimOutput(job: Pick<Job, "lines" | "dropped">, size: number, ma
 export function startJob(
   argv: string[],
   onChange: () => void,
-  opts: { password?: string; sudoPassword?: string; env?: Record<string, string>; cwd?: string } = {},
+  opts: { password?: string; sudoPassword?: string; sudoPasswords?: Record<string, string>; env?: Record<string, string>; cwd?: string } = {},
 ): Job {
-  const input = encodeJobInput(argv, opts.sudoPassword);
+  const input = encodeJobInput(argv, opts.sudoPassword, opts.sudoPasswords);
   const env: Record<string, string | undefined> = { ...process.env, NO_COLOR: "1", LANDFALL_REPORT: "1", LANDFALL_PARENT: String(process.pid), ...opts.env };
   // Only the password, where loginPassword reads it: the job sets up SSH_ASKPASS for the one ssh-copy-id that
   // needs it (ensureKeyLogin), so no other ssh it runs is forced through the askpass helper.

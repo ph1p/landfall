@@ -5,6 +5,7 @@ import { run } from "../../lib/jobs";
 import { ACTS, Actions, Badge, Body, Btn, Card, CardHead, HIDE, Kv, MONO, Note, SR, Sub, cx, pending, Table } from "../../ui/kit";
 import { MenuBtn } from "../../ui/menu";
 import { confirmDlg } from "../../ui/dialog";
+import { sudoDialog } from "../flows/server-dialogs";
 import { size } from "../shared";
 import { KEY_SERVICES, serviceName } from "../../../../core/app/status";
 import { securityCard } from "./security";
@@ -131,7 +132,10 @@ export function SystemView({ n }: { n: string }) {
         {i.managed && <p className="faint mt-3 mb-0">{i.managed}.</p>}
         {!i.root && (
           <p className="faint mt-3 mb-0">
-            {i.user} has no passwordless sudo and root's key does not work: other users' keys and Docker's settings may be missing.
+            {i.user} may not sudo without a password and no root key login works: other users' keys and Docker's settings may be missing.{" "}
+            <Btn cls="sm" on={() => sudoDialog(n, `Reading ${n}'s system needs root for some parts.`)}>
+              Give the sudo password
+            </Btn>
           </p>
         )}
       </Body>

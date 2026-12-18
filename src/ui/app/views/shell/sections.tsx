@@ -2,6 +2,7 @@ import { type ReactNode } from "react";
 import { S, isTenant } from "../../lib/store";
 import { go, pluginNameOf, SECTIONS, type CoreTab, type Tab } from "../../lib/api";
 import { openTunnels } from "../../lib/jobs";
+import { sudoDialog } from "../flows/server-dialogs";
 import { Badge, Bone, cx } from "../../ui/kit";
 import { connected, sections } from "../shared";
 import { updatesBadge } from "../updates";
@@ -112,21 +113,43 @@ export function SectionButtons({ n, nav }: { n: string; nav?: boolean }) {
         ]
       : [];
   // A server that cannot have tenants (no systemd, no user tools…) still lists the section, greyed out, with the reason.
-  const noTenants = nav && !isTenant(n) && S.facts[n]?.data?.can?.tenants === false ? S.facts[n]!.data!.why.tenants : undefined;
-  const offTenants = noTenants && (
-    <div
-      key="tenants"
-      role="presentation"
-      className={cx(look(false), "items-start cursor-default text-faint hover:bg-transparent hover:text-faint")}
-      title={`Tenants: not on ${n}: ${noTenants}`}
-    >
+  const facts = S.facts[n]?.data;
+  const noTenants = nav && !isTenant(n) && facts?.can?.tenants === false ? facts.why.tenants : undefined;
+  // The reason is a sentence: the list shows its gist, the tooltip all of it.
+  // Root is the one gap a password can close: then the item asks for it, else it only says why.
+  const askSudo = !facts?.can?.admin;
+  const gist = askSudo ? "needs root: give the sudo password" : !facts.can.users ? "no user management here" : "needs systemd";
+  const offInner = (
+    <>
       <Building2 className="size-3.5 flex-none opacity-50 mt-0.75" aria-hidden="true" />
       <span className="mr-auto min-w-0">
         Tenants
-        <span className="block text-[11px] leading-tight truncate">{noTenants}</span>
+        <span className="block text-[11px] leading-tight truncate">{gist}</span>
       </span>
-    </div>
+    </>
   );
+  const offTenants =
+    noTenants &&
+    (askSudo ? (
+      <button
+        key="tenants"
+        type="button"
+        className={cx(look(false), "items-start text-faint")}
+        title={`Tenants: not on ${n} yet: ${noTenants}\n\nClick to give the sudo password; lf ui keeps it in memory until it stops.`}
+        onClick={() => sudoDialog(n, `Tenants need root on ${n}: ${noTenants}`)}
+      >
+        {offInner}
+      </button>
+    ) : (
+      <div
+        key="tenants"
+        role="presentation"
+        className={cx(look(false), "items-start cursor-default text-faint hover:bg-transparent hover:text-faint")}
+        title={`Tenants: not on ${n}: ${noTenants}`}
+      >
+        {offInner}
+      </div>
+    ));
   const list = sections(n).map(([t, label, grp], i, all) => {
     const Icon = iconOf(t);
     const btn = (

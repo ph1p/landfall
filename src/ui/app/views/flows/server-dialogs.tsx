@@ -1,4 +1,5 @@
-import { S, serverNamed } from "../../lib/store";
+import { S, http, serverNamed } from "../../lib/store";
+import { toast } from "../../ui/toast";
 import { CLOUDS } from "../../../../core/server/clouds";
 import { load, refreshState } from "../../lib/api";
 import { run, ifOk } from "../../lib/jobs";
@@ -201,3 +202,42 @@ export function loginDialog(n: string, cur: { user: string; port: number; key?: 
     },
   });
 }
+
+/** Reads again what depends on root: the sidebar and notes read the facts, the settings show the source. */
+const afterSudo = (n: string) => (refreshState(), load(n, "facts", true), load(n, "settings", true));
+
+/**
+ * The sudo password for n, kept by lf ui in memory until it stops: checked on the server first, never stored, never
+ * in a command line. Every command and read on n then gets it, as -K would.
+ */
+export function sudoDialog(n: string, why?: string) {
+  const s = serverNamed(n);
+  const who = s?.saved?.admin;
+  dialog({
+    title: `sudo password for ${n}`,
+    text: [
+      why,
+      `For root work on ${n} (security, firewall, tenants, updates, undo) when the login may sudo only with a password.${who ? ` The admin login ${who} sudoes when the server's own login may not.` : ""}`,
+      "landfall checks it on the server, then keeps it in the memory of lf ui until lf ui stops: not on disk, not in a command line. Each command gets it on its input, as -K would.",
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
+    // Not trimmed: a password may end in a space.
+    fields: [{ name: "pw", type: "password", label: "sudo password", required: "The sudo password" }],
+    ok: "Check and keep",
+    onOk: (v) => {
+      toast(`Checking the sudo password on ${n}…`);
+      http<{ user: string }>(`/api/sudo/${encodeURIComponent(n)}`, { sudoPassword: String(v.pw) }).then(
+        (r) => (toast(`${n}: sudo works for ${r.user}; kept until lf ui stops`), afterSudo(n)),
+        (e: Error) => toast(e.message, { label: "Try again", run: () => sudoDialog(n, why) }),
+      );
+    },
+  });
+}
+
+/** Forget the sudo password given for n on this page ($LANDFALL_SUDO_PASSWORD, if lf ui has one, serves again). */
+export const forgetSudo = (n: string) =>
+  http(`/api/sudo/${encodeURIComponent(n)}`, undefined, "DELETE").then(
+    () => (toast(`${n}: sudo password forgotten`), afterSudo(n)),
+    (e: Error) => toast(e.message),
+  );

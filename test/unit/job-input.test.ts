@@ -34,6 +34,10 @@ describe("private job input", () => {
     const input = decodeJobInput(encodeJobInput(["reboot", "-s", "vps"], "s3cr'et"));
     expect(input).toEqual({ argv: ["reboot", "-s", "vps"], sudoPassword: "s3cr'et" });
     expect(JSON.parse(encodeJobInput(["reboot"]))).not.toHaveProperty("sudoPassword");
+    const byMachine = { "vps.example:22": "a", "10.0.0.2:2222": "b" };
+    expect(decodeJobInput(encodeJobInput(["edge", "sync"], undefined, byMachine)).sudoPasswords).toEqual(byMachine);
+    for (const bad of [[], "x", { k: "" }, { k: 1 }])
+      expect(() => decodeJobInput(JSON.stringify({ version: 1, argv: ["x"], sudoPasswords: bad }))).toThrow("invalid");
   });
 
   test("bounds both encoding and streamed input", async () => {

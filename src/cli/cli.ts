@@ -8,7 +8,7 @@ import { loadPlugins } from "../core/plugins/plugins";
 import { BUILTIN } from "../plugins";
 import { JOB_INPUT, readJobInput } from "../core/lib/job-input";
 import { exitWithParent } from "../core/lib/job";
-import { journal, setSudoPassword } from "../core/ssh/ssh";
+import { journal, setServerSudoPasswords, setSudoPassword } from "../core/ssh/ssh";
 import { adminOnly } from "../core/tenants/policy";
 import { askSecret, c, CliError, report, setAssumeYes } from "../core/lib/term";
 import { refreshUpdate, updateCheckOff, updateNotice } from "../core/lib/self-update";
@@ -245,6 +245,7 @@ async function runCommand(argv: string[]): Promise<number> {
     if (argv.length === 1 && argv[0] === JOB_INPUT) {
       const input = await readJobInput();
       validateJobArgs(input.argv);
+      setServerSudoPasswords(input.sudoPasswords);
       return await main(input.argv, input.sudoPassword);
     }
     return await main(argv);

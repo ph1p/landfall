@@ -267,6 +267,13 @@ export function setServerSudoPassword(s: Server, pw: string | undefined) {
   else sudoByLogin.delete(sudoKey(s));
 }
 /** Where the password a script on `s` gets comes from: given for this server, the run's own, or none. */
+/** Every server's own password by machine, for a job `lf ui` starts: it may touch several servers (-g, `lf edge`). */
+export const serverSudoPasswords = (): Record<string, string> | undefined => (sudoByLogin.size ? Object.fromEntries(sudoByLogin) : undefined);
+/** The child's side of serverSudoPasswords: keys as the parent made them, from the same ssh config. */
+export function setServerSudoPasswords(byMachine: Record<string, string> | undefined) {
+  sudoByLogin.clear();
+  for (const [k, pw] of Object.entries(byMachine ?? {})) sudoByLogin.set(k, pw);
+}
 export const sudoSource = (s: Server): "server" | "run" | undefined => (serverSudoPassword(s) ? "server" : sudoPassword ? "run" : undefined);
 /** The password given for this server alone, not the run's. */
 export const serverSudoPassword = (s: Server) => (sudoByLogin.size ? sudoByLogin.get(sudoKey(s)) : undefined);

@@ -48,7 +48,10 @@ import {
 } from "../../core/views/views";
 import { DEFAULT_TRAEFIK_IMAGE, JOURNAL, OWN_PROXY, PROXY_FILE, ROOT, APPS, TRAEFIK_DIR } from "../../core/ssh/templates";
 import { availableUpdate, updateCheckOff } from "../../core/lib/self-update";
-import { failure, json } from "./http";
+import { bodyJson, failure, json } from "./http";
+import { setServerSudoPassword, sudoSource } from "../../core/ssh/ssh";
+import { keepSudoPassword } from "../../core/ssh/privilege";
+import { effectiveSsh } from "../../core/ssh/sshconfig";
 import { groupView, knownGroups } from "../../core/views/group";
 import { loadProjects } from "../../core/deploy/remembered";
 import { jobList, jobsApi, type JobArgsPolicy } from "./jobs";
@@ -97,7 +100,14 @@ export function state() {
     },
     paths: { root: ROOT, apps: APPS, traefik: TRAEFIK_DIR, journal: JOURNAL, proxy: PROXY_FILE },
     defaults: defaultsView(),
-    servers: listServers().map((e) => ({ ...e, target: target(e.name), saved: savedView(cfg.servers[e.name]) })),
+    // sudo: where the sudo password for its scripts comes from: given here for it ("server"), lf ui's own
+    // ($LANDFALL_SUDO_PASSWORD: "run"), or none. Never the password.
+    servers: listServers().map((e) => ({
+      ...e,
+      target: target(e.name),
+      saved: savedView(cfg.servers[e.name]),
+      sudo: sudoSource(cfg.servers[e.name] ?? { host: e.name }) ?? null,
+    })),
     jobs: jobList(),
     // Sections the plugins add to each server's page; GET servers/<n>/plugins/<plugin> loads one.
     plugins: pluginsView(),
@@ -239,6 +249,23 @@ async function groupRead(app: string): Promise<Response> {
   return json(await groupView(app, servers, edge?.server.tenant ? undefined : edge));
 }
 
+/**
+ * A server's sudo password, kept in this process's memory until lf ui stops: never on disk, never in a command line.
+ * POST checks it on the server first (its login, else its admin login, must sudo with it); DELETE forgets it.
+ */
+async function sudoApi(req: Request, name: string): Promise<Response> {
+  const { server } = resolveServer(name);
+  if (server.tenant) return failure("a tenant login does not sudo", 400);
+  if (req.method === "DELETE") return (setServerSudoPassword(server, undefined), json({ ok: true }));
+  const { sudoPassword } = await bodyJson<{ sudoPassword?: unknown }>(req);
+  if (typeof sudoPassword !== "string" || !sudoPassword) return failure("no sudo password given", 400);
+  // A wrong one does not replace one that works.
+  const user = await keepSudoPassword(server, sudoPassword);
+  if (user) return json({ user });
+  const login = effectiveSsh(server).user;
+  return failure(`sudo refused the password on ${name}: wrong password, or ${login}${server.admin ? ` and ${server.admin}` : ""} may not use sudo`, 400);
+}
+
 export async function api(req: Request, path: string[], policy: JobArgsPolicy): Promise<Response> {
   const [what, name, sub, rest] = path;
   const method = req.method;
@@ -252,6 +279,7 @@ export async function api(req: Request, path: string[], policy: JobArgsPolicy): 
   }
   if (what === "group" && name && method === "GET") return groupRead(name);
   if (what === "jobs") return jobsApi(req, name, sub, policy);
+  if (what === "sudo" && name && (method === "POST" || method === "DELETE")) return sudoApi(req, name);
 
   if (what === "fs" && method === "GET") return json(browse(q.get("path") ?? undefined));
   // This machine's Docker images, for lf deploy --image (and --send-image); none when Docker is not running here.
