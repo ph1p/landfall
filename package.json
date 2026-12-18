@@ -1,6 +1,6 @@
 {
   "name": "landfall",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Set up servers and deploy apps behind Traefik with automatic HTTPS",
   "keywords": [
     "cli",
