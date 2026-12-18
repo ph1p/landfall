@@ -50,3 +50,8 @@ test("setup closes the dirs its install -d opened", () => {
   expect(i).toBeGreaterThan(0);
   expect(BOOTSTRAP.indexOf("tenants_private", i)).toBeGreaterThan(i);
 });
+
+// Scripts are built as PRELUDE + body; a body that starts with a comment once ran as `tenants_private#`.
+test("PRELUDE ends with a newline", () => {
+  expect(PRELUDE.endsWith("\n")).toBe(true);
+});

@@ -382,4 +382,5 @@ tenants_private() {
     fi
   done 2>/dev/null || true
 }
-tenants_private`;
+tenants_private
+`;
