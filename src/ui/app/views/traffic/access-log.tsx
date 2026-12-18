@@ -49,7 +49,7 @@ export function AccessLogMenu({ n, t }: { n: string; t: Traffic }) {
         text: `This ${recreate}: requests fail for a moment. lf undo reverts it.${on ? "" : " This tab then has nothing new to count."}`,
         ok: on ? "Turn on" : "Turn off",
         danger: !on,
-        onOk: () => run(["traefik", "access-log", on ? "on" : "off", ...sv(n), "-y"], { server: n, after }),
+        job: () => [["traefik", "access-log", on ? "on" : "off", ...sv(n), "-y"], { server: n, after }],
       }),
   });
   const size = t.log?.bytes === undefined ? "" : ` (${bytes(t.log.bytes)})`;
@@ -68,10 +68,11 @@ export function AccessLogMenu({ n, t }: { n: string; t: Traffic }) {
           run: () =>
             confirmDlg({
               title: `Empty Traefik's log on ${n}${size}?`,
-              text: "The requests counted here and Traefik's own messages go. This cannot be undone.",
+              final: true,
+              text: "The requests counted here and Traefik's own messages go.",
               ok: "Empty log",
               danger: true,
-              onOk: () => run(["traefik", "access-log", "clear", ...sv(n), "-y"], { server: n, after }),
+              job: () => [["traefik", "access-log", "clear", ...sv(n), "-y"], { server: n, after }],
             }),
         },
       ]}

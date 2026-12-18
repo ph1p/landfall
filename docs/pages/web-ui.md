@@ -11,7 +11,10 @@ The web UI is a front end for the CLI.
 - The panel shows the command, for example `$ lf rollback blog -s vps --to 20260122143005 -y`. You can repeat it in a terminal or a script.
 - These runs are journaled and show up in `lf history`.
 - Pages read the same data as the `--json` commands.
-- Destructive actions ask first.
+- Every action that changes something asks first. Its dialog shows the `lf` command it runs, with secrets masked.
+- A dialog whose change cannot be undone says so first, in bold red.
+- Reads run at once: logs, stats, `lf setup --check` and the like.
+- Press `?` for the keys the page answers to. `1` to `9` open the server's sections.
 
 ```yuhwa
 direction: right
@@ -62,10 +65,17 @@ lf -> browser: "output, live" [dashed]
 ## Servers and deploys
 
 - Servers are on the left; ★ marks the default.
-- The dot shows whether landfall's key login works (green), sshd refuses it (yellow) or ssh does not answer (red). Hover for the reason.
+- The dot shows whether landfall's key login works (green, *reachable*), sshd refuses it (yellow, *login refused*) or ssh does not answer (red, *unreachable*). Hover for the reason.
+- A server that keeps its apps where landfall before 1.0 did shows yellow, *needs upgrade*. Its page offers **Upgrade** (`lf server upgrade`); `lf undo` reverts it.
+- These words are the same in the sidebar, on Overview and on the map.
 - It checks on load, every minute while open, and on **Check** at the foot of the list (like `lf server list --check`).
 - Unreachable servers move to a closed **Unreachable** group at the end.
 - Git hosts and aliases for this machine (`localhost`, `127.0.0.1`, e.g. a Colima VM) in `~/.ssh/config` are not listed.
+- A server's header has **Check** and **Set up…**. **Check** runs `lf setup --check` and changes nothing. **Set up…** opens the setup dialog.
+- A server page that cannot read the server says why, and offers **Retry** and **Check**. The ssh error itself is folded under *ssh error*.
+- Overview lists the newest six recent deploys; **Show all** lists the rest. **Deploy…** opens the deploy dialog for that folder; **Redeploy** deploys it again as it is.
+- Where landfall puts things and a short command list sit folded at the foot of Overview.
+- The deploy dialog picks a reachable server first. Servers that are not reachable cannot be picked; their chip says why.
 - **Deploy folder…** browses local folders, or takes a dropped folder or `.zip` (up to 512 MiB; archives with symlinks or hard links, or that unpack to more than 2 GB, are refused). It takes one upload at a time.
 - Its **a Docker image** link deploys an image (`lf deploy --image`) and suggests images from this machine's Docker. It runs in an empty folder with `--no-save`, so the folder `lf ui` started in adds no `.landfall.json` settings.
 - **Redeploy** on an image app asks for the image again.
@@ -98,8 +108,10 @@ On a server where you are a [tenant](tenants.md), the web UI shows only what a t
 
 - This machine and its projects sit on the left. Each server is a box to their right.
 - A server's header shows its name, address and status. Everything that runs on it sits inside the box.
-- Inside a box, columns from left to right: Traefik, apps and apps, their containers and volumes, and domains.
+- Inside a box, columns from left to right: Traefik, apps and redirects, their containers and volumes, and domains.
 - A server that ssh cannot reach shows as its header only, with a red dot.
+- A server that needs `lf server upgrade` shows yellow, as a warning, not as down.
+- The status button counts nodes: servers, apps, containers and domains.
 - Domains show whether their DNS points at the server and whether HTTPS answers.
 - Compose projects landfall did not deploy show as *not landfall's*. Containers no route reaches are grouped by Compose project.
 - On a server with tenants (`lf tenant`), each tenant sits beside the apps, with the domains its admin gave it. Its dot is green while its Docker runs, red when it is stopped.

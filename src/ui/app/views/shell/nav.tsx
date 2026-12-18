@@ -5,7 +5,7 @@ import { openTunnels } from "../../lib/jobs";
 import { Bone, Btn, Dot, Spin, cx } from "../../ui/kit";
 import { addServer } from "../flows/setup";
 import { pipelineProjects } from "../pipeline/pipeline";
-import { awaitingReach, ReachDot, reachRank, reachCount, Star, REACH_WORD, REACH_KIND } from "../shared";
+import { awaitingReach, ReachDot, reachRank, reachCount, Star, REACH_WORD, REACH_KIND, serverState } from "../shared";
 import { GitBranch, LayoutGrid, Network, RotateCw } from "lucide-react";
 import { SectionButtons } from "./sections";
 import { GroupsNav } from "../group/group";
@@ -52,6 +52,7 @@ export function Nav() {
   const item = (s: ServerEntry) => {
     const tunnels = openTunnels(s.name).length;
     const r = S.reach[s.name];
+    const st = serverState(s.name);
     const on = s.name === S.sel;
     return [
       <button key={s.name} type="button" className={cx(SRV, on && SRV_ON)} onClick={() => go(s.name, on ? S.tab : "apps")}>
@@ -62,10 +63,10 @@ export function Nav() {
         </div>
         <div className={cx("col-start-2 text-sm flex min-w-0 whitespace-nowrap", on ? "text-dim" : "text-faint")}>
           <span className="overflow-hidden text-ellipsis min-w-0">{s.target}</span>
-          {r?.state === "login" && (
+          {(st === "login" || st === "upgrade") && (
             <span className="flex-none whitespace-pre">
               {" "}
-              · <span className="text-warn">login refused</span>
+              · <span className="text-warn">{REACH_WORD[st]}</span>
             </span>
           )}
           {tunnels > 0 && (
@@ -127,7 +128,7 @@ export function Nav() {
           value={S.filter}
           onChange={(e) => ((S.filter = e.target.value.trim()), render())}
         />
-        <Btn cls="flex-none px-2.5" on={addServer} title="Register an ssh alias or set up a fresh machine">
+        <Btn cls="flex-none px-2.5" on={addServer} title="Register an ssh alias or set up a fresh machine" aria-label="Add server">
           {few ? "+ Add server" : "+"}
         </Btn>
       </div>
@@ -244,9 +245,10 @@ function ReachSummary({ list }: { list: ServerEntry[] }) {
     <>
       <div className={what} role="status">
         <div className="flex flex-wrap gap-x-2.5 gap-y-1 text-fg">
-          {part("ok", "reachable")}
-          {part("login", "refused")}
-          {part("down", "down")}
+          {part("ok", REACH_WORD.ok)}
+          {part("upgrade", REACH_WORD.upgrade)}
+          {part("login", REACH_WORD.login)}
+          {part("down", REACH_WORD.down)}
         </div>
         <div className="text-faint text-xs mt-0.5">checked {at} · again every minute</div>
       </div>
@@ -265,11 +267,11 @@ export function Pick() {
         {list
           .filter((s) => !awaitingReach(s.name))
           .map((s) => {
-            const r = S.reach[s.name];
+            const st = serverState(s.name);
             return (
               <option key={s.name} value={s.name}>
                 {s.name} · {s.target}
-                {r && r.state !== "ok" ? ` · ${REACH_WORD[r.state as "ok"]}` : ""}
+                {st && st !== "ok" ? ` · ${REACH_WORD[st]}` : ""}
               </option>
             );
           })}

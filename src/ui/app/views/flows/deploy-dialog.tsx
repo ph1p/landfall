@@ -15,6 +15,7 @@ import { autoDomain, domainTaken, imageName } from "./names";
 import { DeployAside } from "./describe";
 import { buildForm } from "./build-form";
 import { openAfter } from "./deploy";
+import { REACH_WORD, ReachDot, serverState } from "../shared";
 import { type PickedRef, refArgs, refField } from "../pipeline/ref-picker";
 
 interface DeployOpts {
@@ -36,7 +37,9 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
   const p = det.project;
   const re = o.app;
   const given = o.server ?? re?.server;
-  const target = given ?? p?.server ?? defaultServer() ?? "";
+  // The default server only if it can take a deploy now; else the first that can.
+  const def = defaultServer();
+  const target = given ?? p?.server ?? (def && deployable(def) ? def : S.state.servers.find((s) => s.registered && serverState(s.name) === "ok")?.name) ?? "";
   // A group project deploys to its servers, also from an app or a drop on one of them; else to the one target.
   const group = p?.servers && (!given || p.servers.includes(given)) ? p.servers : target ? [target] : [];
   /** The servers picked, in order: the first is the primary. */
@@ -287,44 +290,60 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
       },
     ],
     ok: re ? "Redeploy" : "Deploy",
+    command: (v) => {
+      const r = argvOf(v);
+      return Array.isArray(r) ? r : undefined;
+    },
     onOk: (v) => {
-      const n = appName(v);
-      if (!n) return invalid("name", "Give the app a name");
-      if (appNameError(n)) return invalid("name", `${n} is no app name: lowercase letters, digits and dashes`);
-      const argv = ["deploy", "-y", ...sv(on(v).join(",")), "-n", n];
-      if (partial(on(v), p?.servers)) argv.push("--partial");
-      if (image) {
-        const ref = v.image.trim();
-        if (ref !== p?.image) argv.push("--image", ref);
-        if (v.send && v.send !== sends) argv.push(v.send === "send" ? "--send-image" : "--no-send-image");
-      }
-      if (served(v)) {
-        const domains = words(v.domains);
-        // The server's default would leave it unrouted though the box is unticked.
-        if (!v.noDomain && !domains.length && !p?.domains?.length && !keeping(v) && tunnelOnly(at(v)))
-          return invalid("domains", `${at(v)} gives new apps no domain: name one, or tick No domain`);
-        argv.push(...(v.noDomain ? ["--no-domain"] : domains.flatMap((d) => ["-d", d])));
-        const redirects = words(v.redirects);
-        if (!v.noDomain && redirects.join(" ") !== savedRedirects)
-          argv.push(...(redirects.length ? redirects.flatMap((d) => ["--redirect", d]) : ["--no-redirect"]));
-      }
-      argv.push(...buildArgv(v));
-      for (const r of required) if (v[`env_${r.name}`]) argv.push("-e", `${r.name}=${v[`env_${r.name}`]}`);
-      if (hasEnv(v)) for (const [k, x] of Object.entries((v.env as EnvChange).set)) argv.push("-e", `${k}=${x}`);
-      // Only what the server's .env lacks: the CLI never sends the rest of the local .env.
-      if (required.some((r) => r.local && !v[`env_${r.name}`])) argv.push("--local-env");
-      if (seeds.length && hasEnv(v) && v.fill) argv.push("--fill-volumes");
-      if (builds(v) && v.buildLocal !== !!p?.buildLocal) argv.push(v.buildLocal ? "--build-local" : "--no-build-local");
-      // The login counts once there is a password; the user defaults to admin.
-      if (served(v) && v.authPassword) argv.push("--auth-user", v.authUser.trim() || "admin", "--auth-password", v.authPassword);
-      // An upload or an image's empty folder is thrown away: nothing to save .landfall.json in.
-      if (o.upload || o.images) argv.push("--no-save");
-      argv.push(...hooks.skip(v));
-      if (source && v.source === "ref") argv.push(...refArgs(v.ref as PickedRef));
-      run(argv, { server: on(v).join(","), cwd: det.path, after: openAfter });
+      const r = argvOf(v);
+      if (!Array.isArray(r)) return r;
+      run(r, { server: on(v).join(","), cwd: det.path, after: openAfter });
     },
   });
+  /** The lf deploy command the form's values make, or the field that stops it. */
+  function argvOf(v: Values): string[] | ReturnType<typeof invalid> {
+    const n = appName(v);
+    if (!n) return invalid("name", "Give the app a name");
+    if (appNameError(n)) return invalid("name", `${n} is no app name: lowercase letters, digits and dashes`);
+    const argv = ["deploy", "-y", ...sv(on(v).join(",")), "-n", n];
+    if (partial(on(v), p?.servers)) argv.push("--partial");
+    if (image) {
+      const ref = v.image.trim();
+      if (ref !== p?.image) argv.push("--image", ref);
+      if (v.send && v.send !== sends) argv.push(v.send === "send" ? "--send-image" : "--no-send-image");
+    }
+    if (served(v)) {
+      const domains = words(v.domains);
+      // The server's default would leave it unrouted though the box is unticked.
+      if (!v.noDomain && !domains.length && !p?.domains?.length && !keeping(v) && tunnelOnly(at(v)))
+        return invalid("domains", `${at(v)} gives new apps no domain: name one, or tick No domain`);
+      argv.push(...(v.noDomain ? ["--no-domain"] : domains.flatMap((d) => ["-d", d])));
+      const redirects = words(v.redirects);
+      if (!v.noDomain && redirects.join(" ") !== savedRedirects)
+        argv.push(...(redirects.length ? redirects.flatMap((d) => ["--redirect", d]) : ["--no-redirect"]));
+    }
+    argv.push(...buildArgv(v));
+    for (const r of required) if (v[`env_${r.name}`]) argv.push("-e", `${r.name}=${v[`env_${r.name}`]}`);
+    if (hasEnv(v)) for (const [k, x] of Object.entries((v.env as EnvChange).set)) argv.push("-e", `${k}=${x}`);
+    // Only what the server's .env lacks: the CLI never sends the rest of the local .env.
+    if (required.some((r) => r.local && !v[`env_${r.name}`])) argv.push("--local-env");
+    if (seeds.length && hasEnv(v) && v.fill) argv.push("--fill-volumes");
+    if (builds(v) && v.buildLocal !== !!p?.buildLocal) argv.push(v.buildLocal ? "--build-local" : "--no-build-local");
+    // The login counts once there is a password; the user defaults to admin.
+    if (served(v) && v.authPassword) argv.push("--auth-user", v.authUser.trim() || "admin", "--auth-password", v.authPassword);
+    // An upload or an image's empty folder is thrown away: nothing to save .landfall.json in.
+    if (o.upload || o.images) argv.push("--no-save");
+    argv.push(...hooks.skip(v));
+    if (source && v.source === "ref") argv.push(...refArgs(v.ref as PickedRef));
+    return argv;
+  }
 }
+
+/** Not known to be down, refused or behind: a deploy there can start. Not checked yet counts as yes. */
+const deployable = (n: string) => {
+  const st = serverState(n);
+  return !st || st === "ok";
+};
 
 /** One server of the project's group: lf deploy --partial, which leaves the others behind. */
 const partial = (on: string[], group?: string[]) => !!group && group.length > 1 && on.length === 1 && group.includes(on[0]);
@@ -345,8 +364,19 @@ function ServerPicker({ value, set, group, det }: { value: string[]; set: (v: st
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Servers">
         {S.state.servers.map((s) => {
           const i = value.indexOf(s.name);
+          const st = serverState(s.name);
+          // A server that cannot take the deploy cannot be picked; one picked already can still be taken out.
+          const off = i < 0 && !deployable(s.name);
           return (
-            <Btn key={s.name} cls={cx("sm", i >= 0 && "primary")} aria-pressed={i >= 0} on={() => toggle(s.name)}>
+            <Btn
+              key={s.name}
+              cls={cx("sm", i >= 0 && "primary")}
+              aria-pressed={i >= 0}
+              disabled={off}
+              title={off && st ? `${s.name}: ${REACH_WORD[st]}` : undefined}
+              on={() => toggle(s.name)}
+            >
+              <ReachDot n={s.name} className="mr-1.5" />
               {s.name}
               {several && i === 0 && " · primary"}
             </Btn>

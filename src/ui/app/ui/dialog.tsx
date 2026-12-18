@@ -1,8 +1,12 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { S } from "../lib/store";
 import type { Redeploy } from "../lib/types";
-import { Btn, cx, noteClass } from "./kit";
+import { Btn, Ticks, cx, noteClass } from "./kit";
 import { flat, groupNode, inPlay, isGroup, HINT, type Placed } from "./form-parts";
+import { run, shownArgv, type RunOpts } from "../lib/jobs";
+
+/** A dialog's job: OK was its confirmation, so run() asks no more. */
+const runJob = ([argv, o]: [string[], RunOpts?]) => void run(argv, { ...o, confirmed: true });
 
 // ---- the shared <dialog> ---------------------------------------------------
 
@@ -125,8 +129,14 @@ export interface DialogSpec {
   fields?: Spec[];
   ok?: string;
   danger?: boolean;
+  /** Nothing brings back what it removes: the dialog says so first, before any detail. */
+  final?: boolean;
   /** Runs on submit once every shown field checks out; false keeps it open, {field, error} shows why. */
-  onOk: (values: Values) => unknown;
+  onOk?: (values: Values) => unknown;
+  /** The lf command OK runs, with run()'s options: the dialog shows it as the values change, and OK runs it. */
+  job?: (values: Values) => [string[], RunOpts?];
+  /** With an onOk that runs a command itself: the command to show. */
+  command?: (values: Values) => string[] | undefined;
   extra?: ReactNode;
   after?: ReactNode;
   /** A name the user types before the (dangerous) action is enabled. */
@@ -135,6 +145,8 @@ export interface DialogSpec {
   sidebar?: boolean;
   /** With sidebar: what the form is about, in a column on the right (above the form on narrow screens). */
   aside?: ReactNode;
+  /** Only tells something: OK closes it, and there is no Cancel. */
+  info?: boolean;
 }
 
 /** A modal form; see DialogSpec and Field. */
@@ -143,7 +155,7 @@ export function dialog(spec: DialogSpec) {
   key = openDialog(<FormDialog spec={spec} isCurrent={() => D.key === key} />, spec.sidebar ? (spec.aside ? "sidebar-aside" : "sidebar") : "");
 }
 export const invalid = (field: string, error: string) => ({ field, error });
-export const confirmDlg = (o: Omit<DialogSpec, "onOk"> & { onOk: () => unknown }) => dialog({ ...o, onOk: () => o.onOk() });
+export const confirmDlg = (o: Omit<DialogSpec, "onOk"> & { onOk?: () => unknown }) => dialog({ ...o, onOk: o.onOk && (() => o.onOk!()) });
 export const promptDlg = (title: string, text: string, field: Omit<Field, "name">, onOk: (v: string) => unknown, ok = "OK") =>
   dialog({ title, text, fields: [{ name: "v", ...field }], ok, onOk: (v) => onOk(String(v.v).trim()) });
 
@@ -176,7 +188,23 @@ export const passwordError = (pw: string) => pw.length < S.state.rules.minPasswo
 export { secretProps } from "./form-parts";
 
 function FormDialog({ spec, isCurrent }: { spec: DialogSpec; isCurrent: () => boolean }) {
-  const { title, text = "", fields = [], ok = "OK", danger = false, onOk, extra, after, typeToConfirm = "", sidebar = false, aside } = spec;
+  const {
+    title,
+    text = "",
+    fields = [],
+    ok = "OK",
+    danger = false,
+    final = false,
+    onOk,
+    job,
+    command,
+    extra,
+    after,
+    typeToConfirm = "",
+    sidebar = false,
+    aside,
+    info = false,
+  } = spec;
   const specs = flat(fields);
   const form = useRef<HTMLFormElement>(null);
   const [values, setValues] = useState<Values>(() =>
@@ -227,7 +255,7 @@ function FormDialog({ spec, isCurrent }: { spec: DialogSpec; isCurrent: () => bo
     for (const [name, error] of bad) if (error) reveal(name);
     const first = bad.find(([, error]) => error);
     if (first) return void input(first[0])?.focus();
-    const r = onOk(values) as false | ReturnType<typeof invalid> | null | undefined;
+    const r = job ? runJob(job(values)) : (onOk?.(values) as false | ReturnType<typeof invalid> | null | undefined);
     if (r === false) return;
     if (r?.error) {
       show(r.field, r.error);
@@ -269,11 +297,29 @@ function FormDialog({ spec, isCurrent }: { spec: DialogSpec; isCurrent: () => bo
       {formErr}
     </div>
   );
+  // Values half typed in can make the command throw: then it shows once they are complete.
+  let shown: string[] | undefined;
+  try {
+    shown = job ? job(values)[0] : command?.(values);
+  } catch {
+    shown = undefined;
+  }
+  const line = shown && `lf ${shownArgv(shown).join(" ")}`;
+  // A plain confirm names its command in full in the body; a form keeps it by the buttons, where it follows the fields.
+  const block = line && !specs.length;
+  const cmdBlock = block && <pre className="m-0 mono text-sm whitespace-pre-wrap break-all bg-hover rounded-md px-2.5 py-2">{line}</pre>;
   const buttons = (
     <>
-      <Btn cls="ghost" id="dlg-cancel" on={closeDialog}>
-        Cancel
-      </Btn>
+      {line && !block && (
+        <code className="mr-auto self-center min-w-0 truncate text-sm text-dim" title={line} aria-label={`Runs ${line}`}>
+          {line}
+        </code>
+      )}
+      {!info && (
+        <Btn cls="ghost" id="dlg-cancel" on={closeDialog}>
+          Cancel
+        </Btn>
+      )}
       <Btn type="submit" cls={danger ? "danger solid" : "primary"} disabled={submitOff}>
         {ok}
       </Btn>
@@ -288,14 +334,25 @@ function FormDialog({ spec, isCurrent }: { spec: DialogSpec; isCurrent: () => bo
     onKeyDown: (e: React.KeyboardEvent) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && (e.preventDefault(), form.current!.requestSubmit()),
   } as const;
 
-  if (sidebar) return <SidebarForm {...{ formProps, title, text, extra, fields, values, errors, group, after, confirmField, aside, errLine, buttons }} />;
+  if (sidebar)
+    return (
+      <SidebarForm
+        {...{ formProps, title, text: text && <Ticks text={text} />, extra, fields, values, errors, group, after, confirmField, aside, errLine, buttons }}
+      />
+    );
 
   return (
     <form {...formProps} className={DFORM}>
       <h2 id="dlg-title" className={DTITLE}>
         {title}
       </h2>
-      {text && <div className={DTEXT}>{text}</div>}
+      {final && <p className="m-0 font-semibold text-bad">This cannot be undone.</p>}
+      {text && (
+        <div className={DTEXT}>
+          <Ticks text={text} />
+        </div>
+      )}
+      {cmdBlock}
       {extra}
       {fields.map(group)}
       {after}
@@ -374,7 +431,7 @@ function SidebarForm(props: {
             </button>
           ))}
         </nav>
-        <div ref={pane} onScroll={spy} className="flex-1 min-w-0 sm:overflow-y-auto overscroll-contain px-6 pt-5 pb-8 grid content-start gap-8">
+        <div ref={pane} onScroll={spy} className="flex-1 min-w-0 sm:overflow-y-auto overscroll-contain scroll-shade px-6 pt-5 pb-8 grid content-start gap-8">
           {lead.length > 0 && <div className="grid gap-3.5">{lead.map((s, i) => group(s, -1 - i))}</div>}
           {sections.map((s, i) => (
             <section key={s.legend} data-group={s.id} aria-labelledby={`sec-${i}`} className="grid gap-3.5 scroll-mt-5">

@@ -355,14 +355,15 @@ export function forget(n: string) {
     ok: `Forget ${n}`,
     danger: true,
     typeToConfirm: n,
-    onOk: () => run(["server", "rm", n, "-y"], { server: n, after: ifOk(() => go(null)) }),
+    job: () => [["server", "rm", n, "-y"], { server: n, after: ifOk(() => go(null)) }],
   });
 }
 
 export function uninstall(n: string) {
   dialog({
     title: `Uninstall landfall from ${n}?`,
-    text: "Deletes every app landfall deployed and forgets adopted ones (they keep running), stops landfall's Traefik, reverts what setup changed and deletes /opt/landfall with its journal. Then forgets the server here.\nDocker, packages and firewall rules from lf firewall stay. This cannot be undone.",
+    final: true,
+    text: "Deletes every app landfall deployed and forgets adopted ones (they keep running), stops landfall's Traefik, reverts what setup changed and deletes /opt/landfall with its journal. Then forgets the server here.\nDocker, packages and firewall rules from `lf firewall` stay.",
     fields: [
       { name: "volumes", type: "check", label: "Also delete the apps' named volumes (their data)" },
       { name: "keep", type: "check", label: "Keep the deploy user, ufw and ssh hardening" },

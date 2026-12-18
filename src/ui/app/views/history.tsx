@@ -1,7 +1,6 @@
 import { S, ago, plural, sv } from "../lib/store";
-import { run } from "../lib/jobs";
 import { confirmDlg, dialog } from "../ui/dialog";
-import { Actions, Btn, Card, CardHead, Empty, Sub, pending, cx, HIDE } from "../ui/kit";
+import { Actions, Badge, Btn, Card, CardHead, Empty, Sub, pending, cx, HIDE } from "../ui/kit";
 import { Check, Dot, RotateCcw, Undo2 } from "lucide-react";
 
 // ---- history -------------------------------------------------------------------
@@ -21,7 +20,7 @@ export function HistoryView({ n }: { n: string }) {
       </Card>
     );
   const s = sv(n);
-  const undo = (argv: string[]) => run(["undo", ...argv, ...s, "-y"], { server: n });
+  const undo = (argv: string[]): [string[], { server: string }] => [["undo", ...argv, ...s, "-y"], { server: n }];
   const total = runs.reduce((a, r) => a + r.pending, 0);
   return (
     <Card>
@@ -38,7 +37,7 @@ export function HistoryView({ n }: { n: string }) {
                   ok: "Revert everything",
                   danger: true,
                   typeToConfirm: n,
-                  onOk: () => undo(["--all"]),
+                  job: () => undo(["--all"]),
                 })
               }
             >
@@ -59,7 +58,7 @@ export function HistoryView({ n }: { n: string }) {
             ].join("\n"),
             ok: `Revert ${plural(todo.length, "change")}`,
             danger: true,
-            onOk: () => undo([String(r.n)]),
+            job: () => undo([String(r.n)]),
           });
         return (
           <div key={r.n} className="px-4.5 py-3.5 border-b border-line last:border-b-0">
@@ -87,14 +86,27 @@ export function HistoryView({ n }: { n: string }) {
                 return (
                   <li key={i} className={cx("flex gap-2 items-baseline py-0.5 text-md", cls && "text-faint")}>
                     <Ico className="size-3.5 flex-none self-center" aria-hidden="true" />
-                    <span className={cx(cls === "undone" && "line-through")}>{x.what}</span>
-                    {!x.undo && !x.reverts && <span className="faint">(not reversible)</span>}
+                    <span className={cx(cls === "undone" && "line-through")}>
+                      {x.undo || x.reverts ? x.what : x.what.replace(/ \(cannot be undone\)$/, "")}
+                    </span>
+                    {!x.undo && !x.reverts && (
+                      <Badge kind="warn" title="landfall recorded no way to revert this step">
+                        not reversible
+                      </Badge>
+                    )}
                     {x.undone && <span className="faint">(undone)</span>}
                     {x.undo && !x.undone && (
                       <Btn
                         cls="ghost sm"
+                        title={`Undo this step only (lf undo ${r.n}.${i + 1})`}
                         on={() =>
-                          confirmDlg({ title: `Undo step ${r.n}.${i + 1}?`, text: x.what, ok: "Undo it", danger: true, onOk: () => undo([`${r.n}.${i + 1}`]) })
+                          confirmDlg({
+                            title: "Undo this step?",
+                            text: x.what,
+                            ok: "Undo it",
+                            danger: true,
+                            job: () => undo([`${r.n}.${i + 1}`]),
+                          })
                         }
                       >
                         undo

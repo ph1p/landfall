@@ -1,9 +1,10 @@
-import { S, http, serverNamed } from "../../lib/store";
+import { S, http, serverNamed, tilde } from "../../lib/store";
 import { toast } from "../../ui/toast";
 import { CLOUDS } from "../../../../core/server/clouds";
 import { load, refreshState } from "../../lib/api";
 import { run, ifOk } from "../../lib/jobs";
 import { dialog, portError, type Values } from "../../ui/dialog";
+import { cmds, midCut } from "../../ui/kit";
 
 export const defaultServer = (): string | undefined => S.sel ?? S.state.servers.find((s) => s.isDefault)?.name;
 
@@ -106,7 +107,7 @@ export function defaultsDialog() {
   const d = S.state.defaults;
   dialog({
     title: "landfall defaults",
-    text: `For every server, unless it sets its own. Saved in ${d.configFile}.`,
+    text: `For every server, unless it sets its own. Saved in \`${midCut(tilde(d.configFile))}\`.`,
     fields: [
       {
         name: "default",
@@ -159,11 +160,11 @@ export function WhereList({ loc }: { loc: { local: Where[]; server: Where[] } })
   const kv = (list: Where[]) => (
     <dl className="m-0 text-sm">
       {list.map((l) => [
-        <dt key={`t${l.path}`} className="mono wrap-anywhere mt-1.5">
-          {l.path}
+        <dt key={`t${l.path}`} className="mono whitespace-nowrap mt-1.5" title={l.path}>
+          {midCut(l.path)}
         </dt>,
         <dd key={`d${l.path}`} className="dim m-0">
-          {l.what}
+          {cmds(l.what)}
         </dd>,
       ])}
     </dl>

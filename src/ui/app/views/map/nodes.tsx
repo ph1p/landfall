@@ -95,7 +95,7 @@ export function Node(p: { x: GraphNode; on: boolean; dim: boolean; hit: boolean;
         "absolute flex items-center gap-2.5 px-2.5 text-left rounded-lg transition-[opacity,box-shadow,border-color] duration-150",
         ghost
           ? "border-[1.5px] border-dashed border-line-strong bg-transparent text-dim shadow-none hover:border-accent hover:text-accent hover:bg-accent-bg"
-          : "border border-line bg-panel shadow-xs hover:border-line-strong hover:shadow-lg",
+          : "border border-line bg-panel shadow-xs hover:border-line-strong hover:bg-hover",
         x.kind === "project" && "cursor-grab",
         p.on && "border-accent! shadow-[0_0_0_3px_var(--accent-bg)]!",
         p.hit && "border-accent!",

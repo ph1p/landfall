@@ -137,7 +137,7 @@ function Block({ n, plugin, b }: { n: string; plugin: string; b: UiBlock }) {
     case "heading":
       return (
         <div className="mt-7 mb-2.5 first:mt-0">
-          <h3 className="m-0 text-[15px] font-semibold">{b.text}</h3>
+          <h3 className="m-0 text-[14px] font-semibold">{b.text}</h3>
           {b.sub && <div className="text-dim text-md mt-0.5">{b.sub}</div>}
         </div>
       );

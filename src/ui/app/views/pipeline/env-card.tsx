@@ -77,7 +77,7 @@ export function EnvCard({ path, e, next, refs, url }: { path: string; e: EnvRefs
                   <CommitLink url={url} sha={sha!} text={parts!.name} />
                   {parts!.beside && <span className={cx(MONO, "dim")}>{parts!.beside}</span>}
                   {g.dirty && (
-                    <span className="text-bad text-sm font-medium" title="Deployed with uncommitted changes">
+                    <span className="text-warn text-sm font-medium" title="Deployed with uncommitted changes">
                       dirty
                     </span>
                   )}
@@ -172,7 +172,7 @@ function autoDialog(path: string, e: EnvRefs) {
       title: `Stop auto-deploy of ${envLabel(e.env)}?`,
       text: `The cron line on ${e.server ?? "the server"} goes. What runs stays. lf undo turns it back on.`,
       ok: "Stop",
-      onOk: () => run([...argv, "--off"], { ...opts, after: () => refresh(path) }),
+      job: () => [[...argv, "--off"], { ...opts, after: () => refresh(path) }],
     });
   dialog({
     title: `Auto-deploy ${envLabel(e.env)}`,
@@ -187,7 +187,7 @@ function autoDialog(path: string, e: EnvRefs) {
       },
     ],
     ok: "Turn on",
-    onOk: (v) => run([...argv, "--every", v.every], { ...opts, after: () => refresh(path) }),
+    job: (v) => [[...argv, "--every", v.every], { ...opts, after: () => refresh(path) }],
   });
 }
 

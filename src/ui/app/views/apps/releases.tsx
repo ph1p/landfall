@@ -1,6 +1,5 @@
 import { S, ago, render, sv } from "../../lib/store";
 import type { Release, AppStatus } from "../../lib/types";
-import { run } from "../../lib/jobs";
 import { Badge, Btn } from "../../ui/kit";
 import { confirmDlg } from "../../ui/dialog";
 import { definedHooks } from "../hooks";
@@ -18,7 +17,7 @@ export function ReleaseGitLine({ g, by }: { g: NonNullable<Release["git"]>; by?:
       <CommitLink url={g.remote} sha={g.sha ?? g.commit} text={p.name} />
       {p.beside && <span className="mono"> {p.beside}</span>}
       {p.dirty && (
-        <span className="text-bad" title="Deployed with uncommitted changes">
+        <span className="text-warn" title="Deployed with uncommitted changes">
           {" "}
           dirty
         </span>
@@ -77,10 +76,11 @@ export function AppReleases({ n, app }: { n: string; app: AppStatus }) {
           on={() =>
             confirmDlg({
               title: `Delete release ${r.id} of ${name}?`,
-              text: `Its folder and the images built for it go: Roll back can no longer return to it.\nThis cannot be undone.`,
+              final: true,
+              text: `Its folder and the images built for it go: Roll back can no longer return to it.`,
               ok: "Delete",
               danger: true,
-              onOk: () => run(["release", "rm", name, r.id, ...sv(n), "-y"]),
+              job: () => [["release", "rm", name, r.id, ...sv(n), "-y"]],
             })
           }
         >
@@ -103,10 +103,11 @@ export function AppReleases({ n, app }: { n: string; app: AppStatus }) {
             on={() =>
               confirmDlg({
                 title: `Delete ${stale.length} old releases of ${name}?`,
-                text: `All but the live one (${m.current}) go, with the images built for them: Roll back has nothing left to return to.\nThis cannot be undone.`,
+                final: true,
+                text: `All but the live one (${m.current}) go, with the images built for them: Roll back has nothing left to return to.`,
                 ok: "Delete",
                 danger: true,
-                onOk: () => run(["release", "rm", name, ...sv(n), "-y"]),
+                job: () => [["release", "rm", name, ...sv(n), "-y"]],
               })
             }
           >

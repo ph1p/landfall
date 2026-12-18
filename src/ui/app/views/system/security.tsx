@@ -51,7 +51,7 @@ export function securityCard(n: string, i: SystemInfo) {
                 title: `${a.title}: ${f.label.toLowerCase()} on ${n}?`,
                 text: f.confirm,
                 ok: f.label,
-                onOk: () => run([...f.argv, "-y"], { server: n }),
+                job: () => [[...f.argv, "-y"], { server: n }],
               })
             : void run(f.argv, { server: n })
         }

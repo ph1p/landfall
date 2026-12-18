@@ -47,7 +47,7 @@ export function AppRows({ n, app }: { n: string; app: AppStatus }) {
     <div className="inline-flex flex-wrap items-center justify-end gap-1.5 [&>button]:ml-0!">
       {deploys ? (
         <Btn
-          cls="sm primary"
+          cls="sm"
           title={`Build and upload ${tilde(proj.path)} again, then switch to it (lf deploy)`}
           on={() => redeploy(proj.path, n, name, proj.kind, proj.environment)}
         >

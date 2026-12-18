@@ -127,12 +127,13 @@ export function AppVolumes({ n, name, dir, edit }: { n: string; name: string; di
       ],
       ok: "Restore",
       danger: true,
-      onOk: (v) => run(["volume", "restore", name, key, v.file, ...sv(n), "-y"], { after: ifOk(load) }),
+      job: (v) => [["volume", "restore", name, key, v.file, ...sv(n), "-y"], { after: ifOk(load) }],
     });
   const forget = (key: string, list: Volumes["backups"]) =>
     dialog({
       title: `Delete a backup of ${key}?`,
-      text: "Deletes the file from the app's backups folder. This cannot be undone.",
+      final: true,
+      text: "Deletes the file from the app's backups folder.",
       fields: [
         {
           name: "file",
@@ -144,7 +145,7 @@ export function AppVolumes({ n, name, dir, edit }: { n: string; name: string; di
       ],
       ok: "Delete",
       danger: true,
-      onOk: (v) => run(["volume", "backup", "rm", name, v.file, ...sv(n), "-y"], { after: ifOk(load) }),
+      job: (v) => [["volume", "backup", "rm", name, v.file, ...sv(n), "-y"], { after: ifOk(load) }],
     });
   // The UI runs lf from its own folder: suggest absolute paths, next to the project when this machine deploys it.
   const near = (x: string) => (dir ? `${dir.replace(/\/$/, "")}/${x}` : `~/${x}`);
@@ -155,7 +156,7 @@ export function AppVolumes({ n, name, dir, edit }: { n: string; name: string; di
       fields: [{ name: "path", label: "Folder or .tar.gz", value: near(v.key), mono: true, hint: `lf volume push ${name} ${v.key} <path>` }],
       ok: "Push",
       danger: true,
-      onOk: (x) => run(["volume", "push", name, v.key, x.path, ...sv(n), "-y"], { after: ifOk(load) }),
+      job: (x) => [["volume", "push", name, v.key, x.path, ...sv(n), "-y"], { after: ifOk(load) }],
     });
   const pull = (v: Volumes["volumes"][number]) =>
     dialog({
@@ -163,7 +164,7 @@ export function AppVolumes({ n, name, dir, edit }: { n: string; name: string; di
       text: "Unpacks its contents into a folder on this machine; the services keep running. Files already there with the same names are overwritten.",
       fields: [{ name: "into", label: "Into folder", value: near(v.key), mono: true, hint: `lf volume pull ${name} ${v.key} --into <folder>` }],
       ok: "Pull",
-      onOk: (x) => run(["volume", "pull", name, v.key, "--into", x.into, ...sv(n)]),
+      job: (x) => [["volume", "pull", name, v.key, "--into", x.into, ...sv(n)]],
     });
   const schedule = () =>
     dialog({
@@ -244,7 +245,7 @@ export function AppVolumes({ n, name, dir, edit }: { n: string; name: string; di
       text: "No container uses it. Its contents are saved to the app's backups folder first; lf undo brings the volume back.",
       ok: "Delete",
       danger: true,
-      onOk: () => run(["volume", "rm", name, v.key, "--data", ...sv(n), "-y"], { after: ifOk(load) }),
+      job: () => [["volume", "rm", name, v.key, "--data", ...sv(n), "-y"], { after: ifOk(load) }],
     });
   // Scheduled backups cover every volume: they sit in the box's title.
   const timer = (

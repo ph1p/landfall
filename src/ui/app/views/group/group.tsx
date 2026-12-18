@@ -54,7 +54,7 @@ function deployGroup(g: Group & { path: string }) {
     ),
     fields: choice.fields,
     ok: "Deploy",
-    onOk: (v) => run([...argv, ...choice.skip(v)], { server: onAll(g), cwd: g.path, after: ifOk(() => loadGroup(g.app, true)) }),
+    job: (v) => [[...argv, ...choice.skip(v)], { server: onAll(g), cwd: g.path, after: ifOk(() => loadGroup(g.app, true)) }],
   });
 }
 
@@ -64,9 +64,8 @@ function confirmGroupRun(g: Group, cmd: string, title: string, text: string, ok:
   confirmDlg({
     title,
     text,
-    extra: <code className="block mono text-sm px-3 py-2 rounded-md bg-hover wrap-anywhere">lf {argv.join(" ")}</code>,
     ok,
-    onOk: () => run(argv, { server: onAll(g), after: ifOk(() => loadGroup(g.app, true)) }),
+    job: () => [argv, { server: onAll(g), after: ifOk(() => loadGroup(g.app, true)) }],
   });
 }
 
@@ -130,9 +129,8 @@ function edgeRun(app: string, edge: string, change: string, title: string, text:
   confirmDlg({
     title,
     text,
-    extra: <code className="block mono text-sm px-3 py-2 rounded-md bg-hover wrap-anywhere">lf {argv.join(" ")}</code>,
     ok,
-    onOk: () => run(argv, { server: edge, after: ifOk(() => loadGroup(app, true)) }),
+    job: () => [argv, { server: edge, after: ifOk(() => loadGroup(app, true)) }],
   });
 }
 
@@ -319,7 +317,7 @@ export function GroupView({ app }: { app: string }) {
   const v = st?.data;
   const head = (
     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-4">
-      <h1 className="m-0 text-[20px] font-semibold tracking-[-.01em] inline-flex items-center gap-2">
+      <h1 className="m-0 text-[24px] font-[650] tracking-[-.02em] leading-tight inline-flex items-center gap-2">
         <Layers className="size-4.5 text-faint" aria-hidden="true" />
         {app}
       </h1>

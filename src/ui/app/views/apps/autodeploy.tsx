@@ -55,7 +55,7 @@ export function AppAutodeploy(p: { n: string; name: string; on: boolean; git?: R
       title: `Stop auto-deploy of ${name}?`,
       text: `The cron line and apps/${name}/autodeploy.sh go. What runs stays. lf undo turns it back on.`,
       ok: "Stop",
-      onOk: () => run(argv("--off"), opts),
+      job: () => [argv("--off"), opts],
     });
   const aside = on ? (
     <>

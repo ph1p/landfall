@@ -4,7 +4,6 @@ import { ACCESS_LOG_HINT, accessLogIssue, logLimitText, appTraffic } from "../..
 import { ms } from "../../../../core/lib/format";
 import type { Summary } from "../../lib/types";
 import { ensure, load } from "../../lib/api";
-import { run } from "../../lib/jobs";
 import { confirmDlg } from "../../ui/dialog";
 import { Actions, Badge, Body, Btn, Card, CardHead, Empty, Note, Spin, Sub, pending, cx, NUM, HIDE, Table } from "../../ui/kit";
 import { TrafficCells, size } from "../shared";
@@ -248,7 +247,7 @@ export function TrafficView({ n }: { n: string }) {
                       text: "fail2ban blocks this address from HTTP and HTTPS for the landfall-http jail's ban time. lf fail2ban unban lifts it.",
                       ok: "Ban",
                       danger: true,
-                      onOk: () => run(["fail2ban", "ban", i.ip, "--jail", "landfall-http", ...sv(n), "-y"], { server: n }),
+                      job: () => [["fail2ban", "ban", i.ip, "--jail", "landfall-http", ...sv(n), "-y"], { server: n }],
                     })
                   }
                 >

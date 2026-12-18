@@ -18,7 +18,7 @@ export function rollbackDialog(n: string, app: AppStatus, { to, argv = [], ...d 
   dialog({
     ...d,
     fields: [...where.fields, ...hooks.fields],
-    onOk: (v) => run(["rollback", app.meta.name, ...where.sv(v), ...argv, "-y", ...hooks.skip(v)]),
+    job: (v) => [["rollback", app.meta.name, ...where.sv(v), ...argv, "-y", ...hooks.skip(v)]],
   });
 }
 
@@ -47,7 +47,7 @@ export function deleteAppDialog(n: string, app: AppStatus) {
     ok: m.adopted ? `Forget ${name}` : `Delete ${name}`,
     danger: true,
     typeToConfirm: m.adopted ? "" : name,
-    onOk: (v) => run(["apps", "rm", name, ...where.sv(v), "-y", ...(v.volumes ? ["--volumes"] : []), ...destroyHooks.skip(v)]),
+    job: (v) => [["apps", "rm", name, ...where.sv(v), "-y", ...(v.volumes ? ["--volumes"] : []), ...destroyHooks.skip(v)]],
   });
 }
 
@@ -87,7 +87,7 @@ export function stopDialog(n: string, app: AppStatus) {
     fields: where.fields,
     ok: "Stop it",
     danger: true,
-    onOk: (v) => run(["stop", name, ...where.sv(v)]),
+    job: (v) => [["stop", name, ...where.sv(v)]],
   });
 }
 
@@ -103,7 +103,7 @@ function serviceRun(n: string, name: string, cmd: "restart" | "start" | "stop", 
     fields: where.fields,
     ok: stop ? "Stop it" : verb,
     danger: stop,
-    onOk: (v) => run([cmd, name, svc, ...where.sv(v)]),
+    job: (v) => [[cmd, name, svc, ...where.sv(v)]],
   });
 }
 
@@ -129,7 +129,7 @@ function scaleDialog(n: string, app: AppStatus, svc: string) {
       ...(r?.source === "lf scale" ? [{ name: "reset", type: "check" as const, label: "Use compose.yaml's count again" }] : []),
     ],
     ok: "Scale",
-    onOk: (v) => run(["scale", name, `${svc}=${v.reset ? "default" : String(v.n).trim()}`, ...where.sv(v), "-y"]),
+    job: (v) => [["scale", name, `${svc}=${v.reset ? "default" : String(v.n).trim()}`, ...where.sv(v), "-y"]],
   });
 }
 
@@ -153,7 +153,7 @@ function splitDialog(n: string, app: AppStatus, group: string) {
       })),
     ],
     ok: "Save",
-    onOk: (v) => run(["weight", name, ...members.map(([svc]) => `${svc}=${String(v[svc]).trim()}`), ...where.sv(v), "-y"]),
+    job: (v) => [["weight", name, ...members.map(([svc]) => `${svc}=${String(v[svc]).trim()}`), ...where.sv(v), "-y"]],
   });
 }
 

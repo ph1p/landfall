@@ -10,7 +10,7 @@ export function rebootDlg(n: string) {
     text: "Its apps are offline for a minute or two. Waits until it is back and checks its containers run again.",
     ok: "Reboot",
     danger: true,
-    onOk: () => run(["reboot", ...sv(n), "-y"], { server: n }),
+    job: () => [["reboot", ...sv(n), "-y"], { server: n }],
   });
 }
 

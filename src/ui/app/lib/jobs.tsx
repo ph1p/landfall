@@ -4,7 +4,7 @@ import type { Report } from "./types";
 import { invalidate, refreshState } from "./api";
 import { follow, keepJob, type Follow } from "./job-stream";
 import { toast, say } from "../ui/toast";
-import { confirmDlg, dialog, portError, type Field } from "../ui/dialog";
+import { confirmDlg, dialog, dialogOpen, portError, type Field } from "../ui/dialog";
 import { Badge, Btn, BtnGroup, Spin, cx } from "../ui/kit";
 import { Check, Loader, SlidersHorizontal, Square, X } from "lucide-react";
 
@@ -51,6 +51,46 @@ export interface RunOpts {
   /** With sudoPassword: lf ui keeps it for the job's server once the retry succeeds. */
   keep?: boolean;
   after?: Job["after"];
+  /** The user already agreed to this command in a dialog that named it: run() asks no more. */
+  confirmed?: boolean;
+}
+
+// Jobs that only read: run() starts them without asking. Every other job changes something, so it asks first.
+const READS = [
+  ["logs"],
+  ["stats"],
+  ["check"],
+  ["tunnel"],
+  ["ssh"],
+  ["server", "info"],
+  ["volume", "ls"],
+  ["traefik", "status"],
+  ["traefik", "logs"],
+  ["traefik", "access-log"],
+  ["services", "logs"],
+];
+// What a dialog shows of a command: secrets masked, as lf ui masks them in the job list.
+const SECRET = /^--?[\w-]*(pass|secret|token)[\w-]*$/i;
+export const shownArgv = (argv: string[]) =>
+  argv.map((a, i) =>
+    i && SECRET.test(argv[i - 1]) && !a.startsWith("-")
+      ? "…"
+      : a
+          .replace(/^(--?[\w-]*(?:pass|secret|token)[\w-]*)=.*/i, "$1=…")
+          .replace(/^([A-Za-z_][\w.-]*)=.*/s, "$1=…")
+          .replace(/(:\/\/)[^/@\s]+@/, "$1…@"),
+  );
+export const readOnlyJob = (argv: string[]) => argv.includes("--check") || READS.some((r) => r.every((w, i) => argv[i] === w));
+
+/** Ask before a job that changes something, naming the command; a dialog that is open already asked. */
+function confirmRun(argv: string[], o: RunOpts) {
+  const where = o.server ?? argvServer(argv) ?? S.sel;
+  confirmDlg({
+    title: "Run this command?",
+    text: where ? `It changes ${where}. lf history lists the change; lf undo reverts most of them.` : "It changes this machine's landfall config.",
+    ok: "Run",
+    job: () => [argv, o],
+  });
 }
 
 /**
@@ -60,6 +100,7 @@ export interface RunOpts {
 // The server an argv names with -s: its undo and reload follow it, not whichever server is on screen.
 const argvServer = (argv: string[]) => (argv.includes("-s") ? argv[argv.indexOf("-s") + 1] : undefined);
 export async function run(argv: string[], o: RunOpts = {}) {
+  if (!o.retry && !o.confirmed && !dialogOpen() && !readOnlyJob(argv)) return confirmRun(argv, o);
   let info: JobInfo;
   try {
     // A retry runs the job's own argv on the server: the page only has it with passwords masked.
@@ -109,7 +150,7 @@ function finished(j: Job) {
           text: why,
           ok: "Run with --force",
           danger: true,
-          onOk: () => run([...info.argv, "--force"], { server: info.server, retry: info.id, after: j.after }),
+          job: () => [[...info.argv, "--force"], { server: info.server, retry: info.id, after: j.after }],
         }),
     });
   }
@@ -134,7 +175,7 @@ function finished(j: Job) {
             },
           ],
           ok: "Run again",
-          onOk: (v) => run(info.argv, { server: info.server, retry: info.id, sudoPassword: String(v.pw), keep: !!v.keep, after: j.after }),
+          job: (v) => [info.argv, { server: info.server, retry: info.id, sudoPassword: String(v.pw), keep: !!v.keep, after: j.after }],
         }),
     });
   }
@@ -144,10 +185,10 @@ function finished(j: Job) {
       label: "Undo this",
       run: () =>
         confirmDlg({
-          title: `Undo \`lf ${info.argv.join(" ")}\`?`,
-          text: `Reverts the changes this command recorded in the journal on ${server}.`,
+          title: "Undo this command?",
+          text: `Reverts the changes lf ${info.argv.join(" ")} recorded in the journal on ${server}.`,
           ok: "Undo it",
-          onOk: () => run(["undo", info.id, "-s", server, "-y"], { server }),
+          job: () => [["undo", info.id, "-s", server, "-y"], { server }],
         }),
     });
   }
@@ -466,8 +507,8 @@ export function JobPanel() {
             Stop
           </Btn>
         )}
-        {(running ? [] : j.actions).map((a, i) => (
-          <Btn key={a.label} cls={a.cls ?? (i === 0 ? "primary" : "")} on={a.run}>
+        {(running ? [] : j.actions).map((a) => (
+          <Btn key={a.label} cls={a.cls} on={a.run}>
             {a.label}
           </Btn>
         ))}

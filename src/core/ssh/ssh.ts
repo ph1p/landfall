@@ -12,7 +12,7 @@ import { paths, remotePath, tenantEnv } from "./paths";
 import { effectiveSsh } from "./sshconfig";
 import { OLD_APPS, ROOT } from "./templates";
 import { c, childOut, CliError, fail, REPORT } from "../lib/term";
-import { updateCommand, VERSION } from "../lib/version";
+import { OLD_LAYOUT as OLD_LAYOUT_WORDS, updateCommand, VERSION } from "../lib/version";
 
 export { shq };
 
@@ -419,9 +419,7 @@ export async function runScript(s: Server, script: string, o: ScriptOpts = {}): 
   const lines = waitFor ? [] : res.stderr.trim().split("\n");
   for (const l of lines) if (l.startsWith(REPORT)) process.stderr.write(l + "\n");
   if (res.code === OLD_LAYOUT_CODE && !o.oldLayout && !o.codes?.includes(res.code))
-    fail(
-      `${s.host} keeps its apps in ${paths(s).root}/sites, as landfall before 1.0 did: ${s.tenant ? "ask its admin to run" : "run"} \`lf server upgrade\` first`,
-    );
+    fail(`${s.host} keeps its apps in ${paths(s).root}/sites, ${OLD_LAYOUT_WORDS}: ${s.tenant ? "ask its admin to run" : "run"} \`lf server upgrade\` first`);
   if (res.code !== 0 && !o.codes?.includes(res.code)) {
     const why = lines.filter((l) => !l.startsWith(REPORT)).at(-1);
     fail(`remote command failed on ${s.host} (exit ${res.code})${why ? `: ${why}` : ""}`);

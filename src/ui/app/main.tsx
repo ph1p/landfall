@@ -6,7 +6,7 @@ import { go, loadReach, refreshState, reload, route } from "./lib/api";
 import { resumeJobs } from "./lib/jobs";
 import { Empty } from "./ui/kit";
 import { closeMenu, menuOpen, MenuHost } from "./ui/menu";
-import { dialogOpen, DialogHost } from "./ui/dialog";
+import { dialog, dialogOpen, DialogHost } from "./ui/dialog";
 import { ToastHost } from "./ui/toast";
 import { App } from "./views/shell/app";
 import { ensureDns } from "./views/domains";
@@ -37,8 +37,38 @@ function Root() {
 }
 
 const typing = (e: KeyboardEvent) => !!(e.target as Element | null)?.closest?.("input, textarea, select");
+/** The keys the page answers to, for "?". */
+function keysDialog() {
+  const keys: [string, string][] = [
+    ["1 – 9", "the open server's sections, in nav order"],
+    ["/", "find on the map"],
+    ["n / N", "the map's next / previous problem"],
+    ["+ / - / 0", "zoom the map in, out, or to fit"],
+    ["Esc", "close a menu, a dialog or the job panel"],
+    ["?", "this list"],
+  ];
+  dialog({
+    title: "Keys",
+    info: true,
+    ok: "Close",
+    extra: (
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 m-0 text-md">
+        {keys.map(([k, what]) => [
+          <dt key={`k${k}`}>
+            <kbd className="mono text-sm px-1.5 py-px rounded-sm border border-line-strong bg-hover">{k}</kbd>
+          </dt>,
+          <dd key={`d${k}`} className="m-0 text-dim">
+            {what}
+          </dd>,
+        ])}
+      </dl>
+    ),
+  });
+}
+
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && menuOpen()) return closeMenu();
+  if (e.key === "?" && !dialogOpen() && !typing(e)) return keysDialog();
   // 1-9: the open server's sections.
   const sec = S.sel && sections(S.sel)[Number(e.key) - 1];
   if (sec && S.sel && !e.metaKey && !e.ctrlKey && !e.altKey && !dialogOpen() && !typing(e)) return go(S.sel, sec[0]);

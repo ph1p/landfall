@@ -9,6 +9,7 @@ import { updatesBadge } from "../updates";
 import type { PanelIcon } from "../../../../core/plugins/plugin-api";
 import {
   Activity,
+  ArrowDownUp,
   Ban,
   Bell,
   Box,
@@ -198,7 +199,7 @@ const ICON: Record<CoreTab, LucideIcon> = {
   apps: Globe,
   tunnels: Cable,
   stats: Gauge,
-  traffic: Activity,
+  traffic: ArrowDownUp,
   history: History,
   traefik: Route,
   firewall: Shield,

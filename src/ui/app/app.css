@@ -22,6 +22,13 @@
   --bad-bg: #fcecec;
   --term: #0f0f12;
   --term-fg: #dcdce1;
+  /* The job panel is dark in both themes: its line colors do not change either. */
+  --term-cyan: #67d3e8;
+  --term-green: #6ee7a0;
+  --term-yellow: #f5c76a;
+  --term-red: #ff8a8a;
+  --term-dim: #7b7b86;
+  --backdrop: rgb(9 9 11 / 0.4);
   --sh: 0 1px 2px rgb(0 0 0 / 0.04);
   --sh-lg: 0 10px 30px -8px rgb(0 0 0 / 0.14), 0 2px 6px rgb(0 0 0 / 0.05);
   color-scheme: light;
@@ -157,6 +164,10 @@
       color 0.12s,
       box-shadow 0.12s;
   }
+  ::placeholder {
+    color: var(--faint);
+    opacity: 1;
+  }
   button:hover {
     background: var(--hover);
   }
@@ -281,7 +292,7 @@
     animation: pop 0.15s ease-out;
   }
   dialog::backdrop {
-    background: rgb(9 9 11 / 0.4);
+    background: var(--backdrop);
     backdrop-filter: blur(2px);
   }
   [hidden] {
@@ -360,26 +371,50 @@
   }
   /* The job output's line colors. */
   .c-cyan {
-    color: #67d3e8;
+    color: var(--term-cyan);
   }
   .c-green {
-    color: #6ee7a0;
+    color: var(--term-green);
   }
   .c-yellow {
-    color: #f5c76a;
+    color: var(--term-yellow);
   }
   .c-red {
-    color: #ff8a8a;
+    color: var(--term-red);
   }
   .c-dim {
-    color: #7b7b86;
+    color: var(--term-dim);
   }
-  .steps li button {
-    opacity: 0;
+  /* A strip that scrolls sideways fades at its end, so a cut-off tab reads as "more this way". */
+  .fade-end {
+    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
   }
-  .steps li:hover button,
-  .steps li:focus-within button {
-    opacity: 1;
+  /* A pane that scrolls shows a soft shadow at an edge while there is more past it. */
+  .scroll-shade {
+    background:
+      linear-gradient(var(--panel) 30%, transparent) top / 100% 24px no-repeat local,
+      linear-gradient(transparent, var(--panel) 70%) bottom / 100% 24px no-repeat local,
+      radial-gradient(farthest-side at 50% 0, rgb(0 0 0 / 0.1), transparent) top / 100% 8px no-repeat scroll,
+      radial-gradient(farthest-side at 50% 100%, rgb(0 0 0 / 0.1), transparent) bottom / 100% 8px no-repeat scroll;
+    background-color: var(--panel);
+  }
+  /* Fingers need bigger targets than a mouse. */
+  @media (pointer: coarse) {
+    button,
+    select,
+    input:not([type="checkbox"], [type="radio"]) {
+      min-height: 44px;
+    }
+  }
+  /* A step's own undo shows on hover or focus; touch screens always show it. */
+  @media (hover: hover) {
+    .steps li button {
+      opacity: 0;
+    }
+    .steps li:hover button,
+    .steps li:focus-within button {
+      opacity: 1;
+    }
   }
   body.dragging::after {
     content: "Drop a folder or .zip to deploy it";

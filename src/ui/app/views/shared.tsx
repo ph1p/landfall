@@ -7,7 +7,7 @@ import { Badge, Bone, Dot, HIDE, NUM, cx, noteClass } from "../ui/kit";
 import { Star as StarIcon } from "lucide-react";
 import { bytes as size, duration, ms, pct } from "../../../core/lib/format";
 import { isUp, statusKind } from "../../../core/app/status";
-import { stampSummary } from "../../../core/lib/version";
+import { oldLayoutError, stampSummary } from "../../../core/lib/version";
 import { count } from "./traffic/chart";
 import { providerDialog } from "./flows/server-dialogs";
 
@@ -87,33 +87,61 @@ export function StatusDot({ status }: { status: string }) {
   return <Dot kind={cls} role="img" aria-label={word} title={status} />;
 }
 
-export const REACH_WORD = { ok: "reachable", login: "login refused", down: "unreachable" } as const;
-export const REACH_KIND = { ok: "up", login: "warn", down: "down" } as const;
-/** Reachable first, then refused, then down, then not checked. */
+/** One word per server state, the same everywhere: nav, overview, map, server page, pickers. */
+export const REACH_WORD = { ok: "reachable", login: "login refused", down: "unreachable", upgrade: "needs upgrade" } as const;
+export const REACH_KIND = { ok: "up", login: "warn", down: "down", upgrade: "warn" } as const;
+export type ServerState = keyof typeof REACH_WORD;
+/**
+ * ssh works, but landfall on the server is behind this one: its overview says so (pre-1.0 layout), or its stamp has
+ * migrations pending. Known once the server was read.
+ */
+export function needsUpgrade(n: string): boolean {
+  const err = S.overview[n]?.error;
+  const st = S.facts[n]?.data?.landfall;
+  return (!!err && oldLayoutError(err)) || (!!st && !st.newer && st.pending.length > 0);
+}
+/** Server n's one state: the ssh check, with a working login that needs `lf server upgrade` as its own state. */
+export function serverState(n: string): ServerState | undefined {
+  const r = S.reach[n]?.state as "ok" | "login" | "down" | undefined;
+  return r === "ok" && needsUpgrade(n) ? "upgrade" : r;
+}
 /** The first ssh login check has not answered for server n yet: lists hold it back instead of drawing a row that moves. */
 export const awaitingReach = (n: string) => !S.reachSettled && !S.reach[n];
-export const reachRank = (n: string) => ({ ok: 0, login: 1, down: 2 })[S.reach[n]?.state as "ok"] ?? 3;
+/** Reachable first, then needs upgrade, then refused, then down, then not checked. */
+export const reachRank = (n: string) => ({ ok: 0, upgrade: 1, login: 2, down: 3 })[serverState(n) ?? ("" as "ok")] ?? 4;
 export function reachCount(list: ServerEntry[]) {
-  const count = { ok: 0, login: 0, down: 0 };
-  for (const s of list) if (S.reach[s.name]) count[S.reach[s.name].state as keyof typeof count]++;
+  const count = { ok: 0, upgrade: 0, login: 0, down: 0 };
+  for (const s of list) {
+    const st = serverState(s.name);
+    if (st) count[st]++;
+  }
   return count;
 }
 /** A faint 0, for an empty count cell. */
 export const Zero = () => <span className="faint">0</span>;
 export const Star = () => (
-  <span className="text-warn" title="default server">
+  <span className="text-dim" title="default server">
     <StarIcon className="inline-block size-3 -mt-0.5 align-middle fill-current" aria-label="default server" />
   </span>
 );
-/** Whether landfall's ssh login to n works, from /api/reach. */
+/** Server n's state as a dot: the ssh check, and whether landfall on it needs an upgrade. */
 export function ReachDot({ n, className }: { n: string; className?: string }) {
   const r = S.reach[n];
-  if (!r) return <Dot className={className} role="img" aria-label="not checked yet" title={S.reaching ? "Checking…" : "Not checked yet"} />;
-  const [cls, word] = [REACH_KIND[r.state as "ok"], REACH_WORD[r.state as "ok"]];
+  const st = serverState(n);
+  if (!r || !st) return <Dot className={className} role="img" aria-label="not checked yet" title={S.reaching ? "Checking…" : "Not checked yet"} />;
   const tip =
-    r.state === "ok" ? `Key login works (${r.ms} ms)` : r.state === "login" ? `sshd answers but refuses the login: ${r.detail}` : `Unreachable: ${r.detail}`;
-  return <Dot kind={cls} className={className} role="img" aria-label={word} title={tip} />;
+    st === "ok"
+      ? `Key login works (${r.ms} ms)`
+      : st === "upgrade"
+        ? `Key login works, but landfall on ${n} is behind: lf server upgrade`
+        : st === "login"
+          ? `sshd answers but refuses the login: ${r.detail}`
+          : `Unreachable: ${r.detail}`;
+  return <Dot kind={REACH_KIND[st]} className={className} role="img" aria-label={REACH_WORD[st]} title={tip} />;
 }
+
+/** Text with `backtick` spans, as errors from the CLI write commands: those spans as code. */
+export { Ticks } from "../ui/kit";
 
 /** The server's one-line summary under its name. */
 export function FactsLine({ n }: { n: string }) {

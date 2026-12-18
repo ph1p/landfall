@@ -73,7 +73,7 @@ const removeTrivy = (n: string) =>
     text: `Deletes Trivy's image and its vulnerability databases (${trivySize(trivy.get(n)) || "several GB"}). The next scan asks to download them again.`,
     ok: "Remove",
     danger: true,
-    onOk: () => run(["scan", "--remove", ...sv(n), "-y"], { server: n, after: ifOk(() => (delete S.scan[n], trivy.delete(n), render())) }),
+    job: () => [["scan", "--remove", ...sv(n), "-y"], { server: n, after: ifOk(() => (delete S.scan[n], trivy.delete(n), render())) }],
   });
 
 /** lf scan: what Trivy found in each image the server runs, and what fixes it. */
@@ -292,7 +292,7 @@ export function UpdatesView({ n }: { n: string }) {
       text: `${plural(k, "package")} through ${p.mgr}, as root. Package upgrades cannot be undone.${flags.includes("--reboot") ? "\nReboots afterwards if the upgrade needs it: apps are offline for a minute or two." : ""}`,
       ok: "Upgrade",
       danger: flags.includes("--reboot"),
-      onOk: () => run(["update", "--packages", ...flags, ...s, "-y"], { server: n }),
+      job: () => [["update", "--packages", ...flags, ...s, "-y"], { server: n }],
     });
   // Package upgrades need a package manager and root (the CLI's can.packages).
   const pkgOk = p.mgr !== "none" && (can(n)?.packages ?? true);
@@ -303,7 +303,7 @@ export function UpdatesView({ n }: { n: string }) {
       title: `Update ${names.join(", ")}?`,
       text: "Pulls the newer image and recreates the container (a few seconds offline). Undo puts the old image back.",
       ok: "Update",
-      onOk: () => run(["update", ...names, "--images", ...s, "-y"], { server: n }),
+      job: () => [["update", ...names, "--images", ...s, "-y"], { server: n }],
     });
   const head = p.updates.length ? (
     <>

@@ -581,10 +581,11 @@ function FreeSpace({ n, d }: { n: string; d: DiskUsage }) {
         on={() =>
           confirmDlg({
             title: `Run ${hint}?`,
-            text: "Removed releases are gone for rollback. This cannot be undone.",
+            final: true,
+            text: "Removed releases are gone for rollback.",
             ok: "Remove",
             danger: true,
-            onOk: () => run([...t.lf!, ...sv(n), "-y"], { server: n, after: () => (loadDisk(n), []) }),
+            job: () => [[...t.lf!, ...sv(n), "-y"], { server: n, after: () => (loadDisk(n), []) }],
           })
         }
       >

@@ -49,6 +49,7 @@ export const S = {
   open: new Set<string>(), // expanded app rows
   allSvcs: {} as Record<string, boolean>, // servers whose System tab lists every service
   filter: "", // server list filter
+  allRecent: false, // the home page lists every recent deploy, not the newest few
   reach: {} as Record<string, T.Reach>, // from /api/reach
   reaching: false,
   reachedAt: null as Date | null, // when the last check finished

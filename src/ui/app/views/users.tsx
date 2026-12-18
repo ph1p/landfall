@@ -25,7 +25,8 @@ export function UsersView({ n }: { n: string }) {
     const rm = () =>
       confirmDlg({
         title: `Remove ${a.name} from ${n}?`,
-        text: `The account goes, with ${a.home} and everything in it. This cannot be undone.`,
+        final: true,
+        text: `The account goes, with ${a.home} and everything in it.`,
         ok: "Remove user",
         danger: true,
         typeToConfirm: a.name,

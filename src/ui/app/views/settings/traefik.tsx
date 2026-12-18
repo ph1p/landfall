@@ -139,7 +139,7 @@ export function TraefikView({ n }: { n: string }) {
       ],
       ok: "Remove it",
       danger: true,
-      onOk: (v) => run(["traefik", "rm", ...sv(n), "-y", ...(v.certs ? ["--certs"] : [])], reload),
+      job: (v) => [["traefik", "rm", ...sv(n), "-y", ...(v.certs ? ["--certs"] : [])], reload],
     });
   const useDlg = (name: string) =>
     dialog({
@@ -164,7 +164,7 @@ export function TraefikView({ n }: { n: string }) {
       text: "The domain stops serving the dashboard and its login goes. The dashboard stays reachable through the SSH tunnel only: it answers the server itself, never the internet, and lf edge reads Traefik through it.\nRuns lf traefik setup --dashboard off, which reconfigures landfall's Traefik. Put on a domain brings it back, with a new password unless you give one.",
       ok: "Remove from domain",
       danger: true,
-      onOk: () => run(["traefik", "setup", ...sv(n), "--dashboard", "off"], reload),
+      job: () => [["traefik", "setup", ...sv(n), "--dashboard", "off"], reload],
     });
   const dashArgv = ["traefik", "dashboard", ...sv(n)];
   return (
@@ -253,7 +253,7 @@ export function TraefikView({ n }: { n: string }) {
                           text: "Every app is unreachable for a few seconds.",
                           ok: "Restart",
                           danger: true,
-                          onOk: () => run(["traefik", "restart", ...sv(n)], reload),
+                          job: () => [["traefik", "restart", ...sv(n)], reload],
                         }),
                     }
                   : null,
@@ -271,7 +271,7 @@ export function TraefikView({ n }: { n: string }) {
                             text: "It keeps running and keeps routing the apps until they are redeployed. lf traefik setup installs landfall's own afterwards.",
                             ok: "Stop using it",
                             danger: true,
-                            onOk: () => run(["traefik", "rm", ...sv(n), "-y"], reload),
+                            job: () => [["traefik", "rm", ...sv(n), "-y"], reload],
                           }),
                       }
                     : ctr

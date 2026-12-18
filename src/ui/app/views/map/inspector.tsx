@@ -9,7 +9,7 @@ import { Btn, Dot, cx, MONO } from "../../ui/kit";
 import { bytes } from "../../../../core/lib/format";
 import { definedHooks } from "../hooks";
 import { runCommand, appSettings } from "../domains";
-import { setupFlow, addServer } from "../flows/setup";
+import { setupFlow, setupWizard, addServer } from "../flows/setup";
 import { redeploy, deployFrom } from "../flows/deploy";
 import { folderDialog } from "../flows/folder";
 import { ICON, TINT } from "./layout";
@@ -64,7 +64,7 @@ export function Inspector({ x, g, close, folded, fold }: { x: GraphNode; g: Grap
       if (S.overview[n!]?.error) rows.push(["Error", <span className="text-bad">{S.overview[n!]!.error}</span>]);
       acts.push(["Open", open()]);
       if (ov?.ready) acts.push(["Deploy here…", () => void folderDialog(S.state.cwd, undefined, n), "lf deploy -s " + n]);
-      if (!tenant) acts.push(["Set up / check", () => setupFlow([n!]), "lf setup --check"]);
+      if (!tenant) acts.push(["Check", () => setupFlow([n!]), "lf setup --check"], ["Set up…", () => setupWizard([n!]), "lf setup"]);
       if (ov?.tenants?.length) acts.push(["Open Tenants", open("tenants")]);
       acts.push(["Run a command…", () => runCommand(n!)]);
       if (ov) acts.push([folded ? "Unfold on the map" : "Fold on the map", () => fold(n!), "show only the server and its proxy"]);
@@ -214,7 +214,7 @@ export function Inspector({ x, g, close, folded, fold }: { x: GraphNode; g: Grap
           <I className="size-4" aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="font-semibold text-[15px] truncate flex items-center gap-1.5">
+          <div className="font-semibold text-[14px] truncate flex items-center gap-1.5">
             {x.label}
             {x.kind !== "machine" && x.kind !== "project" && <Dot kind={x.health} className="m-0" />}
           </div>

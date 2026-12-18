@@ -55,7 +55,8 @@ export function TenantsView({ n }: { n: string }) {
     const purge = () =>
       confirmDlg({
         title: `Delete tenant ${t.user} and all its data?`,
-        text: `The user goes, with its apps, volumes, images and everything under ${t.user}'s home. This cannot be undone.`,
+        final: true,
+        text: `The user goes, with its apps, volumes, images and everything under ${t.user}'s home.`,
         ok: "Delete everything",
         danger: true,
         typeToConfirm: t.user,
@@ -429,10 +430,11 @@ function purgeAllDlg(n: string, v: Tenants) {
   const users = v.tenants.map((t) => t.user);
   confirmDlg({
     title: `Delete all tenants on ${n}?`,
+    final: true,
     text: [
       users.length ? `Deletes ${users.join(", ")} with their users, apps, volumes and images.` : "Deletes what is left of the tenants.",
       v.on ? "Undoes what the first tenant changed: the central Traefik leaves the host network (a short outage)." : "",
-      "Removes the packages the first tenant installed, unless other packages need them, and /opt/landfall/tenants. This cannot be undone.",
+      "Removes the packages the first tenant installed, unless other packages need them, and /opt/landfall/tenants.",
     ]
       .filter(Boolean)
       .join(" "),

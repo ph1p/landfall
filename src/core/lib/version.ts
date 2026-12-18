@@ -40,6 +40,11 @@ export interface StampStatus {
   newer: boolean;
 }
 
+/** What runScript's error says about a server that keeps its apps where landfall before 1.0 did. */
+export const OLD_LAYOUT = "as landfall before 1.0 did";
+/** The error means the server needs `lf server upgrade`, not that it is unreachable. */
+export const oldLayoutError = (error: string) => error.includes(OLD_LAYOUT);
+
 /** One line for humans: "0.17.0 · migration 1", plus what to do when lf or the server is behind. */
 export function stampSummary(s: StampStatus, update = updateCommand()): { text: string; note?: string } {
   const text = `${s.version ?? "unknown"} · migration ${s.migration}`;

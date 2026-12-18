@@ -290,8 +290,9 @@ export function MapView() {
               if (e.key === "Enter") (e.preventDefault(), step(matches, "match", e.shiftKey ? -1 : 1));
               if (e.key === "Escape") (setQ(""), e.currentTarget.blur());
             }}
-            placeholder="Find an app, domain, container…  /"
+            placeholder="Find…  /"
             aria-label="Find on the map"
+            title="Find an app, domain or container (/)"
             className="w-65 max-w-full px-2.5 py-1.5 pr-16 text-md rounded-md border border-line bg-panel shadow-xs"
           />
           {needle && (
@@ -328,7 +329,7 @@ export function MapView() {
         >
           {problems.length ? <TriangleExclamationPoint className="size-3.5" aria-hidden="true" /> : <CircleCheck className="size-3.5" aria-hidden="true" />}
           {problems.length
-            ? [nDown ? `${nDown} down` : "", problems.length - nDown ? `${problems.length - nDown} warning${problems.length - nDown === 1 ? "" : "s"}` : ""]
+            ? [nDown ? `${nDown} ${nDown === 1 ? "node" : "nodes"} down` : "", problems.length - nDown ? `${problems.length - nDown} with a warning` : ""]
                 .filter(Boolean)
                 .join(" · ")
             : loading

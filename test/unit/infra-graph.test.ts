@@ -181,6 +181,12 @@ describe("infraGraph", () => {
     expect(edge(g, "machine", "server:down")?.health).toBe("down");
   });
 
+  it("draws a server that keeps the old layout as one to upgrade, not as down", () => {
+    const error = "old keeps its apps in /opt/landfall/sites, as landfall before 1.0 did: run `lf server upgrade` first";
+    const g = infraGraph([{ name: "old", target: "x", reach: "ok", error }], []);
+    expect(g.nodes.find((n) => n.id === "server:old")).toMatchObject({ health: "warn", sub: "needs lf server upgrade" });
+  });
+
   it("links the same app on the servers of its group, and not on a server that left it", () => {
     const on = (name: string, servers: string[]): ServerInput => ({
       name,

@@ -4,6 +4,7 @@ import type { Overview, Unrouted } from "../server/overview";
 import type { Remembered } from "../deploy/remembered";
 import { currentRelease } from "../app/meta";
 import { statusKind, worse, type StatusKind } from "../app/status";
+import { oldLayoutError } from "../lib/version";
 
 export type NodeKind =
   | "machine"
@@ -96,7 +97,7 @@ export const BOX = { x: 268, w: COL.domain + NODE_W + 24 - 268, head: 46, foot: 
 export const GRAPH_COLUMNS: [keyof typeof COL, string][] = [
   ["machine", "This machine"],
   ["proxy", "Proxy"],
-  ["app", "Apps and apps"],
+  ["app", "Apps and redirects"],
   ["child", "Containers and volumes"],
   ["domain", "Domains"],
 ];
@@ -337,17 +338,27 @@ export function infraGraph(servers: ServerInput[], projects: Remembered[], o: Gr
       }
     }
     const rows = Math.max(row, 1);
+    // ssh works, but the server keeps landfall's pre-1.0 layout: a warning with its fix, not an outage.
+    const old = !!s.error && oldLayoutError(s.error);
     // The server is its box; the proxy sits in the first row, beside the first app.
     node({
       id: sid,
       kind: "server",
       label: s.name,
-      sub: s.error ? "cannot read it" : folded && ov ? foldedSummary(ov) : (s.note ?? (s.tenant ? `tenant · ${s.target}` : s.target)),
-      health: s.error
-        ? "down"
-        : folded && ov
-          ? worstOf([REACH[s.reach ?? ""] ?? "", ...ov.apps.map((x) => (x.status ? healthOf(x.status) : "down"))])
-          : (REACH[s.reach ?? ""] ?? ""),
+      sub: old
+        ? "needs lf server upgrade"
+        : s.error
+          ? "cannot read it"
+          : folded && ov
+            ? foldedSummary(ov)
+            : (s.note ?? (s.tenant ? `tenant · ${s.target}` : s.target)),
+      health: old
+        ? "warn"
+        : s.error
+          ? "down"
+          : folded && ov
+            ? worstOf([REACH[s.reach ?? ""] ?? "", ...ov.apps.map((x) => (x.status ? healthOf(x.status) : "down"))])
+            : (REACH[s.reach ?? ""] ?? ""),
       server: s.name,
       x: BOX.x,
       y: top,

@@ -82,7 +82,7 @@ export function RedirectsCard({ n, reload }: { n: string; reload: { server: stri
       title: `Remove the redirect of ${r.host}?`,
       text: `${r.host} stops redirecting to ${r.to}. Requests for it fail until an app or redirect takes it again.`,
       ok: "Remove",
-      onOk: () => run(["redirect", "rm", r.host, ...sv(n), "-y"], reload),
+      job: () => [["redirect", "rm", r.host, ...sv(n), "-y"], reload],
     });
   const offDns = list.filter((r) => dns?.domains.some((d) => d.domain === r.host && !d.ok));
   return (

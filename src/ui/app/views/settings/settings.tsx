@@ -59,7 +59,7 @@ export function SettingsView({ n }: { n: string }) {
         },
       ],
       ok: "Serve it",
-      onOk: (v) => run(["domains", v.app, ...sv(n), "--add", d, "-y"], { server: n, after: ifOk(() => (load(n, "settings", true), load(n, "apps", true))) }),
+      job: (v) => [["domains", v.app, ...sv(n), "--add", d, "-y"], { server: n, after: ifOk(() => (load(n, "settings", true), load(n, "apps", true))) }],
     });
   };
   const paths = S.state.paths;
@@ -197,7 +197,7 @@ export function SettingsView({ n }: { n: string }) {
                               text: "New apps stop getting names under it. Apps keep their domains.",
                               ok: "Remove it",
                               danger: true,
-                              onOk: () => run(["server", "domain", n, "--rm", d, "-y"], reload),
+                              job: () => [["server", "domain", n, "--rm", d, "-y"], reload],
                             }),
                         },
                       ]}

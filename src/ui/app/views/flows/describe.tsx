@@ -14,7 +14,7 @@ export function Stack({ d, className }: { d: Detected; className?: string }) {
   return (
     <div className={cx("flex flex-wrap gap-1.5", className)} aria-label="Detected">
       {d.stack.map((t) => (
-        <Badge key={t.label} kind={t.role === "tooling" ? "" : "accent"} className={t.role === "framework" ? "font-semibold" : undefined} title={ROLE[t.role]}>
+        <Badge key={t.label} className={t.role === "framework" ? "font-semibold text-fg" : undefined} title={ROLE[t.role]}>
           {t.label}
         </Badge>
       ))}
@@ -194,7 +194,13 @@ function Exposure({ x }: { x: ExposureCheck }) {
         <p className="m-0 mt-1.5 text-dim text-sm">
           {x.files.length ? "Leave files out with exclude in .landfall.json. " : ""}
           {x.ports.length ? "Bind ports to 127.0.0.1. " : ""}
-          {x.ok ? "Only low findings." : 'A predeploy hook "lf exposure check" stops such a deploy.'}
+          {x.ok ? (
+            "Only low findings."
+          ) : (
+            <>
+              A predeploy hook, <code>lf exposure check</code>, stops such a deploy.
+            </>
+          )}
         </p>
       )}
     </>
@@ -218,7 +224,7 @@ export function DeployAside({ d, g, x }: { d: Detected; g?: GitInfo; x?: Exposur
             <span className="font-mono text-sm text-faint">{repo.commit.slice(0, 7)}</span>
           </p>
           {repo.subject && <p className="m-0 text-dim wrap-anywhere">{repo.subject}</p>}
-          <p className={cx("m-0", repo.dirty ? "text-bad" : "text-faint")}>
+          <p className={cx("m-0", repo.dirty ? "text-warn" : "text-faint")}>
             {repo.dirty ? `${plural(repo.dirty, "file")} with uncommitted changes` : "No uncommitted changes"}
           </p>
         </div>

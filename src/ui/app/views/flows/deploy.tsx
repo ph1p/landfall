@@ -1,6 +1,6 @@
 import { S, http, render, sv, tilde, errorMessage } from "../../lib/store";
 import type { Browse } from "../../lib/types";
-import { run, rep, type Job, type JobAction } from "../../lib/jobs";
+import { rep, type Job, type JobAction } from "../../lib/jobs";
 import { toast } from "../../ui/toast";
 import { dialog } from "../../ui/dialog";
 import { DEPLOY_HOOKS } from "../../../../core/app/hook-names";
@@ -41,7 +41,7 @@ export function redeploy(path: string, server: string, name: string, kind?: stri
     ),
     fields: choice.fields,
     ok: "Redeploy",
-    onOk: (v) => run([...argv, ...choice.skip(v)], { server, cwd: path, after: openAfter }),
+    job: (v) => [[...argv, ...choice.skip(v)], { server, cwd: path, after: openAfter }],
   });
 }
 

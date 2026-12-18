@@ -88,6 +88,6 @@ function adoptDialog(n: string, e: External) {
       },
     ],
     ok: "Adopt",
-    onOk: (v) => run(["adopt", e.name, ...sv(n), "--name", v.name.trim()], { server: n }),
+    job: (v) => [["adopt", e.name, ...sv(n), "--name", v.name.trim()], { server: n }],
   });
 }

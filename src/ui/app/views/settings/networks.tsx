@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { S, ago } from "../../lib/store";
 import { ensure, fetchInto } from "../../lib/api";
-import { ifOk, run } from "../../lib/jobs";
+import { ifOk } from "../../lib/jobs";
 import { Actions, Badge, Body, Btn, Card, CardHead, Kv, MONO, Sub, pending } from "../../ui/kit";
 import { confirmDlg, dialog } from "../../ui/dialog";
 
@@ -26,14 +26,14 @@ export function NetworksCard({ n }: { n: string }) {
         },
       ],
       ok: "Add",
-      onOk: (v) => run(["network", "add", v.net.trim(), n, ...(v.with ? [v.with] : [])], reload),
+      job: (v) => [["network", "add", v.net.trim(), n, ...(v.with ? [v.with] : [])], reload],
     });
   const leave = (net: string) =>
     confirmDlg({
       title: `Take ${n} out of network ${net}?`,
       text: "Its interface, file and key go; the others drop it as a peer. A network left with one server is removed.",
       ok: "Take it out",
-      onOk: () => run(["network", "rm", net, n, "-y"], reload),
+      job: () => [["network", "rm", net, n, "-y"], reload],
     });
   return (
     <Card>

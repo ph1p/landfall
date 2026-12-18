@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { S, ago, plural } from "../../lib/store";
 import type { Run } from "../../lib/types";
 import { ensure, fetchInto } from "../../lib/api";
-import { ifOk, run } from "../../lib/jobs";
+import { ifOk } from "../../lib/jobs";
 import { confirmDlg } from "../../ui/dialog";
 import { Actions, Badge, Btn, Card, CardHead, MONO, Sub, Table } from "../../ui/kit";
 
@@ -42,10 +42,9 @@ export function GroupRunsCard({ servers }: { servers: string[] }) {
     confirmDlg({
       title: `Undo ${r.cmd} on ${on.join(", ")}?`,
       text: `Reverts run ${r.id} on every server it went to, ${on[0]} last. A server that fails stops it; run it again.`,
-      extra: <code className="block mono text-sm px-3 py-2 rounded-md bg-hover wrap-anywhere">lf {argv.join(" ")}</code>,
       ok: "Undo",
       danger: true,
-      onOk: () => run(argv, { server: on.join(","), after: ifOk(reload) }),
+      job: () => [argv, { server: on.join(","), after: ifOk(reload) }],
     });
   };
   return (

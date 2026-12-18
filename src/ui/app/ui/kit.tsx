@@ -19,6 +19,9 @@ export const PRE = cx(MONO, "bg-hover border border-line px-3 py-2.5 rounded-sm 
 export const NAME = "flex items-center gap-0.5 whitespace-nowrap";
 export const SR = "sr-only";
 
+/** A long path cut in the middle, so its start and its file name both stay: "~/.config/land…/config.json". */
+export const midCut = (s: string, max = 44) => (s.length <= max ? s : `${s.slice(0, Math.ceil(max / 2) - 1)}…${s.slice(-Math.floor(max / 2))}`);
+
 /** Text with its `lf …` commands set as code: in the sans font "lf" reads as "If". */
 export const cmds = (text: string): ReactNode =>
   text.split(/(\blf(?: (?:[a-z][\w-]*|-[\w-]+))+)/).map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
@@ -37,14 +40,14 @@ export function btnClass(cls = "") {
   return cx(...words.map((w) => (w === "danger" && solid ? SOLID : w === "solid" ? "" : (LOOK[w] ?? w))));
 }
 
-type BtnProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className" | "onClick"> & {
+type BtnProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onClick"> & {
   cls?: string;
   on?: (e: React.MouseEvent<HTMLButtonElement>) => void;
 };
 /** A button that runs on(); cls picks its look (see LOOK) plus any utility classes. */
-export function Btn({ cls, on, children, type = "button", ...rest }: BtnProps) {
+export function Btn({ cls, on, children, type = "button", className, ...rest }: BtnProps) {
   return (
-    <button type={type} className={btnClass(cls)} onClick={on && ((e) => (e.preventDefault(), e.stopPropagation(), on(e)))} {...rest}>
+    <button type={type} className={cx(btnClass(cls), className)} onClick={on && ((e) => (e.preventDefault(), e.stopPropagation(), on(e)))} {...rest}>
       {children}
     </button>
   );
@@ -223,3 +226,8 @@ export const Kv = ({ pairs, className }: { pairs: [string, ReactNode][]; classNa
     ])}
   </dl>
 );
+
+/** Text with `backtick` spans, as lf's messages write commands: the spans set as code. */
+export function Ticks({ text }: { text: string }) {
+  return <>{text.split(/`([^`]+)`/).map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part))}</>;
+}

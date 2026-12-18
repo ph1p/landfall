@@ -5,10 +5,10 @@ import { go, load, needs, pluginNameOf, SECTIONS, STORE } from "../../lib/api";
 import { ifOk, run } from "../../lib/jobs";
 import { Badge, Bone, Btn, Card, Dot, Empty, Note, Placeholder, Spin, cx, MONO } from "../../ui/kit";
 import { MenuBtn } from "../../ui/menu";
-import { addServer, setupFlow } from "../flows/setup";
+import { addServer, setupFlow, setupWizard } from "../flows/setup";
 import { PipelineView } from "../pipeline/pipeline";
 import { GroupView } from "../group/group";
-import { StatusDot, FactsLine, FactsNote, errorHint, can, connected, sections, Star } from "../shared";
+import { StatusDot, FactsLine, FactsNote, errorHint, can, connected, sections, Star, Ticks } from "../shared";
 import { runCommand, forget, makeDefault, uninstall } from "../domains";
 import { copy } from "../../ui/toast";
 import { SystemView } from "../system/system";
@@ -26,10 +26,12 @@ import { HistoryView } from "../history";
 import { HomeView } from "../home";
 import { MapView } from "../map/map";
 import { PluginView } from "../plugin";
-import { stampSummary } from "../../../../core/lib/version";
+import { oldLayoutError, stampSummary } from "../../../../core/lib/version";
 import { AppsView } from "../apps/apps";
 import { RotateCw } from "lucide-react";
 import { SectionButtons } from "./sections";
+
+const upgrade = (n: string) => void run(["server", "upgrade", n, "-y"], { server: n, after: ifOk(() => load(n, S.tab, true)) });
 
 // ---- the open server ---------------------------------------------------------
 
@@ -125,9 +127,14 @@ export function Main() {
         </div>
         <div className="flex flex-wrap gap-1.5 ml-auto">
           {(!k || k.setup) && (
-            <Btn on={() => setupFlow([n])} title="Shows what is installed and what setup would change; asks before applying">
-              Set up / check
-            </Btn>
+            <>
+              <Btn on={() => setupFlow([n])} title="lf setup --check: shows what is installed and what setup would change. Changes nothing.">
+                Check
+              </Btn>
+              <Btn on={() => setupWizard([n])} title="Pick what setup installs; it checks first and asks before applying">
+                Set up…
+              </Btn>
+            </>
           )}
           <Btn on={() => runCommand(n)} title="Run a shell command over ssh">
             Run
@@ -161,7 +168,7 @@ export function Main() {
       </div>
       <FactsNote n={n} />
       <LandfallNote n={n} />
-      <div className="hidden max-[760px]:flex gap-1 p-1 bg-hover rounded-md mb-4.5 overflow-x-auto scrollbar-none sticky -top-3.5 z-2">
+      <div className="hidden max-[760px]:flex gap-1 p-1 pr-8 bg-hover rounded-md mb-4.5 overflow-x-auto scrollbar-none sticky -top-3.5 z-2 fade-end">
         <SectionButtons n={n} />
       </div>
       <View n={n} ov={ov} />
@@ -173,7 +180,8 @@ export function Main() {
 function LandfallNote({ n }: { n: string }) {
   const st = S.facts[n]?.data?.landfall;
   const note = st && stampSummary(st, S.state.updateCommand).note;
-  if (!st || !note) return null;
+  // The error view below says the same, with the Upgrade button.
+  if (!st || !note || oldLayoutError(S.overview[n]?.error ?? "")) return null;
   return (
     <Note kind="warn" className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <span className="flex-1 min-w-0">
@@ -187,11 +195,7 @@ function LandfallNote({ n }: { n: string }) {
       ) : isTenant(n) ? (
         <span className="dim">The server's admin upgrades it.</span>
       ) : (
-        <Btn
-          cls="sm"
-          title="lf server upgrade: journaled, lf undo reverts it"
-          on={() => void run(["server", "upgrade", n, "-y"], { server: n, after: ifOk(() => load(n, S.tab, true)) })}
-        >
+        <Btn cls="sm" title="lf server upgrade: journaled, lf undo reverts it" on={() => upgrade(n)}>
           Upgrade
         </Btn>
       )}
@@ -201,22 +205,7 @@ function LandfallNote({ n }: { n: string }) {
 
 function View({ n, ov }: { n: string; ov: Slot<Overview> }) {
   const o = ov.data;
-  if (ov.error) {
-    return (
-      <>
-        <Note kind="bad">
-          <b>Cannot reach {n}.</b> {errorHint(ov.error)}
-          <div className={cx(MONO, "mt-1.5")}>{ov.error}</div>
-        </Note>
-        <div className="flex flex-wrap gap-1.5">
-          <Btn cls="primary" on={() => setupFlow([n])}>
-            Set up
-          </Btn>{" "}
-          <Btn on={() => load(n, S.tab, true)}>Retry</Btn>
-        </div>
-      </>
-    );
-  }
+  if (ov.error) return <ViewError n={n} error={ov.error} />;
   // Every tab waits for the facts too: they decide which tabs this server has, so none shows and then vanishes.
   if (!o || !connected(n)) return <Placeholder>connecting to {n}…</Placeholder>;
   // Docker did not answer: the lists below are empty, not known.
@@ -263,4 +252,66 @@ function View({ n, ov }: { n: string; ov: Slot<Overview> }) {
     default:
       return <HistoryView n={n} />;
   }
+}
+
+/** The overview failed: say why in words, offer the one action that fixes it first, keep the raw error one click away. */
+function ViewError({ n, error }: { n: string; error: string }) {
+  const retry = <Btn on={() => load(n, S.tab, true)}>Retry</Btn>;
+  const raw = (
+    <details className="mt-1.5">
+      <summary className="cursor-pointer text-dim text-xs">ssh error</summary>
+      <div className={cx(MONO, "mt-1 break-words")}>
+        <Ticks text={error} />
+      </div>
+    </details>
+  );
+  if (oldLayoutError(error)) {
+    return (
+      <>
+        <Note kind="warn">
+          <b>{n} needs an upgrade.</b> It keeps its apps where landfall before 1.0 did. <span className="mono">lf server upgrade</span> moves them; it is
+          journaled, and <span className="mono">lf undo</span> reverts it.
+          {raw}
+        </Note>
+        <div className="flex flex-wrap gap-1.5">
+          {isTenant(n) ? (
+            <span className="dim self-center">The server's admin upgrades it.</span>
+          ) : (
+            <Btn cls="primary" on={() => upgrade(n)}>
+              Upgrade
+            </Btn>
+          )}
+          {retry}
+        </div>
+      </>
+    );
+  }
+  const login = /permission denied/i.test(error);
+  return (
+    <>
+      <Note kind="bad">
+        <b>Cannot reach {n}.</b> {errorHint(error)}
+        {raw}
+      </Note>
+      <div className="flex flex-wrap gap-1.5">
+        {login ? (
+          <>
+            <Btn cls="primary" title="Check the login and what landfall needs, then offer the fix" on={() => setupFlow([n])}>
+              Check
+            </Btn>
+            {retry}
+          </>
+        ) : (
+          <>
+            <Btn cls="primary" on={() => load(n, S.tab, true)}>
+              Retry
+            </Btn>
+            <Btn title="Check the login and what landfall needs, then offer the fix" on={() => setupFlow([n])}>
+              Check
+            </Btn>
+          </>
+        )}
+      </div>
+    </>
+  );
 }

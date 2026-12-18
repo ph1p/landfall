@@ -33,14 +33,14 @@ export function PipelineView({ path }: { path: string }) {
   const name = path.split("/").pop();
   const head = (
     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-4">
-      <h1 className="m-0 text-[20px] font-semibold tracking-[-.01em]">{name}</h1>
+      <h1 className="m-0 text-[24px] font-[650] tracking-[-.02em] leading-tight">{name}</h1>
       <span className="dim mono text-sm" title={path}>
         {tilde(path)}
       </span>
       {g?.repo && (
         <span className="dim text-sm">
           on <span className="mono">{g.repo.branch ?? short(g.repo.sha)}</span>
-          {g.repo.dirty > 0 && <span className="text-bad"> · {plural(g.repo.dirty, "uncommitted change")}</span>}
+          {g.repo.dirty > 0 && <span className="text-warn"> · {plural(g.repo.dirty, "uncommitted change")}</span>}
         </span>
       )}
       <Actions>

@@ -22,6 +22,8 @@ lf undo --all -s vps    # everything, newest first
 | image and compose updates | |
 The full list is in [Scripts, CI and AI agents](automation.md#what-cannot-be-undone).
 
+In the web UI, a server's **History** section lists the same runs. A step that cannot be undone carries a *not reversible* tag. A step's own **undo** shows when you point at it or tab to it; on a touch screen it always shows.
+
 ## How undo works
 
 ```yuhwa

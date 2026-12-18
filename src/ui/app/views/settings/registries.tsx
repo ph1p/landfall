@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { S, sv } from "../../lib/store";
 import { ensure, fetchInto } from "../../lib/api";
-import { ifOk, run } from "../../lib/jobs";
+import { ifOk } from "../../lib/jobs";
 import { Actions, Body, Btn, Card, CardHead, Kv, Sub, pending } from "../../ui/kit";
 import { confirmDlg, dialog } from "../../ui/dialog";
 
@@ -21,14 +21,14 @@ export function RegistriesCard({ n }: { n: string }) {
       ],
       ok: "Log in",
       // The job's argv travels to lf on stdin and the UI masks --password: it reaches neither ps nor the job list.
-      onOk: (v) => run(["registry", "login", v.host.trim(), ...sv(n), "-u", v.user.trim(), "--password", String(v.pw)], reload),
+      job: (v) => [["registry", "login", v.host.trim(), ...sv(n), "-u", v.user.trim(), "--password", String(v.pw)], reload],
     });
   const logout = (r: string) =>
     confirmDlg({
       title: `Log docker on ${n} out of ${r}?`,
       text: "Deploys can no longer pull private images from it.",
       ok: "Log out",
-      onOk: () => run(["registry", "logout", r, ...sv(n)], reload),
+      job: () => [["registry", "logout", r, ...sv(n)], reload],
     });
   return (
     <Card>

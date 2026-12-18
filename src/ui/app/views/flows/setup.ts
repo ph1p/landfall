@@ -23,12 +23,13 @@ export function setupFlow(args: string[], base = args) {
       // Synology and other systems without a package manager: nothing for setup to apply.
       if (rep(j).refuse) return [{ label: "Back to the server", run: () => ((S.job = null), go(args[0], "apps")) }];
       if (rep(j).needsKey) {
-        return [{ label: "Enter the password to install a key", run: () => passwordFor(args, base) }];
+        return [{ label: "Enter the password to install a key", cls: "primary", run: () => passwordFor(args, base) }];
       }
       const todo = (rep(j).checks ?? []).filter((ch) => ch.status === "todo").length;
       return [
         {
           label: todo ? `Apply ${plural(todo, "change")}` : "Finish setup (nothing to install)",
+          cls: "primary",
           run: () => run(["setup", ...args, "-y"], { server: args[0], after: securityAfter(args[0]) }),
         },
         { label: "Change options", run: () => setupWizard(base) },

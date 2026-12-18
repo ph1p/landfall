@@ -53,7 +53,7 @@ function CiDialog({ path }: { path: string }) {
       text: `lf ci rm removes the CI key from ${v.servers.map((s) => s.name).join(", ")} and the secrets from ${v.repo}. Delete ${v.file} in git afterwards.`,
       ok: "Remove",
       danger: true,
-      onOk: () => run(["ci", "rm", v.forge, "-y"], { cwd: path }),
+      job: () => [["ci", "rm", v.forge, "-y"], { cwd: path }],
     });
 
   return (

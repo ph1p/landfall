@@ -99,7 +99,7 @@ export function CertsCard({
       text,
       ok: "Turn off",
       danger: true,
-      onOk: () => run(["traefik", what, "off", ...sv(n), "-y"], reload),
+      job: () => [["traefik", what, "off", ...sv(n), "-y"], reload],
     });
   return (
     <Card>
