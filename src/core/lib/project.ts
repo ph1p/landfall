@@ -11,7 +11,7 @@ export const PROJECT_FILE = ".landfall.json";
 export interface ProjectConfig {
   name: string;
   server?: string;
-  /** Several servers that each run the same site (a group): replaces `server`, every name one of `lf server ls`. */
+  /** Several servers that each run the same app (a group): replaces `server`, every name one of `lf server ls`. */
   servers?: string[];
   /** A server in front of the group (`lf edge add`): its Traefik holds the domains and balances to the servers. Never one of `servers`. */
   edge?: string;
@@ -51,11 +51,11 @@ export interface ProjectConfig {
    * landfall.hooks name npm scripts instead). `on: "all"` runs release or postdeploy on every server of a group.
    */
   hooks?: Record<string, string | string[] | { run: string | string[]; on?: "all" | "primary" }>;
-  /** The compose service `hooks` run in on the server (default: the one serving the site's domains); package.json's landfall.service is its hooks'. */
+  /** The compose service `hooks` run in on the server (default: the one serving the app's domains); package.json's landfall.service is its hooks'. */
   hookService?: string;
   /** Which git refs may deploy (branch/tag globs), and the repository's URL. An environment's rule is its own: never inherited. */
   git?: GitConfig;
-  /** Named targets (staging…): the same project deployed again as its own site, with what differs here. */
+  /** Named targets (staging…): the same project deployed again as its own app, with what differs here. */
   environments?: Record<string, EnvironmentConfig>;
 }
 
@@ -71,8 +71,8 @@ export function activeEnvironment(): string {
   return e;
 }
 
-/** A site name in an environment. */
-export const envSiteName = (name: string, env = activeEnvironment()) => (env ? `${name}-${env}` : name);
+/** An app name in an environment. */
+export const envAppName = (name: string, env = activeEnvironment()) => (env ? `${name}-${env}` : name);
 
 /** The project file in a directory. */
 const projectFile = (cwd: string) => join(cwd, PROJECT_FILE);
@@ -173,7 +173,7 @@ export function projectFor(raw: ProjectConfig | undefined, env: string): Project
   const git = own.git || url ? { ...own.git, ...(url && { url }) } : undefined;
   // An environment's server or servers replace the project's either way: never both. Its edge goes with them.
   const where = own.server !== undefined || own.servers !== undefined ? { server: own.server, servers: own.servers, edge: own.edge } : {};
-  return { ...base, domains: [], redirects: undefined, ...own, ...where, git, name: own.name ?? envSiteName(base.name, env) };
+  return { ...base, domains: [], redirects: undefined, ...own, ...where, git, name: own.name ?? envAppName(base.name, env) };
 }
 
 /** Every environment's git rule, the project's own under "". */
@@ -207,12 +207,12 @@ export function saveGitRule(cwd: string, env: string, rule: RefRule | undefined,
   writeAtomic(projectFile(cwd), JSON.stringify(file, null, 2) + "\n");
 }
 
-/** The environment of a project folder that deploys this site ("" the project itself), if any. */
-export function environmentOf(cwd: string, site: string): string | undefined {
+/** The environment of a project folder that deploys this app ("" the project itself), if any. */
+export function environmentOf(cwd: string, app: string): string | undefined {
   const raw = readProjectFiles(cwd);
   if (!raw) return undefined;
-  if (raw.name === site) return "";
-  return Object.keys(raw.environments ?? {}).find((e) => loadProject(cwd, e)?.name === site);
+  if (raw.name === app) return "";
+  return Object.keys(raw.environments ?? {}).find((e) => loadProject(cwd, e)?.name === app);
 }
 
 /**
@@ -256,7 +256,7 @@ export function projectEdge(p: Pick<ProjectConfig, "server" | "servers" | "edge"
 /** The one server a project names, or none; fails for a group of several, naming them: `what` needs -s <server> there. */
 export function soleServer(p: Pick<ProjectConfig, "server" | "servers"> | undefined, what = "this"): string | undefined {
   const group = projectGroup(p);
-  if (group.length > 1) fail(`${PROJECT_FILE} runs this site on ${group.join(", ")}: ${what} works on one of them, pick it with -s <server>`);
+  if (group.length > 1) fail(`${PROJECT_FILE} runs this app on ${group.join(", ")}: ${what} works on one of them, pick it with -s <server>`);
   return group[0];
 }
 
@@ -287,7 +287,7 @@ export function saveProject(cwd: string, p: ProjectConfig, env = activeEnvironme
     const { environments, ...base } = raw ?? { name: p.name.replace(new RegExp(`-${env}$`), ""), server: p.server, domains: [] };
     const own: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(next)) if (k === "domains" || k === "redirects" || JSON.stringify(v) !== JSON.stringify((base as any)[k])) own[k] = v;
-    if (own.name === envSiteName(base.name, env)) delete own.name;
+    if (own.name === envAppName(base.name, env)) delete own.name;
     if (environments?.[env]?.git) own.git = environments[env].git;
     out = { ...base, environments: { ...environments, [env]: own } };
   }

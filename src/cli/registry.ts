@@ -16,9 +16,9 @@ import { sync } from "./commands/sync";
 import { edge, edgeAdd, edgeRemove } from "./commands/edge";
 import { network, networkAdd, networkRemove } from "./commands/network";
 import { keygen, setup } from "./commands/setup";
-import { sitesInfo, sitesList, sitesLogs, sitesRemove, sitesAdopt, sitesRestart, releaseRemove, sitesRollback, sitesStart, sitesStop } from "./commands/sites";
-import { sitesEnv, sitesSecret } from "./commands/env";
-import { sitesTunnel, tunnelsList } from "./commands/tunnels";
+import { appsInfo, appsList, appsLogs, appsRemove, appsAdopt, appsRestart, releaseRemove, appsRollback, appsStart, appsStop } from "./commands/apps";
+import { appsEnv, appsSecret } from "./commands/env";
+import { appsTunnel, tunnelsList } from "./commands/tunnels";
 import { diskCmd, statsCmd } from "./commands/stats";
 import { certsCmd, checkCmd, trafficCmd } from "./commands/traffic";
 import { pruneCmd, rebootCmd } from "./commands/manage";
@@ -87,26 +87,26 @@ export const commands: Command[] = [
   ciInit,
   ciRm,
   autodeploy,
-  sitesList,
-  sitesInfo,
-  sitesLogs,
-  sitesEnv,
-  sitesSecret,
+  appsList,
+  appsInfo,
+  appsLogs,
+  appsEnv,
+  appsSecret,
   scale,
   autoscale,
   weight,
-  sitesRollback,
+  appsRollback,
   sync,
   edge,
   edgeAdd,
   edgeRemove,
   releaseRemove,
-  sitesRestart,
-  sitesStop,
-  sitesStart,
-  sitesRemove,
-  sitesAdopt,
-  sitesTunnel,
+  appsRestart,
+  appsStop,
+  appsStart,
+  appsRemove,
+  appsAdopt,
+  appsTunnel,
   tunnelsList,
   redirectsList,
   redirectAdd,

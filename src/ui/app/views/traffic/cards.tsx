@@ -9,7 +9,7 @@ import { count } from "./chart";
 /** A failing status as a badge: 5xx bad, else a warning. */
 export const ErrorCell = ({ status }: { status: number }) => <Badge kind={status >= 500 ? "bad" : "warn"}>{status}</Badge>;
 
-/** Each site domain's certificate: days left, who issued it, why getting one failed. */
+/** Each app domain's certificate: days left, who issued it, why getting one failed. */
 export function CertsCard({ n }: { n: string }) {
   const st = S.certs[n];
   const head = (
@@ -58,7 +58,7 @@ export function CertsCard({ n }: { n: string }) {
         head={
           <>
             <th>Domain</th>
-            <th className={HIDE}>Site</th>
+            <th className={HIDE}>App</th>
             <th>Left</th>
             <th className={HIDE}>Expires</th>
             <th className={HIDE}>Issuer</th>
@@ -71,7 +71,7 @@ export function CertsCard({ n }: { n: string }) {
               {d.domain}
               {d.error && (!d.cert || d.cert.days < 30) ? <div className="faint text-bad!">{d.error.error}</div> : null}
             </td>
-            <td className={cx(HIDE, "dim")}>{d.site ?? `→ ${d.redirect}`}</td>
+            <td className={cx(HIDE, "dim")}>{d.app ?? `→ ${d.redirect}`}</td>
             <td>{days(d.cert)}</td>
             <td className={cx(HIDE, "dim")}>{d.cert ? new Date(d.cert.expires).toLocaleDateString() : ""}</td>
             <td className={cx(HIDE, "faint")}>{d.cert?.issuer ?? ""}</td>
@@ -82,7 +82,7 @@ export function CertsCard({ n }: { n: string }) {
   );
 }
 
-/** The sites tab: what failed in the last 24 hours, only when something did. */
+/** The apps tab: what failed in the last 24 hours, only when something did. */
 export function ErrorsCard({ n }: { n: string }) {
   const docker = !!can(n)?.docker;
   useEffect(() => {
@@ -92,8 +92,8 @@ export function ErrorsCard({ n }: { n: string }) {
   const t = S.errs[n]?.data;
   if (!t || t.format !== "json") return null;
   const rows = t.hosts
-    .flatMap((h) => h.errors.map((e) => ({ ...e, where: h.site ?? h.host, site: !!h.site })))
-    .filter((e) => e.site || e.status >= 500)
+    .flatMap((h) => h.errors.map((e) => ({ ...e, where: h.app ?? h.host, app: !!h.app })))
+    .filter((e) => e.app || e.status >= 500)
     .sort((a, b) => +(b.status >= 500) - +(a.status >= 500) || b.count - a.count)
     .slice(0, 6);
   if (!rows.length) return null;
@@ -116,7 +116,7 @@ export function ErrorsCard({ n }: { n: string }) {
         head={
           <>
             <th>Status</th>
-            <th>Site</th>
+            <th>App</th>
             <th>Path</th>
             <th className={NUM}>Requests</th>
           </>
@@ -127,7 +127,7 @@ export function ErrorsCard({ n }: { n: string }) {
             <td>
               <ErrorCell status={e.status} />
             </td>
-            <td>{e.site ? <b>{e.where}</b> : <span className="mono dim">{e.where}</span>}</td>
+            <td>{e.app ? <b>{e.where}</b> : <span className="mono dim">{e.where}</span>}</td>
             <td className="mono">{e.path}</td>
             <td className={NUM}>{count(e.count)}</td>
           </tr>

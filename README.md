@@ -2,14 +2,14 @@
 
 **Deploy any folder to your own Linux server, with HTTPS, in two commands.**
 
-landfall (`lf`) is a CLI. It sets up a server over ssh and runs your sites on it as Docker Compose projects behind
+landfall (`lf`) is a CLI. It sets up a server over ssh and runs your apps on it as Docker Compose projects behind
 [Traefik](https://traefik.io). Certificates are automatic. Nothing of landfall's runs on the server.
 
 📖 **Documentation: [ph1p.github.io/landfall](https://ph1p.github.io/landfall/)**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/public/landfall-dark.svg">
-  <img alt="landfall: a laptop terminal runs lf setup, lf deploy and lf domains over ssh; the server runs a firewall, Traefik with three sites, one of them also on a second server, and a journal of every change; browsers reach the sites over HTTPS" src="docs/public/landfall.svg">
+  <img alt="landfall: a laptop terminal runs lf setup, lf deploy and lf domains over ssh; the server runs a firewall, Traefik with three apps, one of them also on a second server, and a journal of every change; browsers reach the apps over HTTPS" src="docs/public/landfall.svg">
 </picture>
 
 ## Quickstart
@@ -17,7 +17,7 @@ landfall (`lf`) is a CLI. It sets up a server over ssh and runs your sites on it
 ```sh
 npm i -g landfall                        # installs both `landfall` and its short name `lf`
 lf setup vps --host 203.0.113.7          # a fresh Ubuntu/Debian box gets Docker, a firewall, Traefik and your ssh key
-cd my-site && lf deploy -s vps           # live at https://my-site.203-0-113-7.sslip.io
+cd my-app && lf deploy -s vps           # live at https://my-app.203-0-113-7.sslip.io
 ```
 
 No DNS is needed for the first deploy. Add your own domain later with `-d example.com`.
@@ -29,11 +29,11 @@ No DNS is needed for the first deploy. Add your own domain later with `-d exampl
 | you want to | landfall gives you |
 |---|---|
 | put a side project, a static site or an API online | one VPS, one command per deploy, HTTPS without DNS setup |
-| run many sites on one cheap server | one Traefik for all of them, a domain per site, logs, env and backups per site |
+| run many apps on one cheap server | one Traefik for all of them, a domain per app, logs, env and backups per app |
 | deploy from git and CI | branch and tag rules per environment, `lf promote test prod`, a CI workflow from `lf ci init` |
 | keep a database and its data safe | named volumes, scheduled and offsite backups, restore in one command |
-| keep a site up when one server fails | one site on [several servers](https://ph1p.github.io/landfall/multi-server), an edge server that balances and checks them |
-| share a server with clients or teammates | [tenants](https://ph1p.github.io/landfall/tenants): each gets its own rootless Docker, sites and domains, with limits |
+| keep an app up when one server fails | one app on [several servers](https://ph1p.github.io/landfall/multi-server), an edge server that balances and checks them |
+| share a server with clients or teammates | [tenants](https://ph1p.github.io/landfall/tenants): each gets its own rootless Docker, apps and domains, with limits |
 | host at home, on a NAS or a Steam Deck | works wherever Docker runs, even without a package manager |
 | let an AI agent deploy and operate | no prompts without a terminal, `--json` reads, clear exit codes, undo |
 | see visitors without a third-party service | cookieless [analytics](https://ph1p.github.io/landfall/analytics) on your own server |
@@ -41,11 +41,11 @@ No DNS is needed for the first deploy. Add your own domain later with `-d exampl
 ## How it works
 
 - **A server is an ssh target.** If `ssh vps` works, `lf deploy -s vps` works.
-- **A site is a Compose project.** `docker compose up` runs it on your laptop. `lf deploy` runs the same file behind HTTPS.
+- **An app is a Compose project.** `docker compose up` runs it on your laptop. `lf deploy` runs the same file behind HTTPS.
 - **No agent on the server.** Everything lives as plain files under `/opt/landfall`. You can fix it by hand.
 - **Every change is journaled.** `lf history` shows what landfall changed. `lf undo` reverts most of it.
 - **Failed deploys roll back.** A release whose containers do not start is replaced by the previous one.
-- **One site, several servers, if you want.** List them as `servers` in `.landfall.json`. `lf deploy` switches one server at a time, and `lf sites info` shows where they differ. See [Several servers](https://ph1p.github.io/landfall/multi-server).
+- **One app, several servers, if you want.** List them as `servers` in `.landfall.json`. `lf deploy` switches one server at a time, and `lf apps info` shows where they differ. See [Several servers](https://ph1p.github.io/landfall/multi-server).
 - **The CLI is the product.** Scripts, CI jobs, AI agents and the web UI (`lf ui`) all run the same `lf` commands.
 
 ## Made for AI agents
@@ -55,7 +55,7 @@ The agent can set up a server, deploy, read logs and fix problems on its own, an
 
 - **No hidden prompts.** Without a terminal, `lf` never waits for input. A command that would ask fails and says to pass `-y`.
 - **Clean JSON.** Read commands support `--json`. Results go to stdout, progress and errors to stderr.
-- **Clear exit codes.** `0` success, `1` error, `2` unknown command. `lf check <site>` exits `1` when the site is down.
+- **Clear exit codes.** `0` success, `1` error, `2` unknown command. `lf check <app>` exits `1` when the app is down.
 - **Safe by default.** `-y` never overrides a safety check, such as a firewall rule that would lock out ssh. Only `--force` does.
 - **Secrets stay out of the command line.** Passwords and env values come from stdin or environment variables, never from argv or the journal.
 - **Every action is reviewable and undoable.** `lf history --json` shows what a run changed. `lf undo` reverts it.
@@ -71,7 +71,7 @@ Pass -y, use --json for reads, and run `lf check` after deploying.
 ## Why landfall
 
 - **Setting up a VPS by hand takes many steps.** `lf setup` installs Docker, a firewall, Traefik and an ssh key in one command.
-- **Certificates and DNS slow down the first deploy.** A new site gets HTTPS on sslip.io right away.
+- **Certificates and DNS slow down the first deploy.** A new app gets HTTPS on sslip.io right away.
 - **Many deploy tools run a control plane on your server.** landfall installs none. It leaves plain Compose projects behind.
 - **Deploys should follow git.** Rules say which branches and tags each environment takes. `lf promote`, `lf ci init` and `lf autodeploy` keep to them.
 - **Day-to-day work is spread over many tools.** Logs, env and secrets, domains, backups, updates, firewall and scans are all `lf` commands.
@@ -98,8 +98,8 @@ lf <command> --help          # one command's options
 
 ```sh
 lf setup vps --host 203.0.113.7          # once per server: Docker, firewall, Traefik, an ssh key
-cd my-site
-lf deploy -s vps                         # → https://my-site.203-0-113-7.sslip.io
+cd my-app
+lf deploy -s vps                         # → https://my-app.203-0-113-7.sslip.io
 lf deploy -s vps -d example.com          # or your own domain (point its A record at the server first)
 lf deploy                                # later: redeploy; settings come from ./.landfall.json
 ```
@@ -112,18 +112,18 @@ lf deploy                                # later: redeploy; settings come from .
 </picture>
 
 Apps cover Node.js, Bun, Deno, Python, Go, Rust, Java/Kotlin, .NET, Ruby, PHP and Elixir.
-See [Deploy a site](https://ph1p.github.io/landfall/deploy) and [Compose sites](https://ph1p.github.io/landfall/compose).
+See [Deploy an app](https://ph1p.github.io/landfall/deploy) and [Compose apps](https://ph1p.github.io/landfall/compose).
 
 ## Everyday commands
 
 ```sh
-lf ls                              # sites with status
-lf logs -f                         # follow a site's logs
+lf ls                              # apps with status
+lf logs -f                         # follow an app's logs
 lf env API_KEY=abc                 # set a variable (recreates the services)
 lf domains --add www.example.com   # add a domain
 lf rollback                        # go back to the previous release
 lf deploy -E prod --tag latest     # deploy the newest tag the prod git rule allows
-lf volume backup                   # back up the site's data
+lf volume backup                   # back up the app's data
 lf updates && lf update            # list, then apply OS and image updates
 lf history && lf undo              # what landfall changed; revert the last run
 lf ui                              # all of this in a local web UI
@@ -133,21 +133,21 @@ lf ui                              # all of this in a local web UI
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/public/concepts-dark.svg">
-  <img alt="How the pieces fit: on your machine, .landfall.json gives lf its defaults; lf reaches a server over ssh with one bash script per run; on the server, Traefik routes the main domain to sites, each site is one Compose project with its last 5 releases, a journal records every change for lf undo; optional: a group puts the same site on more servers, and tenants get TLS passthrough to their own rootless Docker" src="docs/public/concepts.svg">
+  <img alt="How the pieces fit: on your machine, .landfall.json gives lf its defaults; lf reaches a server over ssh with one bash script per run; on the server, Traefik routes the main domain to apps, each app is one Compose project with its last 5 releases, a journal records every change for lf undo; optional: a group puts the same app on more servers, and tenants get TLS passthrough to their own rootless Docker" src="docs/public/concepts.svg">
 </picture>
 
 | term | meaning |
 |---|---|
 | **server** | An ssh target: a `~/.ssh/config` alias, or one added with `lf server add` or `lf setup`. Pass it as `-s <name>`. The first one added is the default. |
-| **site** | One Compose project on a server. It is your `compose.yaml`, or one landfall generates for a static folder, Dockerfile or image. |
+| **app** | One Compose project on a server. It is your `compose.yaml`, or one landfall generates for a static folder, Dockerfile or image. |
 | **project file** | `./.landfall.json`, written by the first `lf deploy`: `{ "name", "server", "domains" }`. |
-| **main domain** | Optional, per server (`lf server domain vps example.com`). Sites then default to `<site>.example.com`. Without one, sites get `<site>.<ip-with-dashes>.sslip.io`. |
+| **main domain** | Optional, per server (`lf server domain vps example.com`). Apps then default to `<app>.example.com`. Without one, apps get `<app>.<ip-with-dashes>.sslip.io`. |
 | **release** | One per deploy. The last 5 stay (`--keep n`). `lf rollback` switches between them. |
 | **run** | One `lf` invocation that changed a server. `lf history` lists runs. `lf undo` reverts them. |
-| **group** | Opt-in. One site on several servers: `"servers": ["a", "b"]` in `.landfall.json`, or `-s a,b`. The first is the primary. Site commands run on each server; an edge server can balance between them. See [Several servers](https://ph1p.github.io/landfall/multi-server). |
-| **tenant** | Opt-in. A user on your server with its own rootless Docker, sites and Traefik, limited to the domains you give it (`lf tenant add`). See [Tenants](https://ph1p.github.io/landfall/tenants). |
+| **group** | Opt-in. One app on several servers: `"servers": ["a", "b"]` in `.landfall.json`, or `-s a,b`. The first is the primary. App commands run on each server; an edge server can balance between them. See [Several servers](https://ph1p.github.io/landfall/multi-server). |
+| **tenant** | Opt-in. A user on your server with its own rootless Docker, apps and Traefik, limited to the domains you give it (`lf tenant add`). See [Tenants](https://ph1p.github.io/landfall/tenants). |
 
-The site comes from the argument, else from `./.landfall.json`.
+The app comes from the argument, else from `./.landfall.json`.
 The server comes from `-s`, else from `./.landfall.json`, else the default server (`lf server use`).
 
 ## Documentation
@@ -158,10 +158,10 @@ Everything is at **[ph1p.github.io/landfall](https://ph1p.github.io/landfall/)**
 |---|---|
 | [Try it locally](https://ph1p.github.io/landfall/try-locally) | Docker containers as test servers: setup, deploy, several servers, tenants |
 | [Servers](https://ph1p.github.io/landfall/servers) | `lf setup`, its flags, registering servers, NAS and other systems |
-| [Deploy a site](https://ph1p.github.io/landfall/deploy) | site kinds, env and secrets, CI, uploads, environments, main domains |
+| [Deploy an app](https://ph1p.github.io/landfall/deploy) | app kinds, env and secrets, CI, uploads, environments, main domains |
 | [Git deploys](https://ph1p.github.io/landfall/git) | branch and tag rules, `--ref`/`--tag`, promote, CI, auto-deploy |
-| [Compose sites](https://ph1p.github.io/landfall/compose) | `x-landfall`, routes, private ports, IP allowlists, volumes |
-| [Day-to-day](https://ph1p.github.io/landfall/sites) | logs, env, secrets, domains, logins, tunnels, restart, removal |
+| [Compose apps](https://ph1p.github.io/landfall/compose) | `x-landfall`, routes, private ports, IP allowlists, volumes |
+| [Day-to-day](https://ph1p.github.io/landfall/apps) | logs, env, secrets, domains, logins, tunnels, restart, removal |
 | [Scaling and load balancing](https://ph1p.github.io/landfall/scaling) | replicas, rolling deploys, traffic split |
 | [Lifecycle hooks](https://ph1p.github.io/landfall/hooks) | commands or npm scripts around build, deploy, rollback and removal |
 | [Several servers](https://ph1p.github.io/landfall/multi-server) | groups, private networks, pinned services, an edge in front, drift and `lf sync` |
@@ -169,7 +169,7 @@ Everything is at **[ph1p.github.io/landfall](https://ph1p.github.io/landfall/)**
 | [Updates](https://ph1p.github.io/landfall/updates) | OS packages, images, Docker Compose, vulnerability scans |
 | [Traefik](https://ph1p.github.io/landfall/traefik) | landfall's Traefik, HTTP/3, the dashboard, your own Traefik |
 | [Server administration](https://ph1p.github.io/landfall/system) | firewall, services, SSH keys, users, swap, hardening |
-| [Tenants](https://ph1p.github.io/landfall/tenants) | sharing a server: users with their own rootless Docker, sites and domains |
+| [Tenants](https://ph1p.github.io/landfall/tenants) | sharing a server: users with their own rootless Docker, apps and domains |
 | [Traffic, certificates and checks](https://ph1p.github.io/landfall/monitoring) | request stats, certificate state, HTTPS checks |
 | [Analytics](https://ph1p.github.io/landfall/analytics) | visitors, funnels, events and web vitals on your own server, cookieless by default |
 | [History and undo](https://ph1p.github.io/landfall/history) | the server journal, what `lf undo` reverts |

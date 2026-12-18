@@ -56,7 +56,11 @@ export function parseProbe(out: string): Probe {
 }
 
 export async function probeServer(s: Server, env: { PUBKEY?: string; DEPLOY_USER?: string } = {}): Promise<Probe> {
-  const { stdout } = await runScript(s, PRELUDE + PROBE, { env: { PUBKEY: env.PUBKEY ?? "", DEPLOY_USER: env.DEPLOY_USER ?? "" }, capture: true });
+  const { stdout } = await runScript(s, PRELUDE + PROBE, {
+    env: { PUBKEY: env.PUBKEY ?? "", DEPLOY_USER: env.DEPLOY_USER ?? "" },
+    capture: true,
+    oldLayout: true,
+  });
   return parseProbe(stdout);
 }
 
@@ -68,7 +72,7 @@ export interface Check {
   label: string;
   status: Status;
   detail: string;
-  /** traefik: route sites through this existing Traefik instead of installing landfall's. */
+  /** traefik: route apps through this existing Traefik instead of installing landfall's. */
   proxy?: Proxy;
 }
 
@@ -243,7 +247,7 @@ export function reachability(p: Probe): Reach[] {
 }
 const words = (s = "") => s.split(/\s+/).filter(Boolean);
 
-/** Docker Engine with compose: what every site runs on. Podman's `docker` shim is not enough. */
+/** Docker Engine with compose: what every app runs on. Podman's `docker` shim is not enough. */
 function assessDocker(v: Record<string, string>): Check {
   const check = (status: Status, detail = ""): Check => ({ part: "docker", label: "docker", status, detail });
   if (!v.docker) return check("todo", "install docker and compose");
@@ -283,9 +287,9 @@ export function assess(p: Probe, w: Wanted): Check[] {
   checks.push(assessDocker(v));
 
   const layout = v.root_dir === "1" && v.network === "1";
-  const sites = Number(v.sites || 0);
+  const apps = Number(v.apps || 0);
   checks.push(
-    check("layout", ROOT, layout ? "done" : "todo", layout ? `${sites} site${sites === 1 ? "" : "s"} (never touched by setup)` : "create dir and network"),
+    check("layout", ROOT, layout ? "done" : "todo", layout ? `${apps} app${apps === 1 ? "" : "s"} (never touched by setup)` : "create dir and network"),
   );
 
   if (w.deployUser) {
@@ -350,7 +354,7 @@ export function assessTraefik(p: Probe): Check {
   const v = p.values;
   const t = (status: Status, detail: string, proxy?: Proxy): Check => ({ part: "traefik", label: "traefik", status, detail, proxy });
   const adopted = parseProxy(v.proxy ?? "");
-  if (adopted) return t("done", `sites use your traefik ${describeProxy(adopted)}`, adopted);
+  if (adopted) return t("done", `apps use your traefik ${describeProxy(adopted)}`, adopted);
   if (v.traefik_compose === "foreign") return t("conflict", `${TRAEFIK_DIR}/docker-compose.yml was not written by landfall`);
   const [state, workdir] = words(v.traefik_container);
   const ours = state !== undefined && workdir === TRAEFIK_DIR;

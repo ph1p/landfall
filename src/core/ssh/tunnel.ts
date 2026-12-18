@@ -246,7 +246,7 @@ async function relay(s: Server, addr: string, port: number) {
 
 /**
  * Forward localhost:<local> to addr:port as the server sees it, until Ctrl-C (or the job is stopped).
- * Nothing changes on the server: no port is published, the site's domains stay as they are.
+ * Nothing changes on the server: no port is published, the app's domains stay as they are.
  * With `lan` it listens on every interface, so a phone on the same network reaches it too.
  */
 export async function openTunnel(

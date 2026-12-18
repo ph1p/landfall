@@ -1,6 +1,6 @@
 # Traefik
 
-Traefik is the reverse proxy in front of your sites. It routes each domain to its site and gets the HTTPS certificates. `lf setup` installs it; these commands show and change it.
+Traefik is the reverse proxy in front of your apps. It routes each domain to its app and gets the HTTPS certificates. `lf setup` installs it; these commands show and change it.
 
 ```sh
 lf traefik status                              # container state, routes, mode (--json)
@@ -15,7 +15,7 @@ lf traefik setup --no-access-log               # no JSON access log, so no lf tr
 
 landfall's Traefik is the container `traefik` from `/opt/landfall/traefik/docker-compose.yml`. Setup remembers image, network mode, HTTP/3, access log, e-mail, staging and dashboard per server, so re-running it keeps them. In `lf ui`: a server's settings, Traefik → Settings….
 
-By default Docker publishes 80/443 to it. Sites work the same in both modes:
+By default Docker publishes 80/443 to it. Apps work the same in both modes:
 
 |                                       | ports published (default)                 | `--host-network` |
 | ------------------------------------- | ----------------------------------------- | ---------------- |
@@ -26,35 +26,35 @@ By default Docker publishes 80/443 to it. Sites work the same in both modes:
 
 **Unknown hosts.** Traefik only answers hosts it has a certificate for (`sniStrict`).
 
-- A domain pointed at the server but served by no site fails the TLS handshake, as if nothing listened. There is no 404 and no Traefik certificate.
+- A domain pointed at the server but served by no app fails the TLS handshake, as if nothing listened. There is no 404 and no Traefik certificate.
 - Plain HTTP redirects to HTTPS and fails the same way.
-- A new site's domain fails too until Let's Encrypt issues its certificate. That takes a few seconds.
+- A new app's domain fails too until Let's Encrypt issues its certificate. That takes a few seconds.
 - A Traefik of your own does this only after `lf traefik strict-tls on` (see [below](#refusing-unknown-hosts-on-your-own-traefik)).
 
 ```yuhwa
 // how landfall's Traefik answers a request
 direction: right
-legend: .server Traefik | .site answered | .stop refused
+legend: .server Traefik | .app answered | .stop refused
 
 .server [blue]
-.site [green]
+.app [green]
 .stop [red, shape: pill]
 
 http "http://host" [shape: pill]
 https "https://host" [shape: pill]
 traefik "Traefik :443" .server [sub: "sniStrict"]
-site "The site" .site [sub: "host with a certificate"]
-redirect "Redirect target" .site [sub: "redirects.yml"]
+app "The app" .app [sub: "host with a certificate"]
+redirect "Redirect target" .app [sub: "redirects.yml"]
 refused "TLS handshake fails" .stop [sub: "unknown host, no 404"]
 
 http -> https: redirect
 https -> traefik
-traefik -> site: known host
+traefik -> app: known host
 traefik -> redirect: server redirect
 traefik --> refused: no certificate
 ```
 
-**Server redirects.** A host can redirect to any URL with no site behind it:
+**Server redirects.** A host can redirect to any URL with no app behind it:
 
 ```sh
 lf redirect add old.example.com https://example.com/blog   # old.example.com/a?b=1 → https://example.com/blog/a?b=1
@@ -67,9 +67,9 @@ lf redirect rm old.example.com                             # asks first; lf undo
 - They need landfall's own Traefik. With a Traefik you run, add them to its own configuration.
 - Point DNS at the server for each host. Traefik gets a certificate for it like for any domain. `lf certs` lists it with an arrow to its target.
 - Permanent redirects answer `301` for GET and HEAD and `308` for other methods. `--temporary` answers `302` and `307`.
-- A host a site serves moves to the redirect after a prompt. A site that adds a redirect's host takes it over after a prompt.
+- A host an app serves moves to the redirect after a prompt. An app that adds a redirect's host takes it over after a prompt.
 - Every change is journaled. `lf undo` takes it back.
-- To redirect a site's extra hosts to its own first domain, use `lf domains --redirect` (see [Sites](sites.md)).
+- To redirect an app's extra hosts to its own first domain, use `lf domains --redirect` (see [Apps](apps.md)).
 
 **Your own config.** Certificates and Traefik config go in `/opt/landfall/traefik/dynamic/`; landfall rewrites only `landfall.yml` and `redirects.yml` there. If you edit `docker-compose.yml` by hand, `lf traefik setup` shows the diff and stops; `--force` overwrites.
 
@@ -95,18 +95,18 @@ lf traefik use proxy-traefik-1 -s vps          # or name it
 
 - landfall reads network, HTTPS entrypoint and cert resolver from the container's flags. For a file-configured Traefik, pass `--network proxy --entrypoint websecure --resolver letsencrypt`.
 - The choice is stored in `/opt/landfall/proxy.env`. landfall does not change that Traefik. The exceptions are `lf traefik access-log on|off` ([Monitoring](monitoring.md#traffic)) and `lf traefik strict-tls on|off` (below), when you run them.
-- `lf traefik use` and `lf traefik status` connect to port 443 with a made-up hostname. If your Traefik answers with its self-signed default certificate, they warn: browsers show a certificate warning for every hostname no site serves.
+- `lf traefik use` and `lf traefik status` connect to port 443 with a made-up hostname. If your Traefik answers with its self-signed default certificate, they warn: browsers show a certificate warning for every hostname no app serves.
 - Your containers behind it (Compose projects with `traefik.http.routers.*.rule` labels) show in `lf ls` and the web UI as "not deployed by landfall", with domains and folder. landfall never touches them.
 - Deploying one of their domains warns: Traefik would send visitors to only one.
-- `lf adopt <project>` turns one into a site (see [Running without landfall](deploy.md#running-without-landfall)).
+- `lf adopt <project>` turns one into an app (see [Running without landfall](deploy.md#running-without-landfall)).
 
 ## Refusing unknown hosts on your own Traefik
 
-Without `sniStrict`, your Traefik answers a hostname no site serves with its self-signed `TRAEFIK DEFAULT CERT`. With a wildcard DNS record, any typo then shows a certificate warning. `lf traefik strict-tls` turns `sniStrict` on, like landfall's own Traefik:
+Without `sniStrict`, your Traefik answers a hostname no app serves with its self-signed `TRAEFIK DEFAULT CERT`. With a wildcard DNS record, any typo then shows a certificate warning. `lf traefik strict-tls` turns `sniStrict` on, like landfall's own Traefik:
 
 ```sh
 lf traefik strict-tls -s vps                   # what port 443 answers for an unknown hostname
-lf traefik strict-tls on -s vps                # refuse them; browsers say the site cannot be reached
+lf traefik strict-tls on -s vps                # refuse them; browsers say the app cannot be reached
 lf traefik strict-tls off -s vps               # answer them with the default certificate again
 ```
 
@@ -165,7 +165,7 @@ lf traefik behind off -s vps
 - Name the balancer's addresses: IPs or CIDR ranges. `0.0.0.0/0` is refused: every client could fake its address.
 - With `--proxy-protocol`, a connection from these addresses must start with a PROXY header. Direct requests from them fail.
 - A TCP balancer that passes 443 through needs nothing else: each server still gets its certificate, so use the DNS challenge there.
-- A balancer that ends TLS itself sends plain HTTP. Mark the services with `tls: lb` in `x-landfall` ([Compose sites](compose.md#tls-at-a-load-balancer)). Their routers then answer on port 80 without a redirect, to these addresses only.
+- A balancer that ends TLS itself sends plain HTTP. Mark the services with `tls: lb` in `x-landfall` ([Compose apps](compose.md#tls-at-a-load-balancer)). Their routers then answer on port 80 without a redirect, to these addresses only.
 - `lf undo` reverts it.
 
-**Removing Traefik.** `lf traefik rm` stops landfall's Traefik and removes its config. Sites stay, unreachable until `lf undo` or `lf traefik setup`. Certificates stay unless `--certs`. After `traefik use`, it only detaches sites from your Traefik, which keeps running.
+**Removing Traefik.** `lf traefik rm` stops landfall's Traefik and removes its config. Apps stay, unreachable until `lf undo` or `lf traefik setup`. Certificates stay unless `--certs`. After `traefik use`, it only detaches apps from your Traefik, which keeps running.

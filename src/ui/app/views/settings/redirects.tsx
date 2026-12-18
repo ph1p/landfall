@@ -7,7 +7,7 @@ import { mainDomain } from "../flows/server-dialogs";
 import { confirmDlg, dialog, domainOk } from "../../ui/dialog";
 import { DomainChip, ensureDns } from "../domains";
 
-/** lf redirects: hosts the server's Traefik answers with a redirect, with no site behind them. */
+/** lf redirects: hosts the server's Traefik answers with a redirect, with no app behind them. */
 export function RedirectsCard({ n, reload }: { n: string; reload: { server: string; after: ReturnType<typeof ifOk> } }) {
   const o = S.overview[n]?.data;
   const list = o?.redirects.list ?? [];
@@ -21,7 +21,7 @@ export function RedirectsCard({ n, reload }: { n: string; reload: { server: stri
   const edit = (r?: ServerRedirect) =>
     dialog({
       title: r ? `Change the redirect of ${r.host}` : `Redirect a host on ${n}`,
-      text: "Traefik answers every request for the host with a redirect. No site runs behind it.",
+      text: "Traefik answers every request for the host with a redirect. No app runs behind it.",
       fields: [
         ...(r
           ? []
@@ -80,7 +80,7 @@ export function RedirectsCard({ n, reload }: { n: string; reload: { server: stri
   const remove = (r: ServerRedirect) =>
     confirmDlg({
       title: `Remove the redirect of ${r.host}?`,
-      text: `${r.host} stops redirecting to ${r.to}. Requests for it fail until a site or redirect takes it again.`,
+      text: `${r.host} stops redirecting to ${r.to}. Requests for it fail until an app or redirect takes it again.`,
       ok: "Remove",
       onOk: () => run(["redirect", "rm", r.host, ...sv(n), "-y"], reload),
     });
@@ -88,7 +88,7 @@ export function RedirectsCard({ n, reload }: { n: string; reload: { server: stri
   return (
     <Card>
       <CardHead>
-        Redirects <Sub>hosts sent elsewhere, no site behind them</Sub>
+        Redirects <Sub>hosts sent elsewhere, no app behind them</Sub>
         <Actions>
           <Btn cls="sm" title="lf redirect add" disabled={!!error} on={() => edit()}>
             Add…
@@ -145,7 +145,7 @@ export function RedirectsCard({ n, reload }: { n: string; reload: { server: stri
       ) : (
         !error && (
           <Body className="dim">
-            No redirects. Add one to send an old domain to a new one, path and query kept. A site&apos;s own redirects (like www) are in its domain settings.
+            No redirects. Add one to send an old domain to a new one, path and query kept. An app&apos;s own redirects (like www) are in its domain settings.
           </Body>
         )
       )}

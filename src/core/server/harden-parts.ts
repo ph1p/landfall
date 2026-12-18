@@ -9,7 +9,7 @@ export const HARDEN_INFO = {
   kernel: { what: "safe network and kernel settings (sysctl, /etc/sysctl.d/90-landfall.conf)" },
   time: { what: "turn on time sync (timedatectl)" },
   accounts: { what: "lock empty passwords (ssh keys keep working)" },
-  secrets: { what: "make site .env files readable by their owner only" },
+  secrets: { what: "make app .env files readable by their owner only" },
 } as const satisfies Record<string, { what: string; default?: true }>;
 
 export type HardenPart = keyof typeof HARDEN_INFO;

@@ -1,7 +1,7 @@
 // Certificates by DNS challenge (lf traefik dns): Traefik proves a domain by a TXT record it sets through the DNS
 // provider's API, so every server of a group gets its certificate, whichever one DNS points at. The provider's
 // credentials live on the server only, in traefik/dns.env (mode 600); the local config keeps their names.
-import { isCidr } from "../site/x-landfall";
+import { isCidr } from "../app/x-landfall";
 import { fail } from "../lib/fail";
 import { DNS_PROVIDERS } from "./dns-providers";
 

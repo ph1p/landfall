@@ -9,13 +9,13 @@ const dir = mkdtempSync(join(tmpdir(), "lf-pin-"));
 process.env.LANDFALL_CONFIG_DIR = dir;
 process.env.LANDFALL_SSH_CONFIG = join(dir, "ssh_config");
 
-const { analyze } = await import("../../src/core/site/analyze");
-const { overrideYaml } = await import("../../src/core/site/override");
-const { groupVolumes } = await import("../../src/core/site/compose-config");
-const { autoscaleBlocker } = await import("../../src/core/site/autoscale");
+const { analyze } = await import("../../src/core/app/analyze");
+const { overrideYaml } = await import("../../src/core/app/override");
+const { groupVolumes } = await import("../../src/core/app/compose-config");
+const { autoscaleBlocker } = await import("../../src/core/app/autoscale");
 const { movedPins, pinGroup } = await import("../../src/cli/commands/deploy/group");
 
-const DIR = "/opt/landfall/sites/shop/releases/1";
+const DIR = "/opt/landfall/apps/shop/releases/1";
 const config = (x: object, more: object = {}) => ({
   name: "shop",
   services: {
@@ -99,7 +99,7 @@ describe("each server's override", () => {
     expect(autoscaleBlocker(meta("a"), "db", { min: 1, max: 3, cpu: 70 })).toMatch(/pinned to a, so it runs only once/);
   });
 
-  test("a pin that ran on another server than the new primary is found on any server's site.json", () => {
+  test("a pin that ran on another server than the new primary is found on any server's app.json", () => {
     const ran = (on: string) =>
       ({ current: "1", releases: [{ id: "1", at: "", services: [{ name: "db", networks: [], pin: { server: on, expose: [1] } }] }] }) as never;
     expect(movedPins([{ name: "db" }], [undefined, ran("a")], "b")).toEqual([{ name: "db", was: "a" }]);
@@ -107,7 +107,7 @@ describe("each server's override", () => {
     expect(movedPins([{ name: "db" }], [undefined], "b")).toEqual([]);
   });
 
-  test("site.json keeps self and the pins' addresses only while the release has pins", () => {
+  test("app.json keeps self and the pins' addresses only while the release has pins", () => {
     expect(pinGroup({ servers: ["a", "b"], self: "a", ips: { a: "x" } }, "a", undefined)).toEqual({ servers: ["a", "b"] });
     expect(pinGroup(undefined, "a", { a: "x" })).toBeUndefined();
   });

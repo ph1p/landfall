@@ -1,9 +1,9 @@
 import type { Server } from "../lib/config";
 import { runScript, shq, writeFileCmd } from "../ssh/ssh";
 import { rootLogin } from "../ssh/privilege";
-import { CLOUD, EMPTY_PASSWORDS, KV, kvRecord, OPEN_ENV_FILES, PKG_MGR, PRELUDE, REBOOT_NEEDED, SEC_CHECKS, SITES } from "../ssh/templates";
-import { classify, FILE_RULES, KEY_NAMES, type Severity } from "../site/file-rules";
-import { serviceName } from "../site/status";
+import { CLOUD, EMPTY_PASSWORDS, KV, kvRecord, OPEN_ENV_FILES, PKG_MGR, PRELUDE, REBOOT_NEEDED, SEC_CHECKS, APPS } from "../ssh/templates";
+import { classify, FILE_RULES, KEY_NAMES, type Severity } from "../app/file-rules";
+import { serviceName } from "../app/status";
 import { fail } from "../lib/term";
 import { cloudFor } from "./facts";
 import { localFingerprints, parseKeyLine, type AuthorizedKey } from "./keys";
@@ -34,10 +34,10 @@ export const KERNEL_SETTINGS: { key: string; value: string; ok?: string[] }[] = 
 /** "key /proc/sys/path" lines for a `while read -r k f` heredoc: no fork per key, unlike sysctl -n. */
 export const KERNEL_PROC = KERNEL_SETTINGS.map((k) => `${k.key} /proc/sys/${k.key.replace(/\./g, "/")}`).join("\n");
 
-/** At most this many risky files per site; more only adds noise. */
+/** At most this many risky files per app; more only adds noise. */
 const RELEASE_LIMIT = 50;
 
-/** Files in each site's live release that should not be there (exposure.ts FILE_RULES); node_modules is skipped. */
+/** Files in each app's live release that should not be there (exposure.ts FILE_RULES); node_modules is skipped. */
 function releaseScan(): string {
   const any = (dir: boolean) =>
     FILE_RULES.filter((r) => !!r.dir === dir)
@@ -45,10 +45,10 @@ function releaseScan(): string {
       .map((n) => `-name ${shq(n)}`)
       .join(" -o ");
   return String.raw`
-for site in $(ls -1 ${SITES} 2>/dev/null); do
-  dir=$(readlink -f ${SITES}/"$site"/current 2>/dev/null) || continue
+for app in $(ls -1 ${APPS} 2>/dev/null); do
+  dir=$(readlink -f ${APPS}/"$app"/current 2>/dev/null) || continue
   [ -d "$dir" ] || continue
-  printf 'REL\t%s\t%s\n' "$site" "$dir"
+  printf 'REL\t%s\t%s\n' "$app" "$dir"
   S find "$dir" -name node_modules -prune -o \( -type d \( ${any(true)} \) -print -prune \) -o \( -type f \( ${any(false)} \) -print \) 2>/dev/null |
     head -n ${RELEASE_LIMIT} | while IFS= read -r f; do
       t=f; [ -d "$f" ] && t=d
@@ -187,14 +187,14 @@ export interface Security {
   kernel?: Record<string, string>;
   /** Security updates the package manager's cache knows about and that are not installed (apt, dnf, yum, zypper). */
   securityUpdates?: number;
-  /** Site env files (.env, .env backups) that others than their owner can read. */
+  /** App env files (.env, .env backups) that others than their owner can read. */
   openEnv?: string[];
-  /** Files in sites' live releases that should not be on a web server. */
+  /** Files in apps' live releases that should not be on a web server. */
   releaseFiles?: ReleaseFile[];
 }
 
 export interface ReleaseFile {
-  site: string;
+  app: string;
   /** Relative to the release; folders end in /. */
   path: string;
   severity: Severity;
@@ -246,7 +246,7 @@ export function parseSystem(out: string, mine = new Set<string>()): SystemInfo {
   const kernel: Record<string, string> = {};
   const openEnv: string[] = [];
   const releaseFiles: ReleaseFile[] = [];
-  let site = "";
+  let app = "";
   let release = "";
   for (const line of out.split("\n")) {
     const f = line.split("\t");
@@ -256,13 +256,13 @@ export function parseSystem(out: string, mine = new Set<string>()): SystemInfo {
     else if (f[0] === "UF" && f[1]) enabled.set(f[1], f[2]);
     else if (f[0] === "SYSCTL" && f[1]) kernel[f[1]] = f[2] ?? "";
     else if (f[0] === "OPENENV" && f[1]) openEnv.push(f.slice(1).join("\t"));
-    else if (f[0] === "REL") [, site, release] = f;
-    else if (f[0] === "RF" && site && f.length >= 4) {
+    else if (f[0] === "REL") [, app, release] = f;
+    else if (f[0] === "RF" && app && f.length >= 4) {
       const full = f.slice(3).join("\t");
       const path = full.startsWith(`${release}/`) ? full.slice(release.length + 1) : full;
       const dir = f[1] === "d";
       const r = classify(path.slice(path.lastIndexOf("/") + 1), dir, f[2] === "1");
-      if (r) releaseFiles.push({ site, path: dir ? `${path}/` : path, severity: r.severity, why: r.why });
+      if (r) releaseFiles.push({ app, path: dir ? `${path}/` : path, severity: r.severity, why: r.why });
     } else if (f[0] === "KEY") {
       const k = parseKeyLine(f.slice(2).join("\t"));
       if (k) info.keys.push({ user: f[1], ...k, ...(mine.has(k.fingerprint) ? { mine: true } : {}) });

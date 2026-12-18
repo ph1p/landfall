@@ -29,7 +29,7 @@ async function droppedFiles(roots: FileSystemEntry[]) {
   return out;
 }
 
-export async function upload(pairs: Pair[], label = "site", site?: Redeploy) {
+export async function upload(pairs: Pair[], label = "app", app?: Redeploy) {
   if (!pairs.length) return toast("Nothing to upload");
   const fd = new FormData();
   for (const [f, path] of pairs) (fd.append("file", f), fd.append("path", path));
@@ -39,7 +39,7 @@ export async function upload(pairs: Pair[], label = "site", site?: Redeploy) {
     const data: { files: number; detected: Detected; error?: string } = await r.json().catch(() => ({ error: `${r.status} ${r.statusText}` }));
     if (!r.ok) throw new Error(data.error);
     toast(`Uploaded ${plural(data.files, "file")}`);
-    deployDialog(data.detected, { upload: true, files: data.files, name: slugify(label), site });
+    deployDialog(data.detected, { upload: true, files: data.files, name: slugify(label), app });
   } catch (e) {
     toast(`Upload failed: ${errorMessage(e)}`);
   }
@@ -65,9 +65,9 @@ export function listenForDrops() {
     const roots = [...dt.items].map((i) => i.webkitGetAsEntry?.()).filter((x): x is FileSystemEntry => !!x);
     const label = roots[0]?.name ?? dt.files[0]?.name;
     const files = roots.length ? droppedFiles(roots) : Promise.resolve([...dt.files].map((f): Pair => [f, f.name]));
-    const site = D.node ? D.site : undefined;
+    const app = D.node ? D.app : undefined;
     files.then(
-      (pairs) => upload(pairs, label, site),
+      (pairs) => upload(pairs, label, app),
       (err) => toast(errorMessage(err)),
     );
   });

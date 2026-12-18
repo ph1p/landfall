@@ -52,10 +52,10 @@ listenForDrops();
 
 // Servers go up and down: check again each minute while the page is visible.
 setInterval(() => document.hidden || loadReach(), 60_000);
-// Sites answer or not: check their domains again each minute while their tab is open.
+// Apps answer or not: check their domains again each minute while their tab is open.
 setInterval(() => {
   const n = S.sel;
-  if (document.hidden || !n || S.tab !== "sites") return;
+  if (document.hidden || !n || S.tab !== "apps") return;
   ensureDns(n, S.overview[n]?.data, true);
 }, 60_000);
 // Live stats: a new sample every 5s while the tab is open, unless the last one is still running.

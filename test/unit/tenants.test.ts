@@ -40,16 +40,16 @@ async function boundary(s: Parameters<typeof ssh.runScript>[0]) {
   calls.length = 0;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lf-tenant-"));
   fs.writeFileSync(path.join(dir, "a.txt"), "a");
-  await ssh.runScript(s, `ls /opt/landfall/sites && cat /opt/landfall/journal.log`);
+  await ssh.runScript(s, `ls /opt/landfall/apps && cat /opt/landfall/journal.log`);
   if (!s.tenant) await ssh.runScript(s, `echo root`, { sudo: true });
-  await ssh.sshExec(s, ["ls", "/opt/landfall/sites/blog"]);
-  await ssh.sshPipe(s, "cat /opt/landfall/sites/blog/x", { file: path.join(dir, "out") }, "down");
-  await ssh.upload(s, dir, "/opt/landfall/sites/blog/releases/2", [{ path: "a.txt" } as never]);
-  await ssh.upload(s, dir, "/opt/landfall/sites/blog/releases/3", [{ path: "a.txt" } as never], "/opt/landfall/sites/blog/releases/2");
+  await ssh.sshExec(s, ["ls", "/opt/landfall/apps/blog"]);
+  await ssh.sshPipe(s, "cat /opt/landfall/apps/blog/x", { file: path.join(dir, "out") }, "down");
+  await ssh.upload(s, dir, "/opt/landfall/apps/blog/releases/2", [{ path: "a.txt" } as never]);
+  await ssh.upload(s, dir, "/opt/landfall/apps/blog/releases/3", [{ path: "a.txt" } as never], "/opt/landfall/apps/blog/releases/2");
   return {
     calls: calls.filter((c) => c.args[0] !== "--version").map((c) => stable(`${c.cmd} ${c.args.join(" ")}\n${c.input}`, dir)),
     remotePath: ssh.REMOTE_PATH,
-    write: ssh.writeFileCmd("/opt/landfall/sites/blog/.env", "A=1\n"),
+    write: ssh.writeFileCmd("/opt/landfall/apps/blog/.env", "A=1\n"),
   };
 }
 
@@ -65,7 +65,7 @@ describe("a tenant server", () => {
   test("every way to the server sends only paths under the tenant root", async () => {
     const { calls } = await boundary(anna);
     const sent = calls.join("\n");
-    expect(sent).toContain("/opt/landfall/tenants/anna/sites/blog/releases/3");
+    expect(sent).toContain("/opt/landfall/tenants/anna/apps/blog/releases/3");
     expect(sent.match(/\/opt\/landfall(?!\/tenants\/anna)/g)).toBeNull();
   });
 
@@ -82,10 +82,10 @@ describe("a tenant server", () => {
 
   test("paths in written files move to the tenant root", async () => {
     const { remotePath } = await import("../../src/core/ssh/paths");
-    const cmd = remotePath(anna, ssh.writeFileCmd("/opt/landfall/sites/blog/backup.sh", "cd /opt/landfall/sites/blog\n"));
+    const cmd = remotePath(anna, ssh.writeFileCmd("/opt/landfall/apps/blog/backup.sh", "cd /opt/landfall/apps/blog\n"));
     const b64 = cmd.match(/printf %s '([^']*)'/)![1];
-    expect(Buffer.from(b64, "base64").toString()).toBe("cd /opt/landfall/tenants/anna/sites/blog\n");
-    expect(cmd).toContain("_put '/opt/landfall/tenants/anna/sites/blog/backup.sh'");
+    expect(Buffer.from(b64, "base64").toString()).toBe("cd /opt/landfall/tenants/anna/apps/blog\n");
+    expect(cmd).toContain("_put '/opt/landfall/tenants/anna/apps/blog/backup.sh'");
     expect(remotePath(anna, "/opt/landfall/tenants/anna/x /opt/landfall-old")).toBe("/opt/landfall/tenants/anna/x /opt/landfall-old");
   });
 
@@ -114,6 +114,9 @@ test("only ssh.ts and tunnel.ts start ssh or rsync", () => {
 // A change here is a change of what tenants may do: review it like one.
 const TENANT_COMMANDS = [
   "adopt",
+  "apps info",
+  "apps list",
+  "apps rm",
   "auth",
   "autodeploy",
   "autoscale",
@@ -157,9 +160,6 @@ const TENANT_COMMANDS = [
   "server list",
   "server rm",
   "server use",
-  "sites info",
-  "sites list",
-  "sites rm",
   "ssh",
   "start",
   "stats",
@@ -299,7 +299,7 @@ const was = T.tenantJson(anna2);
 const st: import("../../src/core/tenants/tenants").TenantsState = {
   enabled: "x",
   rootMode: "755",
-  modes: { sites: "755" },
+  modes: { apps: "755" },
   traefikHostNetwork: false,
   delegateDropIn: true,
   apparmorProfile: true,
@@ -387,17 +387,17 @@ describe("tenant scripts", () => {
     expect(scripts.off.script).toContain("changed meanwhile");
   });
 
-  test("a domain clashes with another tenant's and with the admin's sites", () => {
+  test("a domain clashes with another tenant's and with the admin's apps", () => {
     const s = scripts.domains.script;
     const block = s.slice(s.indexOf("bt=$(printf"), s.indexOf("\ntrue\n", s.indexOf("bt=$(printf")));
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lf-clash-"));
-    fs.mkdirSync(path.join(dir, "sites/blog"), { recursive: true });
+    fs.mkdirSync(path.join(dir, "apps/blog"), { recursive: true });
     fs.mkdirSync(path.join(dir, "tenants"));
-    fs.writeFileSync(path.join(dir, "sites/blog/route.yml"), "rule: Host(`sub.x.dev`)\n");
+    fs.writeFileSync(path.join(dir, "apps/blog/route.yml"), "rule: Host(`sub.x.dev`)\n");
     fs.writeFileSync(path.join(dir, "tenants/bob.json"), '{"domains": ["bob.dev"]}');
     const code = `log() { echo "$*"; }\n${block.replaceAll("/opt/landfall/", `${dir}/`)}\ntrue`;
     const clash = (d: string) => spawnSync("bash", ["-c", code], { env: { ...process.env, U: "anna", DOMAINS: d }, encoding: "utf8" });
-    expect(clash("*.x.dev").stdout).toContain("reaches a domain of a site of the admin");
+    expect(clash("*.x.dev").stdout).toContain("reaches a domain of an app of the admin");
     expect(clash("sub.x.dev").status).toBe(1);
     expect(clash("bob.dev").stdout).toContain("belongs to tenant bob");
     for (const d of ["x.dev", "*.y.dev", "subxdev"]) expect(clash(d).status, d).toBe(0);
@@ -407,7 +407,7 @@ describe("tenant scripts", () => {
     const { env } = scripts.off;
     expect(env).toMatchObject({
       UFW: "80/tcp",
-      MODES: "755 sites",
+      MODES: "755 apps",
       ROOT_MODE: "755",
       AA: "true",
       DD: "true",
@@ -548,9 +548,9 @@ describe("tenant routes and names", () => {
 
   test("the view: what each tenant uses", () => {
     const v = T.parseTenants(`\x1eanna 1 2 3 1048576 40\n${was}\n\x1ebob 0 0 - - -\n${was}\n`);
-    expect(v.tenants.map(({ user, sites, containers, memory, disk }) => ({ user, sites, containers, memory, disk }))).toEqual([
-      { user: "anna", sites: 2, containers: 3, memory: 1048576, disk: 40960 },
-      { user: "bob", sites: 0, containers: undefined, memory: undefined, disk: undefined },
+    expect(v.tenants.map(({ user, apps, containers, memory, disk }) => ({ user, apps, containers, memory, disk }))).toEqual([
+      { user: "anna", apps: 2, containers: 3, memory: 1048576, disk: 40960 },
+      { user: "bob", apps: 0, containers: undefined, memory: undefined, disk: undefined },
     ]);
   });
 });

@@ -3,7 +3,9 @@ import { MANAGED_MARK } from "../lib/confgen";
 
 /** Everything landfall puts on a server lives below this root. */
 export const ROOT = "/opt/landfall";
-export const SITES = `${ROOT}/sites`;
+export const APPS = `${ROOT}/apps`;
+/** The folder that held apps before 1.0: a link to APPS once migration 1 ran. */
+export const OLD_APPS = `${ROOT}/sites`;
 export const TENANTS = `${ROOT}/tenants`;
 /** Present while tenants are on: what the server was like before the first one. */
 export const TENANTS_STATE = `${TENANTS}/state.json`;
@@ -19,11 +21,11 @@ export const LB_ONLY = "lb-only";
 export const TUNNEL_ROUTER = "dashboard-tunnel";
 /** The major tag: every deploy and `lf update` gets the newest v3 release; v4 needs a config review. */
 export const DEFAULT_TRAEFIK_IMAGE = "traefik:v3";
-/** Present when sites go through a Traefik the server already had instead of landfall's own. */
+/** Present when apps go through a Traefik the server already had instead of landfall's own. */
 export const PROXY_FILE = `${ROOT}/proxy.env`;
 /** Shell test: the Traefik in TRAEFIK_DIR is landfall's own (its compose file carries landfall's mark). */
 export const OWN_TRAEFIK = `grep -qs "${MANAGED_MARK}" ${TRAEFIK_DIR}/docker-compose.yml`;
-/** Shell test: landfall's own Traefik serves sites and defines LB_ONLY (set up by a landfall that knows it). */
+/** Shell test: landfall's own Traefik serves apps and defines LB_ONLY (set up by a landfall that knows it). */
 export const HAS_LB_ONLY = `[ ! -f ${PROXY_FILE} ] && grep -qs 'traefik.http.middlewares.${LB_ONLY}.' ${TRAEFIK_DIR}/docker-compose.yml`;
 /** Append-only log of every change landfall made, each with the shell that reverts it (lf log, lf undo). */
 export const JOURNAL = `${ROOT}/journal.log`;

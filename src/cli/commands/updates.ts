@@ -53,7 +53,7 @@ function printEngine(e: Engine) {
 
 export const updatesList = defineCommand({
   name: "updates",
-  summary: "Show pending OS package updates (security, reboot needed) and newer images for traefik and sites. Changes nothing.",
+  summary: "Show pending OS package updates (security, reboot needed) and newer images for traefik and apps. Changes nothing.",
   options: {
     server: serverOpt,
     refresh: { type: "boolean", desc: "refresh package lists first (apt update; --no-refresh to skip)", default: true },
@@ -78,7 +78,7 @@ export const updatesList = defineCommand({
 
 export const update = defineCommand({
   name: "update",
-  args: "[site...]",
+  args: "[app...]",
   summary: `Apply updates: OS packages and/or newer images (traefik, image and static sites).
 
 Without --packages/--images both are updated. Package upgrades cannot be undone;
@@ -92,10 +92,10 @@ compose plugin setup installed with the newest release (undoable too).`,
     images: { type: "boolean", desc: "pull newer images and recreate their containers" },
     compose: { type: "boolean", desc: "update the compose plugin landfall installed to the newest release" },
   },
-  async run(sites, o) {
+  async run(apps, o) {
     const { name, server } = serverTarget(o);
     if (o.compose) {
-      if (sites.length || o.packages || o.images) fail("--compose goes alone");
+      if (apps.length || o.packages || o.images) fail("--compose goes alone");
       const login = await adminLogin(server, "updating docker compose");
       const e = await engineStatus(login);
       const notes = engineNotes(e);
@@ -109,9 +109,9 @@ compose plugin setup installed with the newest release (undoable too).`,
     }
     // --security and --reboot are package options: on their own they don't pull images.
     const both = !o.packages && !o.images && !o.security && !o.reboot;
-    if (sites.length && o.packages) fail("sites only apply to --images");
-    const doPkgs = !sites.length && (o.packages || both || o.security);
-    const doImgs = o.images || both || sites.length > 0;
+    if (apps.length && o.packages) fail("apps only apply to --images");
+    const doPkgs = !apps.length && (o.packages || both || o.security);
+    const doImgs = o.images || both || apps.length > 0;
 
     if (doPkgs) {
       const login = await adminLogin(server, "upgrading packages");
@@ -139,16 +139,16 @@ compose plugin setup installed with the newest release (undoable too).`,
     if (doImgs) {
       step("checking images against their registries");
       const imgs = await imageStatus(server);
-      if (sites.length) {
-        const unknown = sites.filter((s) => !imgs.some((i) => i.name === s));
-        if (unknown.length) fail(`no site or service ${unknown.join(", ")} on ${name}`);
+      if (apps.length) {
+        const unknown = apps.filter((s) => !imgs.some((i) => i.name === s));
+        if (unknown.length) fail(`no app or service ${unknown.join(", ")} on ${name}`);
       }
-      const chosen = sites.length ? imgs.filter((i) => sites.includes(i.name)) : imgs;
+      const chosen = apps.length ? imgs.filter((i) => apps.includes(i.name)) : imgs;
       for (const i of chosen.filter((i) => i.state !== "update" && i.state !== "current" && i.state !== "unknown")) {
         info(c.dim(`${i.name}: ${i.note ?? i.state}`));
       }
       // "unknown" (registry gave no digest) is only pulled when asked for by name.
-      const todo = chosen.filter((i) => i.state === "update" || (sites.includes(i.name) && i.state === "unknown"));
+      const todo = chosen.filter((i) => i.state === "update" || (apps.includes(i.name) && i.state === "unknown"));
       if (!todo.length) ok("images up to date");
       else {
         printImages(todo);

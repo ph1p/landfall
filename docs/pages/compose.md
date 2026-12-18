@@ -1,6 +1,6 @@
-# Compose sites
+# Compose apps
 
-A site can be a whole Compose project: app, database, worker.
+An app can be a whole Compose project: app, database, worker.
 The same `compose.yaml` runs locally (`docker compose up`) and on the server (`lf deploy`).
 `lf init` writes one for an existing project:
 
@@ -11,9 +11,9 @@ docker compose up --build          # http://localhost:3000
 echo POSTGRES_PASSWORD=$(openssl rand -hex 16) | lf deploy --dotenv -   # the first time; later just lf deploy
 ```
 
-A compose file next to an app holding only a database or cache is not a Compose site:
-landfall deploys the app and runs those services beside it ([Deploy a site](deploy.md)).
-Static, Dockerfile and image sites are Compose sites too; landfall writes their `compose.yaml`.
+A compose file next to an app holding only a database or cache is not a Compose app:
+landfall deploys the app and runs those services beside it ([Deploy an app](deploy.md)).
+Static, Dockerfile and image apps are Compose apps too; landfall writes their `compose.yaml`.
 
 ## Example
 
@@ -30,7 +30,7 @@ services:
       db:
         condition: service_healthy
     x-landfall:
-      port: 3000                       # Traefik serves the site's domains from here
+      port: 3000                       # Traefik serves the app's domains from here
   admin:
     image: adminer
     x-landfall:
@@ -56,7 +56,7 @@ volumes:
 
 - `port`: where Traefik sends requests.
 - `domains`: the service's own domains (a bare name or `@` works as in `-d`).
-- One routed service without `domains` serves the site's domains, which `-d` and `lf domains` manage.
+- One routed service without `domains` serves the app's domains, which `-d` and `lf domains` manage.
 - Services without `x-landfall` (the database) stay off Traefik's network.
 
 For the example above:
@@ -71,14 +71,14 @@ legend: .server on the server | .off no x-landfall, so not on Traefik's network 
 
 web "Browser" .web [sub: "HTTPS"]
 traefik "Traefik" .proxy [sub: "ports 80, 443"]
-group site "The site: one Compose project" {
+group app "The app: one Compose project" {
   app "app" .server [sub: "port 3000"]
   admin "admin" .server [sub: "adminer, port 8080"]
   db "db" .off [sub: "postgres, volume db"]
 }
 
 web -> traefik
-traefik -> app: "the site's domains"
+traefik -> app: "the app's domains"
 traefik -> admin: "db.example.com"
 app --> db: "db:5432"
 ```
@@ -86,15 +86,15 @@ app --> db: "db:5432"
 ### More ports of one service
 
 - `routes` sends further ports to their own domains.
-- `subdomain: admin` serves `admin.<domain>` for every site domain, following `lf domains`.
-- `private` names ports never routed; reach them with `lf tunnel <site> <name>`.
+- `subdomain: admin` serves `admin.<domain>` for every app domain, following `lf domains`.
+- `private` names ports never routed; reach them with `lf tunnel <app> <name>`.
 
 ```yaml
 x-landfall:
-  port: 3000                                # the site's domains
+  port: 3000                                # the app's domains
   routes:
     - port: 3001
-      subdomain: admin                      # admin.<each site domain>
+      subdomain: admin                      # admin.<each app domain>
     - port: 9000
       domains:
         - s3.example.com
@@ -105,7 +105,7 @@ x-landfall:
       path: /manage
 ```
 
-For a service with only private ports, `lf tunnel <site> <service>` opens the one named like it, else its first.
+For a service with only private ports, `lf tunnel <app> <service>` opens the one named like it, else its first.
 
 ### Only from some addresses
 
@@ -119,7 +119,7 @@ x-landfall:
     - { port: 3001, subdomain: admin, allow: [10.0.0.0/8, 203.0.113.7] }
 ```
 
-A route can also have its own login, or none: `lf auth -r admin -u anna`, `lf auth -r hooks --public` ([Day-to-day](sites.md)).
+A route can also have its own login, or none: `lf auth -r admin -u anna`, `lf auth -r hooks --public` ([Day-to-day](apps.md)).
 
 ### Replicas, rolling deploys and Traefik options
 
@@ -179,7 +179,7 @@ Behind an edge, `drain: <seconds>` sets how long a group deploy waits for a serv
 
 It deploys as it is. landfall routes the HTTP ports its services publish (`ports:`) or `expose:`.
 
-- The first service with `build:` (else one on a usual web port) gets the site's domains on its first port.
+- The first service with `build:` (else one on a usual web port) gets the app's domains on its first port.
 - Every other port gets a subdomain: `<service>` or `<service>-<port>`.
 - Side tools never get the main domains, even when they come first: Adminer, phpMyAdmin, pgAdmin, Mailpit, MailHog, Portainer, Dozzle, Swagger UI…
 - Databases, mail and other non-HTTP ports stay internal.
@@ -199,15 +199,15 @@ Published `ports:` stay local, since they would bypass Traefik and the firewall.
 
 Named volumes keep your data across deploys and rollbacks.
 
-- `lf sites rm` keeps them, so a redeploy finds the data. `--volumes` deletes them, each backed up first; `lf undo` brings them back.
+- `lf apps rm` keeps them, so a redeploy finds the data. `--volumes` deletes them, each backed up first; `lf undo` brings them back.
 - `lf volume` backs them up and copies them to and from your machine ([Volumes and backups](volumes.md)).
 - Each deploy gets a new release folder, so a writable bind mount like `./data` is refused: use a named volume. Read-only `./dist:…:ro` is fine.
 - A deploy to several servers refuses named volumes: each server would keep its own copy. Mark a volume that may start empty on each server with `x-landfall: { local: true }` ([Deploy to a group](group-deploy.md#what-a-group-deploy-refuses)).
 
 ## Images, variables and labels
 
-- Images built on the server are tagged `<site>-<service>:<release>`, so a rollback runs the exact image again.
-- Variables in `compose.yaml` come from the site's `.env` on the server (`-e`, `--dotenv`, `lf env`). `${VAR:?}` makes a missing one fail the deploy before anything changes.
+- Images built on the server are tagged `<app>-<service>:<release>`, so a rollback runs the exact image again.
+- Variables in `compose.yaml` come from the app's `.env` on the server (`-e`, `--dotenv`, `lf env`). `${VAR:?}` makes a missing one fail the deploy before anything changes.
 - Your own `traefik.*` labels win. A service with its own router keeps them; landfall adds only the network.
 - `-f other.yaml` deploys another file from the project folder, saved in `.landfall.json`.
-- Sites need Docker Compose 2.24 or newer on the server (`lf update --compose`).
+- Apps need Docker Compose 2.24 or newer on the server (`lf update --compose`).

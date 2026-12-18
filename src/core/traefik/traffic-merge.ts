@@ -1,4 +1,4 @@
-// Pure: the web UI imports this to show one site out of a server's traffic, without node.
+// Pure: the web UI imports this to show one app out of a server's traffic, without node.
 
 export type StatusClass = "2xx" | "3xx" | "4xx" | "5xx";
 export const CLASSES: StatusClass[] = ["2xx", "3xx", "4xx", "5xx"];
@@ -25,7 +25,7 @@ export interface Detail extends Summary {
 
 export interface HostTraffic extends Detail {
   host: string;
-  site?: string;
+  app?: string;
   /** Latency histogram: bucket k counts requests up to 2^(k/4) ms. */
   hist: Record<string, number>;
   /** The backends (Traefik's ServiceAddr, ip:port) that answered, with their errors: on an edge, the group's servers. */
@@ -108,7 +108,7 @@ export interface Traffic {
   from?: string;
   to?: string;
   total: Detail;
-  sites: (Summary & { site: string; hosts: string[] })[];
+  apps: (Summary & { app: string; hosts: string[] })[];
   hosts: HostTraffic[];
 }
 
@@ -138,7 +138,7 @@ export function percentile(hist: Record<string, number>, q: number): number {
   return 0;
 }
 
-/** Several hosts as one: a site with www and the bare domain, or the whole server. */
+/** Several hosts as one: an app with www and the bare domain, or the whole server. */
 export function mergeHosts(hosts: HostTraffic[], keys: string[]): Detail {
   const hist: Record<string, number> = {};
   const codes: Record<string, number> = {};
@@ -184,12 +184,12 @@ export function mergeHosts(hosts: HostTraffic[], keys: string[]): Detail {
   };
 }
 
-/** One site's (or a host's) requests out of a server's traffic. */
-/** The hosts of t that belong to site: its own domains, or a host named like it. */
-export const siteHosts = (t: Traffic, site: string) => t.hosts.filter((h) => h.site === site || h.host === site);
+/** One app's (or a host's) requests out of a server's traffic. */
+/** The hosts of t that belong to app: its own domains, or a host named like it. */
+export const appHosts = (t: Traffic, app: string) => t.hosts.filter((h) => h.app === app || h.host === app);
 
-export function siteTraffic(t: Traffic, site: string): Detail | null {
-  const hs = siteHosts(t, site);
+export function appTraffic(t: Traffic, app: string): Detail | null {
+  const hs = appHosts(t, app);
   return hs.length
     ? mergeHosts(
         hs,

@@ -106,7 +106,7 @@ export const traefikSetup = defineCommand({
 export const traefikUse = defineCommand({
   name: "traefik use",
   args: "[container]",
-  summary: `Deploy sites through a Traefik that already runs on the server (yours, not landfall's).
+  summary: `Deploy apps through a Traefik that already runs on the server (yours, not landfall's).
 
 landfall reads network, entrypoint and cert resolver from the container's flags;
 pass them when it is configured by a file. landfall does not change that Traefik,
@@ -140,27 +140,27 @@ except for lf traefik access-log when you run it.`,
 
 export const traefikRemove = defineCommand({
   name: "traefik rm",
-  summary: `Stop landfall's Traefik and remove its config. Sites stay but are unreachable until \`lf traefik setup\`.
+  summary: `Stop landfall's Traefik and remove its config. Apps stay but are unreachable until \`lf traefik setup\`.
 
 Certificates in letsencrypt/ stay for a later install unless --certs. Undo with \`lf undo\`.
-With a Traefik of your own (lf traefik use), landfall only stops routing sites through it.`,
+With a Traefik of your own (lf traefik use), landfall only stops routing apps through it.`,
   options: { server: serverOpt, certs: { type: "boolean", desc: "also delete the Let's Encrypt certificates" } },
   async run(_, o) {
     const { name, server } = serverTarget(o);
     const st = await traefikState(server);
     if (st.proxy) {
-      if (!(await confirm(`Stop routing sites on ${name} through your traefik ${st.proxy}? It keeps running.`, false))) fail("cancelled");
+      if (!(await confirm(`Stop routing apps on ${name} through your traefik ${st.proxy}? It keeps running.`, false))) fail("cancelled");
       await runScript(
         server,
-        `${PRELUDE}\nu=$(saved ${PROXY_FILE})\n_as ${ROOT} rm -f ${PROXY_FILE}\nrecord ${shq(`sites stop using traefik ${st.proxy}`)} "$u"`,
+        `${PRELUDE}\nu=$(saved ${PROXY_FILE})\n_as ${ROOT} rm -f ${PROXY_FILE}\nrecord ${shq(`apps stop using traefik ${st.proxy}`)} "$u"`,
       );
-      ok(`landfall no longer uses ${st.proxy}; it keeps running and keeps routing the sites until they are redeployed`);
+      ok(`landfall no longer uses ${st.proxy}; it keeps running and keeps routing the apps until they are redeployed`);
       return info(c.dim("lf traefik setup installs landfall's own traefik"));
     }
     if (st.compose === "foreign") fail(`${TRAEFIK_DIR}/docker-compose.yml was not written by landfall; not touching it`);
     if (!st.compose) return ok(`no traefik of landfall's on ${name}`);
-    const sites = st.sites.length ? ` ${st.sites.join(", ")} will be unreachable until \`lf traefik setup\`.` : "";
-    await confirmRemoval(`Stop and remove traefik${o.certs ? " and its certificates" : ""} on ${name}?${sites}`);
+    const apps = st.apps.length ? ` ${st.apps.join(", ")} will be unreachable until \`lf traefik setup\`.` : "";
+    await confirmRemoval(`Stop and remove traefik${o.certs ? " and its certificates" : ""} on ${name}?${apps}`);
     await removeTraefik(server, { certs: o.certs });
     ok(`traefik removed${o.certs ? "" : c.dim(" (certificates stay for a later install; --certs deletes them)")}`);
     info(c.dim("lf undo puts it back, lf traefik setup installs it again"));
@@ -177,9 +177,9 @@ export const traefikStatus = defineCommand({
     const st = await traefikStatusOf(server);
     const unknownHosts = st.container ? await unknownHostsOf(server) : undefined;
     if (o.json) return void printJson({ ...st, unknownHosts });
-    if (st.foreign) console.log(`${st.foreign} is a traefik landfall does not use: lf traefik use ${st.foreign} routes sites through it`);
+    if (st.foreign) console.log(`${st.foreign} is a traefik landfall does not use: lf traefik use ${st.foreign} routes apps through it`);
     if (!st.container) return void console.log("traefik is not installed (lf traefik setup)");
-    if (st.own) console.log(`your own traefik, landfall only routes sites through it (${PROXY_FILE})`);
+    if (st.own) console.log(`your own traefik, landfall only routes apps through it (${PROXY_FILE})`);
     const x = st.container;
     console.log(`${x.name}  ${x.image}  ${x.status}  network ${x.networks.join(",")}\n\nroutes:`);
     for (const r of st.routes) console.log(`  ${r.container}  ${r.rule}  (${r.entrypoints.join(",")})`);
@@ -334,7 +334,7 @@ export const traefikBehind = defineCommand({
   summary: `Show or set the load balancer or proxy in front of Traefik.
 
 Traefik then believes these addresses (IPs or CIDR ranges) about the client: X-Forwarded-For and X-Forwarded-Proto,
-and with --proxy-protocol the PROXY protocol header. Sites with x-landfall.tls: lb are served over plain HTTP on
+and with --proxy-protocol the PROXY protocol header. Apps with x-landfall.tls: lb are served over plain HTTP on
 port 80: the balancer ends TLS. off trusts no one again. lf undo reverts both.`,
   options: {
     server: serverOpt,
@@ -354,7 +354,7 @@ port 80: the balancer ends TLS. off trusts no one again. lf undo reverts both.`,
     }
     if (args.length === 1 && args[0] === "off") {
       notTenant(name, server, "lf traefik behind");
-      if (!(await confirm(`Rewrite and restart traefik on ${name} without the load balancer? Sites with x-landfall.tls: lb then redirect to HTTPS.`))) return;
+      if (!(await confirm(`Rewrite and restart traefik on ${name} without the load balancer? Apps with x-landfall.tls: lb then redirect to HTTPS.`))) return;
       return setupTraefik(name, server, { dashboardUser: DEFAULT_USER, behind: null });
     }
     const ips = checkBehind(args);
@@ -378,12 +378,12 @@ const ACCESS_LOG_TEXT: Record<AccessLog, string> = {
 /** Unknown hostnames get Traefik's default certificate: say so and how to refuse them. */
 function warnDefaultCert(via: string) {
   warn(DEFAULT_CERT_HINT);
-  info(c.dim(`lf traefik strict-tls${via} on refuses them: browsers say the site cannot be reached`));
+  info(c.dim(`lf traefik strict-tls${via} on refuses them: browsers say the app cannot be reached`));
 }
 
 /** How `lf traefik strict-tls` names what the probe found. */
 const UNKNOWN_HOSTS_TEXT: Record<UnknownHostsCheck["state"], string> = {
-  refused: "refused (sniStrict): browsers say the site cannot be reached",
+  refused: "refused (sniStrict): browsers say the app cannot be reached",
   "default-cert": "answered with traefik's default certificate: browsers show a certificate warning",
   cert: "answered with a certificate",
   unreachable: "could not connect to port 443 from here",
@@ -393,7 +393,7 @@ export const traefikStrictTls = defineCommand({
   name: "traefik strict-tls",
   tenant: true,
   args: "[on|off]",
-  summary: `Show, turn on or turn off refusing HTTPS for hostnames no site serves (Traefik's sniStrict).
+  summary: `Show, turn on or turn off refusing HTTPS for hostnames no app serves (Traefik's sniStrict).
 
 Without it, Traefik answers such a hostname with its self-signed default certificate and browsers warn.
 Without an argument it connects to port 443 with a made-up hostname and shows what Traefik answers.
@@ -420,8 +420,8 @@ recreating the container when it has none. lf undo reverts both.`,
     }
     const on = action === "on";
     if (!p.own) {
-      if (on) return ok(`landfall's traefik on ${name} already refuses hostnames no site serves`);
-      return fail(`landfall's traefik always refuses hostnames no site serves; there is nothing to turn off`);
+      if (on) return ok(`landfall's traefik on ${name} already refuses hostnames no app serves`);
+      return fail(`landfall's traefik always refuses hostnames no app serves; there is nothing to turn off`);
     }
     // A compose file under /root: read and write it as root (a root key login, or the sudo password).
     if (p.text === undefined && p.files.length === 1 && !p.root) {
@@ -446,8 +446,8 @@ recreating the container when it has none. lf undo reverts both.`,
     await writeStrictTls(server, plan);
     ok(
       on
-        ? `${p.container} refuses hostnames no site serves: browsers say the site cannot be reached`
-        : `${p.container} answers hostnames no site serves with its default certificate again`,
+        ? `${p.container} refuses hostnames no app serves: browsers say the app cannot be reached`
+        : `${p.container} answers hostnames no app serves with its default certificate again`,
     );
     info(c.dim(`lf undo puts ${plan.compose === undefined ? "it" : "the compose file and it"} back`));
   },

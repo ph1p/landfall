@@ -19,7 +19,7 @@ interface Target {
   ports?: number[];
   mono?: boolean;
 }
-/** A site or Compose project and what of it a tunnel reaches; a block with no rows is one target itself. */
+/** An app or Compose project and what of it a tunnel reaches; a block with no rows is one target itself. */
 interface Block {
   head: Target;
   rows: Target[];
@@ -34,9 +34,9 @@ interface Section {
 /** argv without -s <server>. */
 const bare = (argv: string[]) => argv.filter((a, i, l) => a !== "-s" && l[i - 1] !== "-s");
 
-function siteBlocks(n: string, o: Overview): Block[] {
+function appBlocks(n: string, o: Overview): Block[] {
   const blocks: Block[] = [];
-  for (const x of o.sites) {
+  for (const x of o.apps) {
     const ways = tunnelWays(n, x);
     const name = x.meta.name;
     const head: Target = { key: name, name, status: x.status, serves: x.domains, argv: null };
@@ -130,7 +130,7 @@ export function TunnelsView({ n, o }: { n: string; o: Overview }) {
         <Empty title="Nothing to tunnel to yet">
           <p>
             No container runs on {n}. A tunnel reaches any running container, with or without landfall's setup: start one with docker, or set the server up and
-            deploy a site.
+            deploy an app.
           </p>
         </Empty>
       </Card>
@@ -139,9 +139,9 @@ export function TunnelsView({ n, o }: { n: string; o: Overview }) {
   const one = (head: Target): Block => ({ head, rows: [] });
   const loose = byProject(o);
   const others = otherBlocks(n, o, loose);
-  const only = !o.sites.length && !others.length;
+  const only = !o.apps.length && !others.length;
   const sections: Section[] = [
-    { title: "Sites", blocks: siteBlocks(n, o) },
+    { title: "Apps", blocks: appBlocks(n, o) },
     {
       title: "Not landfall's",
       lede: "routed by Traefik, deployed some other way; with their databases and workers",
@@ -212,7 +212,7 @@ export function TunnelsView({ n, o }: { n: string; o: Overview }) {
       <Card>
         <CardHead>Tunnel to</CardHead>
         <Lede>
-          An SSH tunnel forwards a port on this machine to a container on {n}: test a site on localhost with no domain, HTTPS or login. Nothing changes on the
+          An SSH tunnel forwards a port on this machine to a container on {n}: test an app on localhost with no domain, HTTPS or login. Nothing changes on the
           server, and closing the tunnel ends it.
         </Lede>
         {sections.map((s) => (
@@ -223,7 +223,7 @@ export function TunnelsView({ n, o }: { n: string; o: Overview }) {
   );
 }
 
-/** A section: its title, how many targets, what they are; then a tile per site, project or container. */
+/** A section: its title, how many targets, what they are; then a tile per app, project or container. */
 function SectionTiles({ n, s }: { n: string; s: Section }) {
   return (
     <section className="px-4.5 py-4 border-b border-line last:border-b-0">
@@ -262,7 +262,7 @@ const Serves = ({ t, className }: { t: Target; className?: string }) =>
     </span>
   ) : null;
 
-/** A site or project: its name and status, then a row per service and private port, each with its own tunnel. */
+/** An app or project: its name and status, then a row per service and private port, each with its own tunnel. */
 const FOLD = 5;
 
 function Tile({ n, b }: { n: string; b: Block }) {

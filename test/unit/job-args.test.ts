@@ -44,12 +44,12 @@ describe("job display masking", () => {
       ["deploy", "--dotenv=.env", "-e", "KEY=***"],
     ],
     [
-      ["sites", "secret", "blog", "KEY=synthetic-hidden\n雪"],
-      ["sites", "secret", "blog", "KEY=***"],
+      ["apps", "secret", "blog", "KEY=synthetic-hidden\n雪"],
+      ["apps", "secret", "blog", "KEY=***"],
     ],
     [
-      ["sites", "env", "blog", "KEY=synthetic-hidden=a"],
-      ["sites", "env", "blog", "KEY=***"],
+      ["apps", "env", "blog", "KEY=synthetic-hidden=a"],
+      ["apps", "env", "blog", "KEY=***"],
     ],
     [
       ["env", "blog", "KEY="],
@@ -60,8 +60,8 @@ describe("job display masking", () => {
       ["auth", "blog", "--password=***"],
     ],
     [
-      ["sites", "auth", "blog", "-p", "synthetic-hidden"],
-      ["sites", "auth", "blog", "-p", "***"],
+      ["apps", "auth", "blog", "-p", "synthetic-hidden"],
+      ["apps", "auth", "blog", "-p", "***"],
     ],
     [
       ["users", "password", "bob", "-ypsynthetic-hidden"],
@@ -93,7 +93,7 @@ describe("job display masking", () => {
   test.each([
     ["server", "add", "box", "-p", "2222"],
     ["setup", "box", "-p2222"],
-    ["deploy", "-n", "my-site", "-d", "example.com"],
+    ["deploy", "-n", "my-app", "-d", "example.com"],
     ["ssh", "box", "--", "mkdir", "-p", "/srv/x"],
     ["deploy", "-s", "vps1,vps2", "--partial"],
     ["sync", "blog", "-s", "vps2,vps1", "-y"],
@@ -162,7 +162,7 @@ describe("job display masking", () => {
 describe("flags before the command", () => {
   test("find skips -y, -K and -s/-E with their value, and puts them first in rest", () => {
     expect(find(["-y", "deploy", "./dist"])).toMatchObject({ cmd: { name: "deploy" }, rest: ["-y", "./dist"], prefix: 1, lead: 1 });
-    expect(find(["-s", "vps", "sites", "list"])).toMatchObject({ cmd: { name: "sites list" }, rest: ["-s", "vps"], prefix: 2, lead: 2 });
+    expect(find(["-s", "vps", "apps", "list"])).toMatchObject({ cmd: { name: "apps list" }, rest: ["-s", "vps"], prefix: 2, lead: 2 });
     expect(find(["-yK", "--server=vps", "-Eprod", "deploy"])).toMatchObject({ cmd: { name: "deploy" }, rest: ["-yK", "--server=vps", "-Eprod"], lead: 3 });
     expect(find(["-s"]).cmd).toBeUndefined();
     expect(find(["--json", "deploy"]).cmd).toBeUndefined();

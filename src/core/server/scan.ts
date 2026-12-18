@@ -19,7 +19,7 @@ export interface TrivyState {
  * Trivy's image and database volume on s, measured with Trivy's own image (busybox du): nothing new is pulled to ask.
  * Without sizes only whether they are there (cache 0): no container is started.
  */
-/** Which sites and services run an image: "blog/web, shop". */
+/** Which apps and services run an image: "blog/web, shop". */
 export const usedBy = (i: ImageScan) => i.used.map((u) => (u.service ? `${u.name}/${u.service}` : u.name)).join(", ");
 
 export async function trivyState(s: Server, sizes = true): Promise<TrivyState> {
@@ -74,7 +74,7 @@ export interface ImageScan {
   /** sha256:… */
   id: string;
   ref: string;
-  /** The sites (or traefik) and services running it. */
+  /** The apps (or traefik) and services running it. */
   used: { name: string; service?: string }[];
   /** "debian 12.5". */
   os?: string;
@@ -208,7 +208,7 @@ export function otherHint(s: Pick<ImageScan, "eol" | "fixable">, ref: string): s
 }
 
 /**
- * Scans the images landfall's traefik and the sites run (only those named, when given), each image once;
+ * Scans the images landfall's traefik and the apps run (only those named, when given), each image once;
  * with others, also those of every other running container (named by compose project or container).
  * Changes nothing but Trivy's cache volume.
  */

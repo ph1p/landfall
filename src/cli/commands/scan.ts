@@ -55,9 +55,9 @@ function printScan(scans: ImageScan[], all: boolean, fixable: boolean) {
 
 export const scanCmd = defineCommand({
   name: "scan",
-  args: "[site...]",
+  args: "[app...]",
   summary:
-    "Scan the images every running container uses (traefik, the sites, and what landfall did not deploy) for known vulnerabilities (Trivy), and say what fixes them. Changes nothing.\n" +
+    "Scan the images every running container uses (traefik, the apps, and what landfall did not deploy) for known vulnerabilities (Trivy), and say what fixes them. Changes nothing.\n" +
     `Runs ${TRIVY} on the server; the image goes in on stdin, the scanner gets no docker socket. ` +
     `The first scan asks, then downloads its databases (several GB) into the volume ${TRIVY_CACHE}; --remove deletes image and volume again.`,
   options: {
@@ -66,7 +66,7 @@ export const scanCmd = defineCommand({
     fixable: { type: "boolean", desc: "only those a newer package fixes" },
     others: {
       type: "boolean",
-      desc: "also the containers landfall did not deploy, named by compose project or container (--no-others: only traefik and the sites)",
+      desc: "also the containers landfall did not deploy, named by compose project or container (--no-others: only traefik and the apps)",
       default: true,
     },
     json: { type: "boolean", desc: "machine-readable output" },

@@ -8,7 +8,7 @@ import { zoomScript } from "yuhwa/zoom";
 type MdNode = { type: string; url?: string; children?: MdNode[] };
 
 // Pages link to each other as `servers.md#anchor` so the links work on GitHub.
-// The site serves them without the extension: rewrite to `servers#anchor` (and `index.md` to `./`).
+// The app serves them without the extension: rewrite to `servers#anchor` (and `index.md` to `./`).
 function remarkPageLinks() {
   const fix = (url: string) => {
     const m = /^([\w-]+)\.md(#.*)?$/.exec(url);
@@ -24,7 +24,7 @@ function remarkPageLinks() {
 
 export default defineConfig({
   title: "landfall",
-  description: "Set up Linux servers and deploy sites to them behind Traefik with automatic HTTPS, from one CLI.",
+  description: "Set up Linux servers and deploy apps to them behind Traefik with automatic HTTPS, from one CLI.",
   basePath: "/landfall",
   baseUrl: "https://ph1p.github.io",
   srcDir: ".",
@@ -45,11 +45,11 @@ export default defineConfig({
     { text: "Introduction", link: "/" },
     { text: "Try it locally", link: "/try-locally" },
     {
-      text: "Sites",
+      text: "Apps",
       items: [
-        { text: "Deploy a site", link: "/deploy" },
-        { text: "Day-to-day", link: "/sites" },
-        { text: "Compose sites", link: "/compose" },
+        { text: "Deploy an app", link: "/deploy" },
+        { text: "Day-to-day", link: "/apps" },
+        { text: "Compose apps", link: "/compose" },
         { text: "Scaling and load balancing", link: "/scaling" },
         { text: "Lifecycle hooks", link: "/hooks" },
         { text: "Volumes and backups", link: "/volumes" },

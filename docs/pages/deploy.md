@@ -1,13 +1,13 @@
-# Deploy a site
+# Deploy an app
 
-`lf deploy` puts the current folder on a server as a site, with HTTPS.
+`lf deploy` puts the current folder on a server as an app, with HTTPS.
 It needs a server set up with `lf setup` or registered with `lf server add` (see [Servers](servers.md)). `-s vps` names that server.
 
 Point the domain's A/AAAA record at the server first. Let's Encrypt needs ports 80 and 443.
 No domain yet? Leave out `-d`: landfall offers `<name>.<ip-with-dashes>.sslip.io` (`-y` accepts it), with HTTPS right away.
 
 ```sh
-cd my-site
+cd my-app
 lf deploy -d example.com -d www.example.com -s vps      # static, name = folder name (-n to override)
 lf deploy -b "npm run build"                            # build locally first (a detected Vite/Astro/… build runs anyway)
 lf deploy --start "node server.js" --port 8080          # an app: landfall writes its Dockerfile (Node.js, Python, Go, Java…)
@@ -20,14 +20,14 @@ lf deploy -s box                                        # box has no Traefik (lf
 lf deploy                                               # later: redeploy using ./.landfall.json
 ```
 
-## What kind of site
+## What kind of app
 
 | kind | when | what happens |
 |---|---|---|
 | [**compose**](compose.md) | a `compose.yaml` that runs an app (one service builds or serves HTTP) | Runs the folder as one Compose project. |
 | [**static**](#static-sites) | no compose file, no Dockerfile | Serves the folder with `nginx:alpine`. |
 | [**app**](#apps-without-a-dockerfile) | a server, no `Dockerfile` | landfall writes a Dockerfile and builds it on the server. |
-| [**dockerfile**](#dockerfile-sites) | a `Dockerfile` | Builds it on the server. |
+| [**dockerfile**](#dockerfile-apps) | a `Dockerfile` | Builds it on the server. |
 | [**image**](#deploy-an-image) | `--image ghcr.io/me/app:1.2` | Pulls the image and runs it. |
 
 All but image upload the folder.
@@ -36,7 +36,7 @@ landfall asks these questions in order. The first yes decides:
 
 ```yuhwa
 direction: down
-legend: .ask a question about the folder | .kind the kind of site
+legend: .ask a question about the folder | .kind the kind of app
 .ask [indigo, shape: diamond]
 .kind [blue, shape: pill]
 
@@ -70,8 +70,8 @@ app -> static: no
 nginx serves gzip and long cache headers for assets.
 landfall publishes the generator's output folder, even before the first build:
 Vite/Astro `dist/` (or its `outDir`), SvelteKit/CRA/Docusaurus `build/`, Next `out/`, Gatsby/Hugo `public/`,
-Eleventy/Jekyll `_site/`, Nuxt `.output/public/`, Angular, MkDocs `site/`.
-Else `.` if it has an `index.html`, else the first of `dist/ build/ out/ public/ _site/ site/` with one.
+Eleventy/Jekyll `_site/`, Nuxt `.output/public/`, Angular, MkDocs `app/`.
+Else `.` if it has an `index.html`, else the first of `dist/ build/ out/ public/ _site/ app/` with one.
 
 For a detected generator, deploy runs the project's `build` script on this machine first.
 It is saved in `.landfall.json`, so every redeploy builds again.
@@ -118,7 +118,7 @@ A `Procfile` `web:` line names the start command. Options, all saved to `.landfa
 
 `lf init` writes the Dockerfile into the project, to change it.
 
-### Dockerfile sites
+### Dockerfile apps
 
 The port comes from the last `EXPOSE` with a number, else `--port` (default 3000, with a warning: nothing may listen there).
 `--static` forces static.
@@ -130,8 +130,8 @@ landfall then deploys the app (its Dockerfile, or one landfall writes) with thos
 
 - The app's service is `app` (or `web` when `app` is taken) and depends on them.
 - It reaches them by service name, like `redis://redis:6379`.
-- Their `ports:` are dropped, so a database is not open on the server's public address. `lf tunnel <site> redis --port 6379` reaches one.
-- Their `${VARS}` come from the site's `.env`, as in any Compose site.
+- Their `ports:` are dropped, so a database is not open on the server's public address. `lf tunnel <app> redis --port 6379` reaches one.
+- Their `${VARS}` come from the app's `.env`, as in any Compose app.
 
 `-f docker-compose.yml` (or `compose` in `.landfall.json`) deploys the file on its own instead.
 
@@ -146,7 +146,7 @@ The first deploy writes `.landfall.json`. Commit it:
 
 ```json
 {
-  "name": "my-site",
+  "name": "my-app",
   "server": "vps",
   "domains": ["example.com", "www.example.com"]
 }
@@ -156,9 +156,9 @@ A Node project can keep them in `package.json` under `"landfall"`; `.landfall.js
 
 ```json [package.json]
 {
-  "name": "my-site",
+  "name": "my-app",
   "landfall": {
-    "name": "my-site",
+    "name": "my-app",
     "server": "vps",
     "domains": ["example.com"]
   }
@@ -167,13 +167,13 @@ A Node project can keep them in `package.json` under `"landfall"`; `.landfall.js
 
 ## Environment variables
 
-Local `.env*` files are never uploaded: each site has its own `.env` on the server.
+Local `.env*` files are never uploaded: each app has its own `.env` on the server.
 
 - Pass variables with `-e`/`--dotenv`, or later with `lf env`.
 - `--dotenv -` reads stdin, so secrets stay out of `ps`.
-- `--local-env` takes from the project's `.env` only what the project asks for (below) and the site's `.env` lacks.
+- `--local-env` takes from the project's `.env` only what the project asks for (below) and the app's `.env` lacks.
 
-Deploy asks, before the upload, for each variable `compose.yaml` requires (`${ADMIN_PASSWORD:?…}`) that the site's `.env` lacks.
+Deploy asks, before the upload, for each variable `compose.yaml` requires (`${ADMIN_PASSWORD:?…}`) that the app's `.env` lacks.
 With `-y` the deploy stops there. `lf ui` shows a field for each in its deploy dialog.
 An empty answer takes the local `.env` value.
 
@@ -193,8 +193,8 @@ lf secret --file TLS_KEY=./key.pem   # from a local file
 lf secret                            # names and sizes, never values
 ```
 
-- Each is written to `.secrets/<NAME>` next to the site's `.env` (folder 0700).
-- An app, Dockerfile or image site gets it at `/run/secrets/<NAME>`.
+- Each is written to `.secrets/<NAME>` next to the app's `.env` (folder 0700).
+- An app, Dockerfile or image app gets it at `/run/secrets/<NAME>`.
 - Changing one restarts the services that mount it. `lf undo` puts the old one back.
 
 A `compose.yaml` names the ones it uses with plain Compose secrets, so it also works locally with your own `.secrets/` folder.
@@ -215,7 +215,7 @@ Run `lf deploy` again, or **Redeploy** in `lf ui`.
 
 - With `rsync` on both sides, it sends only changed files and copies the rest from the live release (removed files stay removed). Else it uploads the whole folder.
 - Each deploy is a new release, so `lf rollback` goes back. `--keep 10` keeps more releases.
-- A deploy is refused when another Compose project on the server uses the site's project name: `docker compose` would take over its containers.
+- A deploy is refused when another Compose project on the server uses the app's project name: `docker compose` would take over its containers.
 
 ## When a deploy fails
 
@@ -232,7 +232,7 @@ If its containers do not start or do not keep running:
 - the failed release folder and its images are removed
 - the deploy fails with the error, and its journal line is marked undone
 
-One deploy of a site runs at a time. A second stops with `another deploy or change of <site> is running (<who>): …`.
+One deploy of an app runs at a time. A second stops with `another deploy or change of <app> is running (<who>): …`.
 The lock works like this:
 
 - A lock left by a cut-off deploy is taken over once it is an hour old.
@@ -241,8 +241,8 @@ The lock works like this:
 - A deploy removes the lock only while it is still its own.
 
 Release ids use the server's clock, so deploys from skewed machines still sort.
-`lf sites info` shows each release's git commit, branch or tag (`, uncommitted changes` when the tree was dirty), where it came from (`ref`, `server`, `ci`, `auto`) and who deployed it.
-To deploy a branch or tag, or to let a site follow one, see [Git deploys](git.md).
+`lf apps info` shows each release's git commit, branch or tag (`, uncommitted changes` when the tree was dirty), where it came from (`ref`, `server`, `ci`, `auto`) and who deployed it.
+To deploy a branch or tag, or to let an app follow one, see [Git deploys](git.md).
 
 A cloned `.landfall.json` may name a server you do not have (`lf server ls`). landfall refuses it, in every command, also with `-y`. Ways past it:
 
@@ -260,7 +260,7 @@ When ssh cannot connect, deploy says why: `cannot connect to <host>: <ssh's last
 - It builds for the server's platform (`uname -m`, via `docker build --platform`) and loads them with `docker save | gzip | ssh docker load`.
 - It needs local Docker. Cross-platform builds need QEMU/binfmt, which Docker Desktop has.
 - Builds using `ssh`, `secrets`, `additional_contexts`, `platforms` or a remote context still build on the server.
-- Images get the same `<site>-<service>:<release>` tags, so rollbacks and cleanup work as usual.
+- Images get the same `<app>-<service>:<release>` tags, so rollbacks and cleanup work as usual.
 - The server gets only what it runs: the compose files and the files they read (`env_file`, bind mounts like `./config:/etc/app`, `configs`, `secrets`, `extends`, `include`). The sources stay here.
 - A path from a variable (`${CONF_DIR}:/etc/app`) or a mount of the whole folder (`./:/app`) uploads every file, as without `--build-local`.
 - Saved to `.landfall.json`; `--no-build-local` reverts. In `lf ui`: the deploy dialog's "Build them on this machine" box.
@@ -277,13 +277,13 @@ lf deploy --skip-hook verify
 
 ## Deploy an image
 
-`--image` deploys a prebuilt image without a compose file: landfall writes a one-service `compose.yaml` and routes it like any site.
+`--image` deploys a prebuilt image without a compose file: landfall writes a one-service `compose.yaml` and routes it like any app.
 
 - Traefik routes the port the image `EXPOSE`s; `--port` overrides it.
 - No `EXPOSE`: it runs as a worker, without port or domain.
 - `-e`, `--dotenv` and `--volume` work as for apps.
 - A new tag replaces the running container; the old release stays for `lf rollback`.
-- In the web UI, **Deploy folder…** has a link for an image; image sites have a **Redeploy** button.
+- In the web UI, **Deploy folder…** has a link for an image; image apps have a **Redeploy** button.
 
 ```sh
 lf deploy -n uptime --image louislam/uptime-kuma:1 --volume /app/data -d status.example.com   # an off-the-shelf app with its data kept
@@ -315,7 +315,7 @@ lf deploy --send-image                                  # pick one of this machi
 
 - landfall first compares the image's platform with the server's (`uname -m`). An `arm64` image for an `amd64` server fails with the `docker build --platform` command that fixes it.
 - Each deploy sends the whole image: Docker does not reuse layers across `docker load`.
-- The server tags it `<site>-app:<release>`, so redeploying the same local tag replaces the container.
+- The server tags it `<app>-app:<release>`, so redeploying the same local tag replaces the container.
 - Old releases' images go with the releases (`--keep`), as with `--build-local`.
 
 ## Deploy from CI
@@ -349,7 +349,7 @@ jobs:
 - `-s <that user>@<host>` overrides `server` in `.landfall.json`; domains, name and the rest still come from it.
 - Pass secrets with `--dotenv -` from a CI secret (`echo "$PROD_ENV" | lf deploy --dotenv - -y`), never as `-e`.
 - The release records the checked-out commit; the journal names the runner as deployer.
-- A failed start restores the previous release and exits non-zero: the job fails, the site stays up.
+- A failed start restores the previous release and exits non-zero: the job fails, the app stays up.
 - With [git rules](git.md), `--for-ref "$GITHUB_REF"` deploys each branch or tag to the environment whose rule matches.
 
 ### Read the result with `--json`
@@ -361,7 +361,7 @@ lf deploy --json -y | jq -r .url            # just the URL, e.g. https://shop.ex
 
 ```json
 {
-  "site": "shop-feature-login",
+  "app": "shop-feature-login",
   "server": "vps",
   "environment": "feature-login",
   "release": "20261208121530",
@@ -374,7 +374,7 @@ lf deploy --json -y | jq -r .url            # just the URL, e.g. https://shop.ex
 ```
 
 - stdout holds the JSON alone. Builds, uploads, hooks and progress write to stderr, also those of commands deploy runs.
-- `url` is the site's first domain, `urls` all of them. Both are `null` and `[]` for a site without a domain.
+- `url` is the app's first domain, `urls` all of them. Both are `null` and `[]` for an app without a domain.
 - `responded` is the HTTP status the URL answered with after the deploy. It is `null` when it did not answer yet (DNS or the first certificate still pending).
 - `run` is the deploy's run id: `lf undo <run>` reverts it.
 - A failed deploy prints no JSON and exits 1. The error is on stderr.
@@ -382,15 +382,15 @@ lf deploy --json -y | jq -r .url            # just the URL, e.g. https://shop.ex
 
 ### A preview URL per branch
 
-Give each branch its own [environment](#environments): `-E <branch>` deploys it as the site `<name>-<branch>`.
-With a [main domain](#main-domains) and its wildcard DNS record, that site gets `<name>-<branch>.example.com` without a DNS change.
+Give each branch its own [environment](#environments): `-E <branch>` deploys it as the app `<name>-<branch>`.
+With a [main domain](#main-domains) and its wildcard DNS record, that app gets `<name>-<branch>.example.com` without a DNS change.
 Without a main domain it gets `<name>-<branch>.<ip>.sslip.io`.
-The next run of the same branch deploys the same site, so the URL stays the same.
+The next run of the same branch deploys the same app, so the URL stays the same.
 
 ```sh
-lf server domain vps example.com            # once: new sites get <site>.example.com
-lf deploy -E feature-login --json -y        # site shop-feature-login → https://shop-feature-login.example.com
-lf sites rm shop-feature-login -y           # the branch is merged: remove its site
+lf server domain vps example.com            # once: new apps get <app>.example.com
+lf deploy -E feature-login --json -y        # app shop-feature-login → https://shop-feature-login.example.com
+lf apps rm shop-feature-login -y           # the branch is merged: remove its app
 ```
 
 GitLab shows the URL on the merge request and under *Operate → Environments*, when the job hands it over as a `dotenv` report:
@@ -429,14 +429,14 @@ preview-stop:
     - eval "$(ssh-agent -s)" && echo "$DEPLOY_KEY" | ssh-add -
     - mkdir -p ~/.ssh && echo "$KNOWN_HOSTS" >> ~/.ssh/known_hosts
   script:
-    - npx landfall sites rm "shop-$CI_COMMIT_REF_SLUG" -s deploy@203.0.113.10 -y
+    - npx landfall apps rm "shop-$CI_COMMIT_REF_SLUG" -s deploy@203.0.113.10 -y
   environment:
     name: preview/$CI_COMMIT_REF_SLUG
     action: stop
 ```
 
 - `$CI_COMMIT_REF_SLUG` is the branch name made safe for a hostname: lowercase, `-` for other characters, at most 63 characters.
-- A domain label holds at most 63 characters, `<name>-<branch>` included. Keep project and branch names short, or pass `-n <site>`.
+- A domain label holds at most 63 characters, `<name>-<branch>` included. Keep project and branch names short, or pass `-n <app>`.
 - `preview-stop` runs when the branch is deleted or merged, or by hand. Replace `shop` with the project's `name`.
 - With `jq` in the image: `PREVIEW_URL=$(jq -r .url deploy.json)`.
 - The same in GitHub Actions: `echo "url=$(jq -r .url deploy.json)" >> "$GITHUB_OUTPUT"`, then `environment: { name: preview, url: "${{ steps.deploy.outputs.url }}" }`.
@@ -468,11 +468,11 @@ The first deploy prints the upload's size and largest entries, and asks above 10
 
 ## Environments
 
-Named environments (staging, preview…) each deploy as their own site, with own `.env`, secrets, domains and releases, on any server.
+Named environments (staging, preview…) each deploy as their own app, with own `.env`, secrets, domains and releases, on any server.
 
 ```sh
-lf deploy -E staging -d staging.example.com -s test-vps   # site shop-staging; saved under environments.staging
-lf env -E staging API_URL=https://staging-api.example.com # every site command takes -E (or LANDFALL_ENV=staging)
+lf deploy -E staging -d staging.example.com -s test-vps   # app shop-staging; saved under environments.staging
+lf env -E staging API_URL=https://staging-api.example.com # every app command takes -E (or LANDFALL_ENV=staging)
 lf logs -E staging
 ```
 
@@ -498,10 +498,10 @@ legend: .local this machine | .server a server
 
 project "./shop" .local [sub: ".landfall.json"]
 group vps "vps" {
-  shop "site shop" .server [sub: "shop.example.com"]
+  shop "app shop" .server [sub: "shop.example.com"]
 }
 group testvps "test-vps" {
-  staging "site shop-staging" .server [sub: "staging.example.com"]
+  staging "app shop-staging" .server [sub: "staging.example.com"]
 }
 project -> shop: lf deploy
 project -> staging: lf deploy -E staging
@@ -510,10 +510,10 @@ project -> staging: lf deploy -E staging
 An environment inherits the project's settings and overrides what its block names: `name` (default `<name>-<env>`),
 `server`, or any setting like `compose: "compose.staging.yaml"`. Domains and redirects are never inherited.
 Without `-E`, commands act on the project itself.
-On the server it is a plain site: nothing knows about environments, and deleting `.landfall.json` loses nothing.
+On the server it is a plain app: nothing knows about environments, and deleting `.landfall.json` loses nothing.
 [Git rules](git.md) can say which branches or tags each environment deploys.
 
-A compose site can add a standard override per environment: `compose.staging.yaml` beside `compose.yaml`
+A compose app can add a standard override per environment: `compose.staging.yaml` beside `compose.yaml`
 (or `docker-compose.staging.yml` beside `docker-compose.yml`).
 `lf deploy -E staging` merges it like `docker compose -f compose.yaml -f compose.staging.yaml`.
 The release's `compose.yaml` holds the merged result (variables left as `${...}`), so `docker compose up` there runs what was deployed.
@@ -530,29 +530,29 @@ services:
 
 ## Running without landfall
 
-Nothing on the server needs the CLI. Each site is a folder for plain `docker compose`
+Nothing on the server needs the CLI. Each app is a folder for plain `docker compose`
 (`/opt/landfall/README` on the server says the same):
 
 ```sh
-cd -P /opt/landfall/sites/blog/current          # -P: into the release folder itself
+cd -P /opt/landfall/apps/blog/current          # -P: into the release folder itself
 docker compose ps                               # or logs -f, restart, up -d, down
-cd /opt/landfall/sites/blog                     # roll back by hand: point current at an older release …
+cd /opt/landfall/apps/blog                     # roll back by hand: point current at an older release …
 ln -sfn releases/20260122143005 current
 cd -P current && docker compose up -d           # … and bring it up
 ```
 
-A site on [several servers](multi-server.md) has a folder like this on each one.
+An app on [several servers](multi-server.md) has a folder like this on each one.
 A change made by hand on one of them makes the group drift. `lf sync` brings it back.
 
 landfall's additions sit in the release's `compose.override.yaml`, plain Compose: the project name, image tags,
-Traefik labels (router `<site>_<service>` per service, `<site>_<service>_<port>` per extra route), the proxy network
+Traefik labels (router `<app>_<service>` per service, `<app>_<service>_<port>` per extra route), the proxy network
 and `ports: !reset []`. `x-landfall` is a Compose extension field that `docker compose` ignores.
 landfall writes that file on the server. Your own `compose.override.yaml` stays on your machine.
 So when a container's `com.docker.compose.project.config_files` label names `releases/<id>/compose.override.yaml`, it is landfall's file.
 
 The release's `compose.yaml` also gets the project name and the tags of the images it built.
 landfall merges them in with `docker compose config` once per release, so the file loses its comments.
-Then `docker compose -f compose.yaml run <service>` uses the deployed image and the site's project, too.
+Then `docker compose -f compose.yaml run <service>` uses the deployed image and the app's project, too.
 Without that, Compose names the project `current` and builds again. A release from `--build-local` has no sources to build from.
 
 To leave landfall, copy `compose.yaml` and that override to any Docker host and run `docker compose up -d`
@@ -561,28 +561,28 @@ behind your own Traefik with the same labels, or drop the override and publish p
 for `docker compose -f compose.yaml -f compose.traefik.yaml up -d` (images build from source again; volumes are Docker's own).
 `--network`, `--entrypoint` and `--resolver` match your Traefik.
 
-A project you started yourself behind landfall's Traefik shows in `lf sites` as not deployed by landfall.
-`lf adopt <project>` makes it a site `lf` can list, show logs for, restart and remove, while it keeps running from its own folder.
+A project you started yourself behind landfall's Traefik shows in `lf apps` as not deployed by landfall.
+`lf adopt <project>` makes it an app `lf` can list, show logs for, restart and remove, while it keeps running from its own folder.
 
 ## Main domains
 
 ```sh
 lf server domain vps example.com            # checks DNS for example.com and *.example.com
-lf deploy                                   # site "blog" → blog.example.com
+lf deploy                                   # app "blog" → blog.example.com
 lf deploy -d shop                           # no dot → shop.example.com
 lf domains blog --add www                   # www.example.com
 lf deploy -d @                              # @ → example.com itself
 lf domains blog --add @                     # blog also serves example.com
-lf domains blog --redirect www              # www.<blog's first domain> redirects to it (see Sites: Redirects)
+lf domains blog --redirect www              # www.<blog's first domain> redirects to it (see Apps: Redirects)
 lf deploy -d @ --redirect www               # the same on deploy; --no-redirect drops the redirects
 lf server domain vps --add other.org        # more main domains; the first stays primary
 lf server domain vps --primary other.org    # switch the primary
 lf server domain vps --rm other.org         # drop one; --clear drops all (back to sslip.io)
-lf server domain vps --tunnel-only          # new sites get no domain unless -d: reach them with lf tunnel (--no-tunnel-only undoes)
+lf server domain vps --tunnel-only          # new apps get no domain unless -d: reach them with lf tunnel (--no-tunnel-only undoes)
 ```
 
 `server domain` prints the A records to add: the domain and a wildcard `*.example.com`.
-Then every new site resolves without touching DNS. For non-primary main domains, write the full name (`-d shop.other.org`).
+Then every new app resolves without touching DNS. For non-primary main domains, write the full name (`-d shop.other.org`).
 
-A domain belongs to one site. Giving it to another (`lf deploy -d @`, `lf domains shop --add example.com`) asks, then moves it; the old site keeps its other domains.
-Refused: a move that leaves a site with no domain, and a redeploy whose domain comes only from `.landfall.json` (pass `-d` to move it on purpose).
+A domain belongs to one app. Giving it to another (`lf deploy -d @`, `lf domains shop --add example.com`) asks, then moves it; the old app keeps its other domains.
+Refused: a move that leaves an app with no domain, and a redeploy whose domain comes only from `.landfall.json` (pass `-d` to move it on purpose).

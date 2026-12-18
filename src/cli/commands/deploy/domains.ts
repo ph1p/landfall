@@ -1,8 +1,8 @@
-// The domains a deploy serves the site on: -d, .landfall.json, the last release's, the server's default, or asked.
+// The domains a deploy serves the app on: -d, .landfall.json, the last release's, the server's default, or asked.
 import { DOMAIN, expandDomain, isTunnelOnly, type Server } from "../../../core/lib/config";
 import { autoBase } from "../../../core/lib/domain-match";
-import { type Release, type SiteMeta } from "../../../core/site/meta";
-import { mainService, routed, siteMain, subDomains } from "../../../core/site/routing";
+import { type Release, type AppMeta } from "../../../core/app/meta";
+import { mainService, routed, appMain, subDomains } from "../../../core/app/routing";
 import { pickIp, serverIps, sslipDomain } from "../../../core/server/facts";
 import { ask, c, fail, info, warn } from "../../../core/lib/term";
 
@@ -14,10 +14,10 @@ type DomainPlan = {
   none: boolean;
   /** .landfall.json's domains. */
   saved?: string[];
-  prev?: SiteMeta;
+  prev?: AppMeta;
   server: Server;
   serverName: string;
-  /** readSite's: whether a Traefik routes the server's sites, and the tenant's own domains. */
+  /** readApp's: whether a Traefik routes the server's apps, and the tenant's own domains. */
   routed: boolean;
   mine?: string[];
   /** x-landfall.domains of the release's services. */
@@ -25,7 +25,7 @@ type DomainPlan = {
 };
 
 /**
- * Domains of the service that serves the site's own. Those from .landfall.json never move from another site: that
+ * Domains of the service that serves the app's own. Those from .landfall.json never move from another app: that
  * takes a -d (`fromFile`).
  */
 export async function pickDomains(p: DomainPlan): Promise<{ domains: string[]; fromFile: boolean }> {
@@ -37,9 +37,9 @@ export async function pickDomains(p: DomainPlan): Promise<{ domains: string[]; f
   }
   const fromFile = !p.args?.length && !!p.saved?.length;
   let domains = p.none ? [] : ([p.args, p.saved, prev?.domains].find((l) => l?.length) ?? []);
-  // Unrouted until -d: deployed with --no-domain, or a site whose domains were all taken off (lf domains --rm).
-  let unrouted = p.none || (!domains.length && ((!!prev && !!siteMain(prev) && !prev.domains.length) || p.saved?.length === 0));
-  // The server's default: new sites stay off the internet until -d.
+  // Unrouted until -d: deployed with --no-domain, or an app whose domains were all taken off (lf domains --rm).
+  let unrouted = p.none || (!domains.length && ((!!prev && !!appMain(prev) && !prev.domains.length) || p.saved?.length === 0));
+  // The server's default: new apps stay off the internet until -d.
   if (!domains.length && !unrouted && isTunnelOnly(server)) unrouted = true;
   // No Traefik on the server (lf setup --minimal, --no-traefik): nothing would answer on a domain.
   if (!domains.length && !unrouted && !p.routed) unrouted = true;

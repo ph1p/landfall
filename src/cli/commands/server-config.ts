@@ -26,7 +26,7 @@ undo) when the server's own login has no passwordless sudo. auto forgets it:
 landfall then tries root, the admin user and other Hosts for the same machine.
 
 --private-ip sets the server's address in a private network, like 10.0.0.2.
-An edge server (\`lf edge\`) sends a site's requests there. none forgets it.`,
+An edge server (\`lf edge\`) sends an app's requests there. none forgets it.`,
   options: {
     server: serverOpt,
     cloud: { type: "string", desc: "remember the provider: an id, none or auto" },
@@ -85,8 +85,8 @@ An edge server (\`lf edge\`) sends a site's requests there. none forgets it.`,
     if (!s.saved) row("entry", c.dim("none — an ssh alias landfall was not told about (lf server add)"));
     else for (const [k, v] of Object.entries(s.saved)) if (v !== undefined && k !== "dashboard" && k !== "domains" && k !== "tunnelOnly") row(k, String(v));
     if (!s.domains.length) row("domain", c.dim(`none (lf server domain ${name} example.com)`));
-    s.domains.forEach((d, i) => row(i ? "" : s.domains.length > 1 ? "domains" : "domain", i ? d : `${d} ${c.dim(`(primary: new sites get <site>.${d})`)}`));
-    row("new sites", `${s.tunnelOnly ? "no domain, tunnel only" : "get a domain"}${s.tunnelOnlyOwn ? "" : c.dim(" (landfall default, lf config)")}`);
+    s.domains.forEach((d, i) => row(i ? "" : s.domains.length > 1 ? "domains" : "domain", i ? d : `${d} ${c.dim(`(primary: new apps get <app>.${d})`)}`));
+    row("new apps", `${s.tunnelOnly ? "no domain, tunnel only" : "get a domain"}${s.tunnelOnlyOwn ? "" : c.dim(" (landfall default, lf config)")}`);
     row("traefik", `${s.traefik.summary}${s.traefik.email ? `, ${s.traefik.email}` : ""} ${c.dim("(when landfall installs it)")}`);
     row("dashboard", s.traefik.dashboard ? `https://${s.traefik.dashboard}` : c.dim("off"));
     console.log(`\n${c.bold("ssh")} ${c.dim(`ssh -G ${s.saved?.host ?? name}`)}`);
@@ -107,20 +107,20 @@ export const serverDomain = defineCommand({
   args: "[name] [domain...]",
   summary: `Show or set a server's main domains.
 
-The first main domain is the primary: \`lf deploy\` serves a new site at
-<site>.<primary>, \`--domain blog\` means blog.<primary>, and
+The first main domain is the primary: \`lf deploy\` serves a new app at
+<app>.<primary>, \`--domain blog\` means blog.<primary>, and
 \`lf traefik setup --dashboard traefik\` puts the dashboard at traefik.<primary>.
 More main domains are listed and DNS-checked; use them with full names
 (\`lf domains blog --add blog.other.org\`). Point a wildcard A record
-(*.<domain>) at the server once per domain, and every site works without more DNS.
+(*.<domain>) at the server once per domain, and every app works without more DNS.
 
 Domains given as arguments replace the list (the first becomes primary).
 Without any, it lists them and, if there are none, suggests the base domains
-the server's sites already use.
+the server's apps already use.
 
---tunnel-only makes new sites deploy with no domain unless -d gives one:
-nothing is served on the internet, \`lf tunnel <site>\` reaches them.
---no-tunnel-only goes back to <site>.<primary>. Existing sites keep theirs.
+--tunnel-only makes new apps deploy with no domain unless -d gives one:
+nothing is served on the internet, \`lf tunnel <app>\` reaches them.
+--no-tunnel-only goes back to <app>.<primary>. Existing apps keep theirs.
 Without either, the server follows landfall's default (\`lf config --tunnel-only\`).`,
   options: {
     server: serverOpt,
@@ -128,7 +128,7 @@ Without either, the server follows landfall's default (\`lf config --tunnel-only
     primary: { type: "string", desc: "make this main domain the primary (added if new)" },
     rm: { type: "string", multiple: true, desc: "remove a main domain" },
     clear: { type: "boolean", desc: "forget all main domains" },
-    "tunnel-only": { type: "boolean", desc: "new sites get no domain unless -d gives one (--no-tunnel-only)" },
+    "tunnel-only": { type: "boolean", desc: "new apps get no domain unless -d gives one (--no-tunnel-only)" },
     json: { type: "boolean", desc: "machine-readable output" },
   },
   async run(args, o) {
@@ -150,7 +150,7 @@ Without either, the server follows landfall's default (\`lf config --tunnel-only
       if (missing.length) warn(`${missing.join(", ")} is not a main domain of ${name}`);
       const dropped = (server.domains ?? []).filter((d) => !next!.includes(d));
       if (dropped.length)
-        await confirmRemoval(`Remove the main domain${dropped.length > 1 ? "s" : ""} ${dropped.join(", ")} of ${name}? Sites keep their domains.`);
+        await confirmRemoval(`Remove the main domain${dropped.length > 1 ? "s" : ""} ${dropped.join(", ")} of ${name}? Apps keep their domains.`);
     }
     if (changing || tunnelOnly !== undefined) {
       const saved = await updateConfig((fresh) => {
@@ -173,8 +173,8 @@ Without either, the server follows landfall's default (\`lf config --tunnel-only
     if (tunnelOnly !== undefined) {
       ok(
         tunnelOnly
-          ? `new sites on ${c.bold(name)} get no domain: reach them with lf tunnel, or deploy with -d`
-          : `new sites on ${c.bold(name)} get a domain again`,
+          ? `new apps on ${c.bold(name)} get no domain: reach them with lf tunnel, or deploy with -d`
+          : `new apps on ${c.bold(name)} get a domain again`,
       );
       if (!changing) return;
     }
@@ -208,6 +208,6 @@ Without either, the server follows landfall's default (\`lf config --tunnel-only
     });
     if (records.length) console.log(c.dim(`\nadd these DNS records at your DNS provider:\n`) + records.join("\n"));
     const main = mainDomain(server)!;
-    info(c.dim(`sites: lf deploy -d blog → blog.${main} · dashboard: lf traefik setup --dashboard traefik`));
+    info(c.dim(`apps: lf deploy -d blog → blog.${main} · dashboard: lf traefik setup --dashboard traefik`));
   },
 });

@@ -23,7 +23,7 @@ vi.mock("../../src/core/ssh/ssh", async (orig) => ({
     pipes.push({ host: s.host, cmd, dir });
   },
 }));
-const { groupVolumes, longVolumes } = await import("../../src/core/site/compose-config");
+const { groupVolumes, longVolumes } = await import("../../src/core/app/compose-config");
 const { relayImages } = await import("../../src/core/deploy/buildlocal");
 const { undoRun } = await import("../../src/core/ssh/journal");
 const { CONFIG_PATH } = await import("../../src/core/lib/config");
@@ -41,7 +41,7 @@ beforeEach(() => {
 });
 
 describe("groupVolumes", () => {
-  const DIR = "/opt/landfall/sites/blog/releases/1";
+  const DIR = "/opt/landfall/apps/blog/releases/1";
   const config = (volumes: any[], top: object = {}) => ({ services: { web: { image: "w", volumes } }, volumes: top });
 
   test("flags named volumes and writable binds outside the release", () => {

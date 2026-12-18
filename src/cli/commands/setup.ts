@@ -89,7 +89,7 @@ Use --check to only see that report, --force to apply firewall/hardening anyway.
 
 --minimal is the smallest setup: Docker (if it is missing), /opt/landfall and the
 Docker network. No Traefik, no deploy user, no packages, no firewall, no ssh
-change. Sites then serve no domain: reach them with lf tunnel. Add a part back
+change. Apps then serve no domain: reach them with lf tunnel. Add a part back
 with its flag (--minimal --harden), or run lf setup again without --minimal.
 In a terminal, a first Traefik install asks for image, host network, e-mail and
 dashboard unless given as flags.`,
@@ -107,7 +107,7 @@ dashboard unless given as flags.`,
     traefik: { type: "boolean", desc: "install traefik (--no-traefik to skip)" },
     "ssh-config": { type: "boolean", desc: "write Host block to ~/.ssh/config (--no-ssh-config)", default: true },
     staging: { type: "boolean", desc: "Let's Encrypt staging CA, remembered (--no-staging to switch back)" },
-    domain: { type: "string", desc: "main domain: sites default to <site>.<domain> (lf server domain)" },
+    domain: { type: "string", desc: "main domain: apps default to <app>.<domain> (lf server domain)" },
     dashboard: { type: "string", desc: "traefik dashboard domain (`traefik` = traefik.<main domain>)" },
     image: { type: "string", desc: `traefik image, remembered (default: ${DEFAULT_TRAEFIK_IMAGE})` },
     "host-network": { type: "boolean", desc: "run traefik on the host network: real client IPs, ufw applies; remembered" },
@@ -208,7 +208,7 @@ dashboard unless given as flags.`,
     let domain = o.domain ? checkDomain(o.domain) : existing && mainDomain(existing);
     // Asked with the other traefik settings: the dashboard defaults to traefik.<domain>.
     if (domain === undefined && firstTraefik) {
-      const typed = await ask("main domain for sites, e.g. example.com (optional)", "");
+      const typed = await ask("main domain for apps, e.g. example.com (optional)", "");
       domain = typed.trim() ? checkDomain(typed) : undefined;
     }
     if (firstTraefik) {
@@ -224,6 +224,7 @@ dashboard unless given as flags.`,
       next("bootstrapping (docker, firewall, users, ssh hardening)");
       // A fresh server starts at the latest migration (BOOTSTRAP); an existing one gets the migrations it lacks.
       await runScript(login, PRELUDE + BOOTSTRAP + migrateScript(), {
+        oldLayout: true,
         env: {
           PUBKEY: pubkey,
           DEPLOY_USER: deployUser,
@@ -278,9 +279,9 @@ dashboard unless given as flags.`,
     else info(c.dim("skipped"));
 
     if (!wantTraefik && !traefik?.proxy && !probe.values.traefik_container) {
-      console.error(`\n${c.green("Done.")} No Traefik on ${c.bold(name)}: sites serve no domain.\n`);
+      console.error(`\n${c.green("Done.")} No Traefik on ${c.bold(name)}: apps serve no domain.\n`);
       console.error(`  lf deploy ./app --server ${name}     ${c.dim("# runs it; no domain")}`);
-      console.error(`  lf tunnel <site> --server ${name}    ${c.dim("# opens it on localhost; also any other container")}`);
+      console.error(`  lf tunnel <app> --server ${name}    ${c.dim("# opens it on localhost; also any other container")}`);
       console.error(`  lf traefik setup --server ${name}    ${c.dim("# later: domains and HTTPS")}\n`);
     } else if (domain) {
       console.error(`\n${c.green("Done.")} Point ${c.bold(domain)} and ${c.bold(`*.${domain}`)} (A records) at ${c.bold(eff.hostname)}, then:\n`);

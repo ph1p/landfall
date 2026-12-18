@@ -1,5 +1,5 @@
 import { shq } from "../lib/quote";
-import { JOURNAL, ROOT, STAMP_FILE } from "./templates";
+import { APPS, JOURNAL, ROOT, STAMP_FILE, TENANTS } from "./templates";
 import { type StampStatus, VERSION, versionGt } from "../lib/version";
 
 /**
@@ -18,7 +18,53 @@ export interface Migration {
   admin?: boolean;
 }
 
-export const MIGRATIONS: Migration[] = [];
+/**
+ * sh, run as root (or as the owner of every root): for each landfall root given (ROOT and every tenant's), move sites/
+ * to apps/, each app's site.json to app.json, and its cron scripts along. sites stays as a link to apps, so cron lines,
+ * older undo shells and bind mounts that name sites/ keep working. Prints each root it moved. The sed goes through a
+ * temp file and cat: the script keeps its mode and owner, on GNU and BSD alike. No single quote: undo shells quote it.
+ */
+function moveApps(undo = false) {
+  const [from, to, was, now] = undo ? ["apps", "sites", "app.json", "site.json"] : ["sites", "apps", "site.json", "app.json"];
+  const check = !undo
+    ? `[ -d "$r/${from}" ] && [ ! -L "$r/${from}" ] || continue
+  # lf setup by this landfall made an empty ${to}/ already.
+  [ ! -e "$r/${to}" ] || rmdir "$r/${to}" 2>/dev/null || { echo "$r/${to} and $r/${from} both hold files: merge them by hand, then run lf server upgrade again" >&2; exit 1; }`
+    : `[ -L "$r/${to}" ] && [ -d "$r/${from}" ] || continue
+  rm "$r/${to}"`;
+  return `set -eu
+for r in "$@"; do
+  r=\${r%/}
+  ${check}
+  for d in "$r"/${from}/*/; do
+    [ -d "$d" ] || continue
+    [ ! -f "\${d}${was}" ] || mv "\${d}${was}" "\${d}${now}"
+    for f in autodeploy.sh autoscale.sh; do
+      [ -f "$d$f" ] || continue
+      sed "s/${was.replace(".", "\\\\.")}/${now}/g" "$d$f" > "$d$f.lf-tmp" && cat "$d$f.lf-tmp" > "$d$f" && rm -f "$d$f.lf-tmp"
+    done
+  done
+  mv "$r/${from}" "$r/${to}"${!undo ? `\n  ln -s ${to} "$r/${from}"\n  echo "$r"` : ""}
+done`;
+}
+
+export const MIGRATIONS: Migration[] = [
+  {
+    id: 1,
+    since: "1.0.0",
+    what: `apps move to ${APPS}, their notes to app.json`,
+    // Tenants' folders are theirs (0700): root reads them. A deploy user who owns ${ROOT} needs no sudo without tenants.
+    script: `_m1_sudo=$SUDO; [ ! -w ${ROOT} ] || [ -d ${TENANTS} ] || _m1_sudo=""
+_m1_undo=${shq(moveApps(true))}
+# An assignment, not a for list: a failed move must stop the script before the level rises.
+# The tenant roots are globbed as root: ${TENANTS} may be closed to the deploy user.
+_m1_moved=$($_m1_sudo sh -c ${shq(`set -- "$1" "$2"/*/
+${moveApps()}`)} sh ${ROOT} ${TENANTS})
+for _r in $_m1_moved; do
+  record "moved $_r/sites to $_r/apps" "$_m1_sudo sh -c '$_m1_undo' sh $_r"
+done`,
+  },
+];
 
 /** The newest migration this landfall knows. */
 export const LATEST_MIGRATION = MIGRATIONS.length;

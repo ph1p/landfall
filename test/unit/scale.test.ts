@@ -1,14 +1,14 @@
 import { describe, expect, test } from "vitest";
 import YAML from "yaml";
-import { analyze } from "../../src/core/site/analyze";
-import { ejectYaml, overrideYaml, splitFile } from "../../src/core/site/override";
-import { routeLabels } from "../../src/core/site/traefik-labels";
-import { routePlan } from "../../src/core/site/routing";
-import { scaleView } from "../../src/core/site/scale";
-import type { Release, SiteMeta } from "../../src/core/site/meta";
+import { analyze } from "../../src/core/app/analyze";
+import { ejectYaml, overrideYaml, splitFile } from "../../src/core/app/override";
+import { routeLabels } from "../../src/core/app/traefik-labels";
+import { routePlan } from "../../src/core/app/routing";
+import { scaleView } from "../../src/core/app/scale";
+import type { Release, AppMeta } from "../../src/core/app/meta";
 import { OWN_PROXY } from "../../src/core/ssh/templates";
 
-const meta = (r: Release, m: Partial<SiteMeta> = {}): SiteMeta => ({
+const meta = (r: Release, m: Partial<AppMeta> = {}): AppMeta => ({
   name: "blog",
   kind: "compose",
   domains: ["a.com"],
@@ -207,14 +207,14 @@ describe("match: force a split member", () => {
 });
 
 describe("opt-in", () => {
-  test("a site without the new keys gets the same override as before: no replicas, balancer options or split", () => {
+  test("an app without the new keys gets the same override as before: no replicas, balancer options or split", () => {
     const r = release({ services: { web: { image: "w", "x-landfall": { port: 3000 } }, db: { image: "p" } } });
     const y = overrideYaml(meta(r), r);
     expect(y).not.toMatch(/replicas|scale:|sticky|healthcheck|ratelimit|compress|retry|middlewares|@file/);
     expect(Object.keys(labels(y, "web")).sort()).toEqual(
       [
         "landfall.managed",
-        "landfall.site",
+        "landfall.app",
         "traefik.docker.network",
         "traefik.enable",
         "traefik.http.routers.blog_web.entrypoints",

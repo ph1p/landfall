@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import type { Graph, GraphNode, GraphOptions, ServerInput } from "../../../../core/views/infra-graph";
 import { S, isTenant } from "../../lib/store";
-import type { SiteStatus } from "../../lib/types";
+import type { AppStatus } from "../../lib/types";
 import { fetchInto } from "../../lib/api";
 import { ensureDns } from "../domains";
 
@@ -9,7 +9,7 @@ export const registered = () => S.state.servers.filter((s) => s.registered);
 
 export const projects = () => S.state.projects ?? [];
 
-export const siteOf = (n?: string, name?: string): SiteStatus | undefined => (n ? S.overview[n]?.data?.sites.find((x) => x.meta.name === name) : undefined);
+export const appOf = (n?: string, name?: string): AppStatus | undefined => (n ? S.overview[n]?.data?.apps.find((x) => x.meta.name === name) : undefined);
 
 export const projectOf = (n?: string, name?: string) => projects().find((p) => p.server === n && p.name === name);
 
@@ -114,7 +114,7 @@ export function chain(g: Graph, id: string): Set<string> {
     while (todo.length) {
       const c = todo.pop()!;
       for (const e of g.edges) {
-        // The same site on another server of its group is a neighbour, not a step on the path.
+        // The same app on another server of its group is a neighbour, not a step on the path.
         if (e.kind === "group") continue;
         const [a, b] = down ? [e.from, e.to] : [e.to, e.from];
         if (a === c && !seen.has(b)) (seen.add(b), out.add(b), todo.push(b));

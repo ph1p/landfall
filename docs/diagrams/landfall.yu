@@ -1,12 +1,12 @@
 // The overview image in README.md and docs/pages/index.md.
 // Render with `pnpm docs:diagrams`; edit visually with `pnpm dlx yuhwa edit docs/diagrams/landfall.yu`.
 title: Bare server to HTTPS in **two commands**
-subtitle: One CLI sets up Linux servers over ssh and deploys Docker Compose sites behind Traefik, with your domains and automatic certificates.
+subtitle: One CLI sets up Linux servers over ssh and deploys Docker Compose apps behind Traefik, with your domains and automatic certificates.
 direction: right
 accent: indigo
 footer: **No agent** on the server | **Plain Compose** under /opt/landfall | **Every run journaled**, most undoable | **Failed releases** roll back
 
-.site [slate]
+.app [slate]
 
 laptop "~/shop" [frame: terminal your laptop] {
   *$$* **lf setup** vps --host {indigo | <server-ip>}
@@ -27,13 +27,13 @@ group vps "vps · no agent installed" [indigo, meta: /opt/landfall] {
     ufw 22 · 80 · 443 || {chip, green | fail2ban}
   }
   traefik "Traefik" [hexagon, indigo, sub: "Let's Encrypt · HTTP/3"]
-  shop "shop.example.com" .site [meta: compose] {
+  shop "shop.example.com" .app [meta: compose] {
     {chip | web :3000} {chip | postgres}
   }
-  blog "blog.example.com" .site [meta: static] {
+  blog "blog.example.com" .app [meta: static] {
     {chip | nginx:alpine}
   }
-  api "api.example.com" .site [meta: Dockerfile] {
+  api "api.example.com" .app [meta: Dockerfile] {
     {chip | app :8080}
   }
   journal "Journal · every run" [caps: true, meta: lf undo] {

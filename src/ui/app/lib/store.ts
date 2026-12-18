@@ -15,14 +15,14 @@ export const S = {
   state: null as unknown as T.State, // /api/state, loaded before the first render
   sel: null as string | null, // selected server name
   map: false, // the infrastructure map (#map) is shown
-  tab: "sites",
+  tab: "apps",
   overview: {} as Store<T.Overview>, // name -> {data} | {error} | {loading}
   firewall: {} as Store<T.Firewall>,
   git: {} as Store<T.GitInfo>, // project folder -> {data: /api/git}: its checkout and git rules
   refs: {} as Store<T.RefsView>, // project folder -> {data: /api/git/envs}: what runs in each environment (lf refs --json)
   pipeline: null as string | null, // the project folder whose pipeline (#git/<folder>) is shown
-  group: null as string | null, // the site whose group view (#group/<site>) is shown
-  groups: {} as Store<T.GroupSiteView>, // site -> {data: /api/group/<site>, lf sites info <site> --json for a group}
+  group: null as string | null, // the app whose group view (#group/<app>) is shown
+  groups: {} as Store<T.GroupAppView>, // app -> {data: /api/group/<app>, lf apps info <app> --json for a group}
   det: {} as Record<string, T.Detected | null | false>, // project folder -> what /api/fs detected there (null while reading, false if it failed)
   system: {} as Store<T.SystemInfo>, // name -> {data: lf system --json}
   users: {} as Store<T.Users>, // name -> {data: lf users --json}
@@ -38,15 +38,15 @@ export const S = {
   dns: {} as Store<T.Dns>, // name -> {data: {ips, domains: [{domain, ips, ok, https: lf check}]}}; checked again each minute
   traffic: {} as Store<T.Traffic>, // name -> {data: lf traffic --json --since S.since}
   since: "24h", // the Traffic tab's range
-  focus: {} as Record<string, string | undefined>, // name -> the site the Traffic tab shows alone (lf traffic <site>)
-  errs: {} as Store<T.Traffic>, // name -> {data: lf traffic --json --since 24h}, for the sites' errors card
+  focus: {} as Record<string, string | undefined>, // name -> the app the Traffic tab shows alone (lf traffic <app>)
+  errs: {} as Store<T.Traffic>, // name -> {data: lf traffic --json --since 24h}, for the apps' errors card
   certs: {} as Store<T.Certs>, // name -> {data: lf certs --json}
   proxy: {} as Store<T.TraefikStatus>, // name -> {data: lf traefik status --json}, for the Traefik tab
   networks: {} as Store<T.ServerNetwork[]>, // name -> {data: the networks it is in, lf network}, for the Settings tab
   registries: {} as Store<string[]>, // name -> {data: lf registries --json}, for the Settings tab
   plugin: {} as Store<UiBlock[]>, // "<name>\0<plugin>" -> {data: the plugin panel's blocks}
   pluginView: {} as Record<string, string>, // plugin -> the view its panel shows (one of its views' ids), same on every server
-  open: new Set<string>(), // expanded site rows
+  open: new Set<string>(), // expanded app rows
   allSvcs: {} as Record<string, boolean>, // servers whose System tab lists every service
   filter: "", // server list filter
   reach: {} as Record<string, T.Reach>, // from /api/reach

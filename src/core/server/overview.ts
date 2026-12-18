@@ -1,11 +1,11 @@
 import type { Server } from "../lib/config";
-import { currentRelease, kindOf, projectName, SITE_LINES, readSiteLine, type SiteMeta } from "../site/meta";
-import { ROUTER_RULE, ruleHosts } from "../site/analyze";
-import { isUp, worse, statusKind } from "../site/status";
-import { routed, siteDomains, siteRedirects, siteMain } from "../site/routing";
-import { scaleView, scales, type ScaleRow } from "../site/scale";
+import { currentRelease, kindOf, projectName, APP_LINES, readAppLine, type AppMeta } from "../app/meta";
+import { ROUTER_RULE, ruleHosts } from "../app/analyze";
+import { isUp, worse, statusKind } from "../app/status";
+import { routed, appDomains, appRedirects, appMain } from "../app/routing";
+import { scaleView, scales, type ScaleRow } from "../app/scale";
 import { runScript, shq } from "../ssh/ssh";
-import { ctrPs, PROXY_CTR, PROXY_FILE, SITES, TRAEFIK_DIR, TUNNEL_ROUTER } from "../ssh/templates";
+import { ctrPs, PROXY_CTR, PROXY_FILE, APPS, TRAEFIK_DIR, TUNNEL_ROUTER } from "../ssh/templates";
 import { warn } from "../lib/term";
 import { mineLine, mineOf } from "../tenants/login";
 import { REDIRECTS_STATE, redirectsStateOf, type RedirectsState } from "../traefik/server-redirects";
@@ -19,28 +19,28 @@ export interface ServiceStatus {
   status: string;
 }
 
-export interface SiteStatus {
-  meta: SiteMeta;
+export interface AppStatus {
+  meta: AppMeta;
   status: string;
   services: ServiceStatus[];
-  /** Every domain it answers on (siteDomains). */
+  /** Every domain it answers on (appDomains). */
   domains: string[];
-  /** Hosts that redirect to its first domain; none while it serves no domain (siteRedirects). */
+  /** Hosts that redirect to its first domain; none while it serves no domain (appRedirects). */
   redirects: string[];
   /** Where the redirects point: the first domain. */
   redirectTo?: string;
-  /** The service serving the site's own domains: `lf domains` changes them. None: fixed in compose.yaml. */
+  /** The service serving the app's own domains: `lf domains` changes them. None: fixed in compose.yaml. */
   main?: string;
   /** kindOf: what lists show. */
   kind: string;
   /**
-   * Per service: replicas wanted and up, update mode, split weight. Only when the site uses replicas,
-   * rolling updates or a traffic split; other sites print as before.
+   * Per service: replicas wanted and up, update mode, split weight. Only when the app uses replicas,
+   * rolling updates or a traffic split; other apps print as before.
    */
   scale?: Record<string, Omit<ScaleRow, "service"> & { running: number }>;
 }
 
-export function replicaState(meta: SiteMeta, services: ServiceStatus[]): SiteStatus["scale"] {
+export function replicaState(meta: AppMeta, services: ServiceStatus[]): AppStatus["scale"] {
   const rows = scaleView(meta);
   if (!rows.some(scales)) return undefined;
   return Object.fromEntries(
@@ -49,34 +49,34 @@ export function replicaState(meta: SiteMeta, services: ServiceStatus[]): SiteSta
 }
 
 export interface Overview {
-  /** docker and /opt/landfall/sites exist, i.e. `lf setup` ran. */
+  /** docker and /opt/landfall/apps exist, i.e. `lf setup` ran. */
   ready: boolean;
   /** traefik container status, empty if not installed. */
   traefik: string;
-  /** Its container name: landfall's `traefik`, or the one sites were pointed at. */
+  /** Its container name: landfall's `traefik`, or the one apps were pointed at. */
   proxy: string;
-  /** Sites go through a Traefik the server already had (PROXY_FILE): landfall never reconfigures it. */
+  /** Apps go through a Traefik the server already had (PROXY_FILE): landfall never reconfigures it. */
   adopted: boolean;
-  sites: SiteStatus[];
+  apps: AppStatus[];
   /** Containers routed by Traefik that landfall did not deploy (your own compose projects). Read only. */
   others: External[];
   /** Traefik's dashboard: the domains routers serve it on, and whether `lf traefik dashboard` can tunnel to it. */
   dashboard: { hosts: string[]; tunnel: boolean };
-  /** Running containers neither a site nor routed by Traefik (databases, workers): only a tunnel reaches them. */
+  /** Running containers neither an app nor routed by Traefik (databases, workers): only a tunnel reaches them. */
   unrouted: Unrouted[];
   /** Set when Docker is installed but `docker ps` failed: its error. The lists above are empty then, not known. */
   docker?: string;
-  /** Hosts landfall's Traefik redirects with no site behind them (`lf redirect add`): the file as read, and whose Traefik runs. */
+  /** Hosts landfall's Traefik redirects with no app behind them (`lf redirect add`): the file as read, and whose Traefik runs. */
   redirects: RedirectsState;
   /** Who runs the Traefik: an adopted proxy's container, whose compose file is in landfall's Traefik folder. */
-  owner: Omit<TraefikState, "sites">;
-  /** The domains the central Traefik passes to tenants: no site here may route them. */
+  owner: Omit<TraefikState, "apps">;
+  /** The domains the central Traefik passes to tenants: no app here may route them. */
   tenants?: { user: string; domains: string[] }[];
   /** A tenant login: the domains its admin gave it. */
   mine?: string[];
-  /** The sites this server is the edge of (lf edge add): their state, from each edge file's first line. */
+  /** The apps this server is the edge of (lf edge add): their state, from each edge file's first line. */
   edges?: EdgeState[];
-  /** With `envOf`: that site's .env by checksum, "none" when it has none or an empty one; unset when the login cannot read it. */
+  /** With `envOf`: that app's .env by checksum, "none" when it has none or an empty one; unset when the login cannot read it. */
   env?: string;
 }
 
@@ -124,20 +124,20 @@ export interface External {
 
 /**
  * Group containers that carry Traefik router rules by compose project. Skips landfall's own
- * sites, projects landfall adopted, the proxy itself, and
+ * apps, projects landfall adopted, the proxy itself, and
  * traefik.enable=false.
  */
 export function externals(
   ctrs: { name: string; labels: Record<string, string> }[],
   status: Map<string, string>,
   proxy: string,
-  sites: Set<string> = new Set(),
+  apps: Set<string> = new Set(),
 ): External[] {
   const out = new Map<string, External>();
   for (const { name, labels } of ctrs) {
     if (name === proxy || labels["landfall.managed"] || labels["traefik.enable"] === "false") continue;
     const project = labels["com.docker.compose.project"];
-    if (project && sites.has(project)) continue;
+    if (project && apps.has(project)) continue;
     const hosts = Object.entries(labels)
       .filter(([k]) => ROUTER_RULE.test(k))
       .flatMap(([, v]) => ruleHosts(v));
@@ -162,10 +162,10 @@ export function externals(
 }
 
 /**
- * One status for a site: the first routed service that is not up, else any other service that
+ * One status for an app: the first routed service that is not up, else any other service that
  * is down (one-shot jobs exit 0), else any unhealthy one, else the routed service's.
  */
-function siteStatus(meta: SiteMeta, services: ServiceStatus[]): string {
+function appStatus(meta: AppMeta, services: ServiceStatus[]): string {
   if (!services.length) return "not running";
   const r = currentRelease(meta);
   const names = new Set(r?.services.filter(routed).map((s) => s.name));
@@ -178,17 +178,17 @@ function siteStatus(meta: SiteMeta, services: ServiceStatus[]): string {
 }
 
 /**
- * `envOf` also reads that site's .env by checksum, the start of its sha256: a group compares it to find drift.
+ * `envOf` also reads that app's .env by checksum, the start of its sha256: a group compares it to find drift.
  * Empty counts as none, as lf sync sees it. The values never leave the server.
  */
 export async function overview(s: Server, opts: { envOf?: string } = {}): Promise<Overview> {
-  const env = opts.envOf && shq(`${SITES}/${opts.envOf}/.env`);
+  const env = opts.envOf && shq(`${APPS}/${opts.envOf}/.env`);
   const { stdout } = await runScript(
     s,
-    `printf 'READY\\t%s\\n' "$([ -d ${SITES} ] && command -v docker >/dev/null 2>&1 && echo 1)"
+    `printf 'READY\\t%s\\n' "$([ -d ${APPS} ] && command -v docker >/dev/null 2>&1 && echo 1)"
 P=${PROXY_CTR}
 printf 'TRAEFIK\\t%s\\t%s\\t%s\\n' "$(docker ps -a --filter "name=^$P$" --format '{{.Status}}' 2>/dev/null || true)" "$P" "$([ -f ${PROXY_FILE} ] && echo 1)"
-${SITE_LINES}${
+${APP_LINES}${
       env
         ? `\nif [ -r ${env} ]; then printf 'ENV\\t%s\\n' "$([ -s ${env} ] && sha256sum < ${env} | cut -c1-16 || echo none)"; elif [ -x "$(dirname ${env})" ] && [ ! -e ${env} ]; then printf 'ENV\\tnone\\n'; fi`
         : ""
@@ -205,14 +205,14 @@ ids=$(docker ps -aq 2>/dev/null) || { ids=; ! command -v docker >/dev/null 2>&1 
   );
   const status = new Map<string, string>();
   const byProject = new Map<string, ServiceStatus[]>();
-  const metas: SiteMeta[] = [];
+  const metas: AppMeta[] = [];
   const labeled: { name: string; labels: Record<string, string> }[] = [];
   const o: Overview = {
     ready: false,
     traefik: "",
     proxy: "traefik",
     adopted: false,
-    sites: [],
+    apps: [],
     others: [],
     dashboard: { hosts: [], tunnel: false },
     unrouted: [],
@@ -236,11 +236,11 @@ ids=$(docker ps -aq 2>/dev/null) || { ids=; ! command -v docker >/dev/null 2>&1 
       o.proxy = b || "traefik";
       o.adopted = project === "1";
     }
-    if (kind === "SITE") {
-      // One broken site.json must not hide every other site.
-      const meta = readSiteLine(line);
+    if (kind === "APP") {
+      // One broken app.json must not hide every other app.
+      const meta = readAppLine(line);
       if (meta) metas.push(meta);
-      else warn(`skipped a corrupt site.json on ${s.host}: ${line.slice(kind.length + 1, 80)}`);
+      else warn(`skipped a corrupt app.json on ${s.host}: ${line.slice(kind.length + 1, 80)}`);
     }
     if (kind === "CTR") {
       status.set(a, b);
@@ -253,8 +253,8 @@ ids=$(docker ps -aq 2>/dev/null) || { ids=; ! command -v docker >/dev/null 2>&1 
       } catch {}
     }
   }
-  const siteProjects = new Set(metas.map(projectName));
-  o.others = externals(labeled, status, o.proxy, siteProjects);
+  const appProjects = new Set(metas.map(projectName));
+  o.others = externals(labeled, status, o.proxy, appProjects);
   o.dashboard = {
     hosts: [...new Set(labeled.flatMap((x) => dashboardHosts(x.labels)))],
     // Through landfall's tunnel entrypoint, else through a router that serves it on a domain.
@@ -262,20 +262,20 @@ ids=$(docker ps -aq 2>/dev/null) || { ids=; ! command -v docker >/dev/null 2>&1 
   };
   const known = new Set([o.proxy, ...o.others.flatMap((e) => e.containers)]);
   o.unrouted = ctrs
-    .filter((x) => isUp(x.status) && !known.has(x.container) && !(x.project && siteProjects.has(x.project)))
+    .filter((x) => isUp(x.status) && !known.has(x.container) && !(x.project && appProjects.has(x.project)))
     .sort((x, y) => x.container.localeCompare(y.container));
-  o.sites = metas.map((meta) => {
-    const { hosts, to } = siteRedirects(meta);
+  o.apps = metas.map((meta) => {
+    const { hosts, to } = appRedirects(meta);
     const services = (byProject.get(projectName(meta)) ?? []).sort((x, y) => x.service.localeCompare(y.service));
     const scale = replicaState(meta, services);
     return {
       meta,
-      status: siteStatus(meta, services),
+      status: appStatus(meta, services),
       services,
-      domains: siteDomains(meta),
+      domains: appDomains(meta),
       redirects: hosts,
       redirectTo: to,
-      main: siteMain(meta)?.name,
+      main: appMain(meta)?.name,
       kind: kindOf(meta),
       ...(scale && { scale }),
     };

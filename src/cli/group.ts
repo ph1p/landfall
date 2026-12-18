@@ -1,4 +1,4 @@
-// A command on a site that runs on several servers (.landfall.json's servers, or -s a,b): the command itself works on
+// A command on an app that runs on several servers (.landfall.json's servers, or -s a,b): the command itself works on
 // one server, and this runs it on each one in turn. One process is one run id, so `lf undo <run id>` reverts the whole
 // change on every server, and a failure reverts what this run changed on the servers before it.
 import { loadProject } from "../core/lib/project";
@@ -7,7 +7,7 @@ import { c, CliError, confirmRemoval, errorMessage, fail, info, step, ok, warn }
 import { plural } from "../core/lib/format";
 import { journal } from "../core/ssh/ssh";
 import { undoRun } from "../core/ssh/journal";
-import { groupHint } from "../core/site/site";
+import { groupHint } from "../core/app/app";
 import { REMOVAL, splitAssignments, type Command, type Removal } from "./cmd";
 import { groupMember, groupTarget, serverList } from "./target";
 
@@ -30,13 +30,13 @@ export async function readEach<T>(group: ServerRef[], read: (t: ServerRef) => Pr
 /** This call changes nothing: on a group, nothing to revert and no drift. */
 const isRead = (cmd: Command, pos: string[], o: Record<string, any>) => !!cmd.reads?.(pos, o);
 
-/** Runs cmd on the servers its `group` names, or as it is when the site has one server. */
+/** Runs cmd on the servers its `group` names, or as it is when the app has one server. */
 export async function runOnGroup(cmd: Command, pos: string[], o: Record<string, any>, rest: string[]): Promise<void | number> {
   const mode = cmd.group;
   if (!mode) return cmd.run(pos, o, rest);
   const group = groupTarget(o.server);
   if (!group) {
-    // The project names no group here: the server's site.json may.
+    // The project names no group here: the server's app.json may.
     if (!driftNote(cmd, pos, o)) groupHint.on = (mode === "all" || mode === "each") && !isRead(cmd, pos, o);
     try {
       return await cmd.run(pos, o, rest);
@@ -47,16 +47,16 @@ export async function runOnGroup(cmd: Command, pos: string[], o: Record<string, 
   if (typeof mode === "object") return fail(mode.refuse);
   const names = group.map((g) => g.name);
   const named = splitAssignments(pos).names[0] ?? loadProject(process.cwd())?.name;
-  const site = named ?? "the site";
+  const app = named ?? "the app";
   const reads = isRead(cmd, pos, o);
   // --json prints one document, primaryWhen names a call that writes one local file: either reads the primary.
   if (mode === "primary" || o.json || cmd.primaryWhen?.(pos, o)) {
     const verb = mode === "primary" ? "works on" : "reads";
-    info(c.dim(`${site} runs on ${names.join(", ")}: this ${verb} the primary, ${names[0]} (-s <server> for another)`));
+    info(c.dim(`${app} runs on ${names.join(", ")}: this ${verb} the primary, ${names[0]} (-s <server> for another)`));
     return cmd.run(pos, { ...o, server: names[0] }, rest);
   }
   if (mode === "read") return readGroup(cmd, pos, o, group);
-  if (reads && cmd.groupRead) return cmd.groupRead(named ?? fail("which site? pass a name or run inside a folder with .landfall.json"), group, o);
+  if (reads && cmd.groupRead) return cmd.groupRead(named ?? fail("which app? pass a name or run inside a folder with .landfall.json"), group, o);
   if (!reads) await cmd.askOnce?.(pos, o);
   const asked = reads || !cmd.asksRemoval ? undefined : await askRemoval(cmd, pos, o, rest, names);
   const todo = asked ?? names;
@@ -78,7 +78,7 @@ export async function runOnGroup(cmd: Command, pos: string[], o: Record<string, 
   if (reads) return;
   const undo = mode === "all" ? c.dim(` (lf undo ${journal.run} reverts it on each)`) : "";
   const sum = cmd.groupDone?.(pos, names.length);
-  ok(`${cmd.name} ${site}: done on ${plural(todo.length, "server")}, ${todo.join(", ")}${sum ? `: ${sum}` : ""}${undo}`);
+  ok(`${cmd.name} ${app}: done on ${plural(todo.length, "server")}, ${todo.join(", ")}${sum ? `: ${sum}` : ""}${undo}`);
 }
 
 /**
@@ -149,12 +149,12 @@ async function stopped(e: unknown, revert: boolean, group: ServerRef[], done: st
   return new CliError(lines.join("\n") + notTried);
 }
 
-/** -s <one server> on a site of the project's group: the change reaches that server only. True when it said so. */
+/** -s <one server> on an app of the project's group: the change reaches that server only. True when it said so. */
 function driftNote(cmd: Command, pos: string[], o: Record<string, any>): boolean {
   if ((cmd.group !== "all" && cmd.group !== "each") || isRead(cmd, pos, o)) return false;
   const p = groupMember(o.server);
   const named = splitAssignments(pos).names[0];
-  if (!p || (named && named !== p.site)) return false;
-  warn(`${p.site} runs on ${p.servers.join(", ")}: this changes only ${serverList(o.server)[0]} (drift; lf sites info shows it)`);
+  if (!p || (named && named !== p.app)) return false;
+  warn(`${p.app} runs on ${p.servers.join(", ")}: this changes only ${serverList(o.server)[0]} (drift; lf apps info shows it)`);
   return true;
 }

@@ -1,4 +1,4 @@
-// The infrastructure map: every registered server with its Traefik, sites, containers, volumes and domains as
+// The infrastructure map: every registered server with its Traefik, apps, containers, volumes and domains as
 // connected nodes. Ghost nodes add what is missing; every write is the same lf command the other pages run.
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { ChevronsDownUp, ChevronsUpDown, CircleCheck, Maximize2, RotateCw, TriangleExclamationPoint, ZoomIn, ZoomOut } from "lucide-react";
@@ -290,7 +290,7 @@ export function MapView() {
               if (e.key === "Enter") (e.preventDefault(), step(matches, "match", e.shiftKey ? -1 : 1));
               if (e.key === "Escape") (setQ(""), e.currentTarget.blur());
             }}
-            placeholder="Find a site, domain, container…  /"
+            placeholder="Find an app, domain, container…  /"
             aria-label="Find on the map"
             className="w-65 max-w-full px-2.5 py-1.5 pr-16 text-md rounded-md border border-line bg-panel shadow-xs"
           />

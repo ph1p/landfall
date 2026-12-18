@@ -32,7 +32,7 @@ start_ui() {
   cat "$WORK/$1.log"; die "lf ui did not start"
 }
 
-# E2E_ONLY="volumes ui" runs setup, then only these sections and the ones whose sites they use.
+# E2E_ONLY="volumes ui" runs setup, then only these sections and the ones whose apps they use.
 SECTIONS="static exposure spa dockerfile secrets environments node image autoscale compose volumes domains main updates stats traffic prune
   system versions git security traefik remove firewall undo ui fail2ban-web undo-all uninstall tenants multi edge pin network fresh debian dnf"
 needs() {
@@ -128,44 +128,44 @@ lf server rm ownbox -y >/dev/null
 
 [ "${STOP_AFTER_SETUP:-}" = 1 ] && exit 0
 if want static; then echo "== static"
-mkdir -p "$WORK/site/dist" && cd "$WORK/site"
+mkdir -p "$WORK/pages/dist" && cd "$WORK/pages"
 echo '<h1>v1</h1>' > dist/index.html
 echo old > dist/old.txt
 echo secret > dist/notes.txt && echo '{"exclude":["dist/notes.txt"]}' > .landfall.json
 echo draft > dist/draft.html && echo draft.html > dist/.gitignore
-out=$(lf deploy -d site.test -y 2>&1) || { echo "$out"; die "deploy static site"; }
+out=$(lf deploy -d pages.test -y 2>&1) || { echo "$out"; die "deploy static site"; }
 has "upload: 4 files" <<<"$out" || { echo "$out"; die "first deploy says what it uploads"; }
-expect site.test / v1
-[ "$(code site.test /notes.txt)" = 404 ] && [ "$(code site.test /draft.html)" = 200 ] || die "exclude leaves files out, .gitignore only with --gitignore"
+expect pages.test / v1
+[ "$(code pages.test /notes.txt)" = 404 ] && [ "$(code pages.test /draft.html)" = 200 ] || die "exclude leaves files out, .gitignore only with --gitignore"
 pass "exclude leaves files out, .gitignore only with --gitignore"
-{ grep -q '"site.test"' .landfall.json; } || die ".landfall.json written"; pass ".landfall.json written"
+{ grep -q '"pages.test"' .landfall.json; } || die ".landfall.json written"; pass ".landfall.json written"
 echo '<h1>v2</h1>' > dist/index.html   # same second as v1 on purpose: release ids must not collide
 rm dist/old.txt
 out=$(lf deploy --gitignore -y 2>&1) || { echo "$out"; die "redeploy static site"; }
 has "only what changed" <<<"$out" || die "redeploy sends only changes"; pass "redeploy sends only changes"
-expect site.test / v2
-[ "$(code site.test /draft.html)" = 404 ] && [ "$(code site.test /notes.txt)" = 404 ] && grep -q '"gitignore": true' .landfall.json || die "--gitignore with rsync, saved"
+expect pages.test / v2
+[ "$(code pages.test /draft.html)" = 404 ] && [ "$(code pages.test /notes.txt)" = 404 ] && grep -q '"gitignore": true' .landfall.json || die "--gitignore with rsync, saved"
 pass "--gitignore leaves out what .gitignore ignores, also with rsync, and is saved"
-[ "$(code site.test /nope)" = 404 ] || die "unknown path 404s"; pass "unknown path 404s"
-[ "$(code site.test /old.txt)" = 404 ] || die "a file deleted locally is gone after redeploy"; pass "a file deleted locally is gone after redeploy"
+[ "$(code pages.test /nope)" = 404 ] || die "unknown path 404s"; pass "unknown path 404s"
+[ "$(code pages.test /old.txt)" = 404 ] || die "a file deleted locally is gone after redeploy"; pass "a file deleted locally is gone after redeploy"
 lf rollback -y
-expect site.test / v1
-[ "$(code site.test /old.txt)" = 200 ] || die "the older release keeps its files"; pass "the older release keeps its files"
+expect pages.test / v1
+[ "$(code pages.test /old.txt)" = 200 ] || die "the older release keeps its files"; pass "the older release keeps its files"
 lf release rm -y >/dev/null || die "release rm"
-expect site.test / v1
-[ "$(docker exec "$NAME" ls /opt/landfall/sites/site/releases | wc -l)" -eq 1 ] || die "release rm keeps only the live release"
+expect pages.test / v1
+[ "$(docker exec "$NAME" ls /opt/landfall/apps/pages/releases | wc -l)" -eq 1 ] || die "release rm keeps only the live release"
 { ! lf rollback -y >/dev/null 2>&1; } || die "rollback to a removed release"
 pass "release rm deletes all but the live release"
 # --json: stdout is the result alone, for a CI job to read the URL from; progress goes to stderr.
 out=$(lf deploy --json -y 2>"$WORK/json.err") || { cat "$WORK/json.err"; die "deploy --json"; }
-jq -e '.site == "site" and .url == "https://site.test" and .urls == ["https://site.test"] and (.release | length > 0) and (.run | length > 0) and .environment == null' <<<"$out" >/dev/null ||
+jq -e '.app == "pages" and .url == "https://pages.test" and .urls == ["https://pages.test"] and (.release | length > 0) and (.run | length > 0) and .environment == null' <<<"$out" >/dev/null ||
   { echo "$out"; die "deploy --json prints the result"; }
 has "live" <"$WORK/json.err" || die "deploy --json keeps progress on stderr"
 pass "deploy --json prints only the result on stdout"
-# A host no site serves has no certificate: the handshake fails, no 404 and no wrong certificate.
+# A host no app serves has no certificate: the handshake fails, no 404 and no wrong certificate.
 [ "$(code nope.invalid)" = 000 ] || die "unknown host answered"; pass "unknown host fails the handshake"
-{ lf ls | has site; } || die "sites list shows site"; pass "sites list shows site"
-out=$(lf deploy -d 'site.test`)' -y 2>&1) && die "deploy accepts a bad domain"
+{ lf ls | has pages; } || die "apps list shows app"; pass "apps list shows app"
+out=$(lf deploy -d 'pages.test`)' -y 2>&1) && die "deploy accepts a bad domain"
 echo "$out" | has uploading && die "deploy uploads before checking the domain"
 lf deploy --keep abc -y >/dev/null 2>&1 && die "deploy accepts --keep abc"
 pass "deploy rejects bad input"
@@ -181,12 +181,12 @@ out=$(lf exposure check 2>&1) && die "exposure check passes .claude"
 has ".claude/" <<<"$out" || { echo "$out"; die "exposure check names .claude"; }
 lf exposure check --allow .claude/ >/dev/null 2>&1 || die "exposure check --allow"; pass "exposure check flags .claude, --allow accepts it"
 out=$(lf deploy -y 2>&1) && die "deploy goes on after a failed exposure check"
-srv test ! -e /opt/landfall/sites/exp || die "the predeploy check stops the upload"; pass "a predeploy exposure check stops the deploy"
-srv sh -c 'mkdir -p /opt/landfall/sites/site/current/.git && echo x > /opt/landfall/sites/site/current/dump.sql'
+srv test ! -e /opt/landfall/apps/exp || die "the predeploy check stops the upload"; pass "a predeploy exposure check stops the deploy"
+srv sh -c 'mkdir -p /opt/landfall/apps/pages/current/.git && echo x > /opt/landfall/apps/pages/current/dump.sql'
 out=$(lf security -s box --json) || die "security --json"
-{ has '"id": "release-files:site"' <<<"$out" && has '"path": ".git/"' <<<"$out" && has '"path": "dump.sql"' <<<"$out"; } \
+{ has '"id": "release-files:pages"' <<<"$out" && has '"path": ".git/"' <<<"$out" && has '"path": "dump.sql"' <<<"$out"; } \
   || { echo "$out"; die "security finds files in a release"; }
-srv rm -rf /opt/landfall/sites/site/current/.git /opt/landfall/sites/site/current/dump.sql
+srv rm -rf /opt/landfall/apps/pages/current/.git /opt/landfall/apps/pages/current/dump.sql
 { ! lf security -s box --json | has '"release-files:'; } || die "no release advice once the files are gone"
 pass "security finds .git and a dump in a release"
 cd "$WORK"
@@ -215,21 +215,21 @@ lf env --reveal | grep -qx 'GREETING=world' || die "lf env --reveal"
 [ "$(lf env --keys)" = GREETING ] || die "lf env --keys"
 lf env --pull "$WORK/pulled.env" -y >/dev/null && grep -qx 'GREETING=world' "$WORK/pulled.env" || die "lf env --pull"
 pass "lf env hides, reveals, lists and pulls"
-# A release that does not come up: the site is put back at once, .env too, and the release goes.
+# A release that does not come up: the app is put back at once, .env too, and the release goes.
 cp Dockerfile "$WORK/Dockerfile.ok"
 printf 'HEALTHCHECK --interval=1s --retries=1 CMD false\n' >> Dockerfile
 { ! lf deploy -e GREETING=broken -y >"$WORK/broken.log" 2>&1; } || die "a release that does not start fails the deploy"
-{ has "is back as it was" "$WORK/broken.log"; } || { cat "$WORK/broken.log"; die "failed start puts the site back"; }
+{ has "is back as it was" "$WORK/broken.log"; } || { cat "$WORK/broken.log"; die "failed start puts the app back"; }
 expect app.test / "app world"
 lf env --reveal | grep -qx 'GREETING=world' || die ".env put back"
-[ "$(docker exec "$NAME" ls /opt/landfall/sites/app/releases | wc -l)" -eq 1 ] || die "failed release removed"
+[ "$(docker exec "$NAME" ls /opt/landfall/apps/app/releases | wc -l)" -eq 1 ] || die "failed release removed"
 { lf history 2>&1 | has "undid: deploy app release"; } || die "the rolled back deploy is marked undone"
 pass "a release that does not start goes back to the one before, with its .env"
 cp "$WORK/Dockerfile.ok" Dockerfile
-docker exec "$NAME" mkdir /opt/landfall/sites/.app.deploying
+docker exec "$NAME" mkdir /opt/landfall/apps/.app.deploying
 { ! lf deploy -y >"$WORK/locked.log" 2>&1 && has "another deploy or change of app is running" "$WORK/locked.log"; } || { cat "$WORK/locked.log"; die "deploy lock"; }
-docker exec "$NAME" rmdir /opt/landfall/sites/.app.deploying
-pass "one deploy of a site at a time"
+docker exec "$NAME" rmdir /opt/landfall/apps/.app.deploying
+pass "one deploy of an app at a time"
 lf deploy --build-local -y >"$WORK/local.log" 2>&1 || { cat "$WORK/local.log"; die "deploy --build-local"; }
 { has "built here, sent" "$WORK/local.log" && ! grep -q "building app$" "$WORK/local.log"; } || { cat "$WORK/local.log"; die "--build-local builds here"; }
 expect app.test / "app world"
@@ -262,7 +262,7 @@ pass "lf secret mounts, rotates, undoes and survives a redeploy"
 fi
 
 if want environments; then echo "== environments"
-# The same folder deployed again as its own site, with its own secrets.
+# The same folder deployed again as its own app, with its own secrets.
 lf deploy -E staging -d vault-staging.test -y >/dev/null 2>&1 || die "deploy -E staging"
 expect vault-staging.test / "token none"
 LANDFALL_ENV=staging lf secret TOKEN=stg -y >/dev/null 2>&1 || die "lf secret in an environment"
@@ -271,10 +271,10 @@ expect vault.test / "token none"
 grep -q '"vault-staging.test"' .landfall.json && grep -q '"environments"' .landfall.json || die "environment saved in .landfall.json"
 lf deploy -y >/dev/null 2>&1 || die "vault redeploy keeps environments"
 grep -q '"environments"' .landfall.json || die "a deploy without -E keeps environments"
-lf sites rm vault-staging -y >/dev/null 2>&1 || die "sites rm vault-staging"
+lf apps rm vault-staging -y >/dev/null 2>&1 || die "apps rm vault-staging"
 { ! lf ls | has vault-staging; } || die "staging removed"
 expect vault.test / "token none"
-pass "environments deploy and manage their own site"
+pass "environments deploy and manage their own app"
 # compose.staging.yaml layers on compose.yaml for -E staging only, as docker compose -f a -f b would.
 mkdir -p "$WORK/layers" && cd "$WORK/layers"
 printf 'services:\n  web:\n    image: busybox:1.37\n    environment: { MODE: base }\n    command: sh -c "mkdir -p /www && echo mode $$MODE > /www/index.html && httpd -f -p 8000 -h /www"\n    x-landfall: { port: 8000 }\n' > compose.yaml
@@ -283,8 +283,8 @@ lf deploy -d layers.test -y >/dev/null 2>&1 || die "deploy layers"
 lf deploy -E staging -d layers-staging.test -y >/dev/null 2>&1 || die "deploy layers -E staging"
 expect layers.test / "mode base"
 expect layers-staging.test / "mode staging"
-docker exec "$NAME" sh -c 'cd /opt/landfall/sites/layers-staging/current && docker compose config' | has "MODE: staging" || die "the release's compose.yaml holds the merge"
-lf sites rm layers -y >/dev/null 2>&1; lf sites rm layers-staging -y >/dev/null 2>&1
+docker exec "$NAME" sh -c 'cd /opt/landfall/apps/layers-staging/current && docker compose config' | has "MODE: staging" || die "the release's compose.yaml holds the merge"
+lf apps rm layers -y >/dev/null 2>&1; lf apps rm layers-staging -y >/dev/null 2>&1
 pass "compose.<env>.yaml layers on compose.yaml"
 fi
 
@@ -307,7 +307,7 @@ if want image; then echo "== image"
 cd "$WORK"
 lf deploy --no-save -n who --image traefik/whoami:v1.11 --port 80 -d who.test -y
 expect who.test / "Hostname"
-{ lf sites info who | has who-app-1; } || die "sites info"; pass "sites info"
+{ lf apps info who | has who-app-1; } || die "apps info"; pass "apps info"
 { lf logs who -n 5 >/dev/null; } || die "logs"; pass "logs"
 # No --port: the port comes from the image's EXPOSE.
 lf deploy --no-save -n who2 --image traefik/whoami:v1.11 -d who2.test -y
@@ -319,7 +319,7 @@ expect sent.test / "Hostname"
 { docker exec "$NAME" docker image ls --format '{{.Repository}}' | has -x sent-app; } || die "sent image tagged per release"
 pass "send a local image"
 docker image rm -f lf-e2e-local:1 >/dev/null
-lf sites rm who2 -y >/dev/null 2>&1 && lf sites rm sent -y >/dev/null 2>&1 || die "remove who2 and sent"
+lf apps rm who2 -y >/dev/null 2>&1 && lf apps rm sent -y >/dev/null 2>&1 || die "remove who2 and sent"
 fi
 
 if want autoscale; then echo "== autoscale"
@@ -327,23 +327,23 @@ cd "$WORK"
 lf deploy --no-save -n auto --image traefik/whoami:v1.11 --port 80 -d auto.test -y >/dev/null 2>&1 || die "deploy auto"
 running() { srv docker ps -q --filter label=com.docker.compose.project=auto --filter label=com.docker.compose.service=app | wc -l | tr -d ' '; }
 lf autoscale auto app=2-3 -y >"$WORK/as.log" 2>&1 || { cat "$WORK/as.log"; die "autoscale on"; }
-{ [ "$(running)" = 2 ] && srv crontab -u deploy -l | has -F "# landfall autoscale auto:" && srv test -x /opt/landfall/sites/auto/autoscale.sh; } || die "autoscale on: min count, cron line, script"
-srv grep -q "replicas: 2 # lf autoscale app" /opt/landfall/sites/auto/current/compose.override.yaml || die "the override marks the count"
+{ [ "$(running)" = 2 ] && srv crontab -u deploy -l | has -F "# landfall autoscale auto:" && srv test -x /opt/landfall/apps/auto/autoscale.sh; } || die "autoscale on: min count, cron line, script"
+srv grep -q "replicas: 2 # lf autoscale app" /opt/landfall/apps/auto/current/compose.override.yaml || die "the override marks the count"
 pass "autoscale on starts the minimum and adds the cron line"
 { ! lf scale auto app=3 -y >"$WORK/as.log" 2>&1 && has "scales on its own" "$WORK/as.log"; } || die "lf scale refuses an autoscaled service"
 lf autoscale auto app=1-3 -y >/dev/null 2>&1 || die "autoscale new range"
 lf autoscale auto --now >"$WORK/as.log" 2>&1 || { cat "$WORK/as.log"; die "autoscale --now"; }
 { [ "$(running)" = 1 ] && has "app: 2 -> 1" "$WORK/as.log"; } || { cat "$WORK/as.log"; die "an idle service goes down to one fewer"; }
-srv grep -q "replicas: 1 # lf autoscale app" /opt/landfall/sites/auto/current/compose.override.yaml || die "the script rewrites the override's count"
-[ "$(lf autoscale auto --json | jq -r '.services[0].replicas')" = 1 ] || die "site.json keeps the script's count"
+srv grep -q "replicas: 1 # lf autoscale app" /opt/landfall/apps/auto/current/compose.override.yaml || die "the script rewrites the override's count"
+[ "$(lf autoscale auto --json | jq -r '.services[0].replicas')" = 1 ] || die "app.json keeps the script's count"
 expect auto.test / "Hostname"
-pass "an idle service scales down, site.json and the override follow"
+pass "an idle service scales down, app.json and the override follow"
 lf autoscale auto app=off -y >/dev/null 2>&1 || die "autoscale off"
-{ ! srv crontab -u deploy -l 2>/dev/null | has -F "# landfall autoscale auto:" && ! srv test -e /opt/landfall/sites/auto/autoscale.sh; } || die "off removes the cron line and the script"
+{ ! srv crontab -u deploy -l 2>/dev/null | has -F "# landfall autoscale auto:" && ! srv test -e /opt/landfall/apps/auto/autoscale.sh; } || die "off removes the cron line and the script"
 lf undo -s box -y >/dev/null 2>&1 && srv crontab -u deploy -l | has -F "# landfall autoscale auto:" || die "undo turns it back on"
-lf sites rm auto -y >/dev/null 2>&1 || die "remove auto"
-{ ! srv crontab -u deploy -l 2>/dev/null | has -F "# landfall autoscale auto:"; } || die "sites rm removes the cron line"
-pass "autoscale off and undo; sites rm removes its cron line"
+lf apps rm auto -y >/dev/null 2>&1 || die "remove auto"
+{ ! srv crontab -u deploy -l 2>/dev/null | has -F "# landfall autoscale auto:"; } || die "apps rm removes the cron line"
+pass "autoscale off and undo; apps rm removes its cron line"
 fi
 
 if want compose; then echo "== compose"
@@ -357,7 +357,7 @@ cp compose.yaml "$WORK/c1" && cp compose.override.yaml "$WORK/o1"
 { lf init 2>&1 | has "nothing to change"; } && cmp -s compose.yaml "$WORK/c1" && cmp -s compose.override.yaml "$WORK/o1" || die "init again changes nothing"
 pass "init writes compose.yaml and compose.override.yaml, a second init changes nothing"
 # compose.yaml requires POSTGRES_PASSWORD: -e on the first deploy must satisfy it.
-lf deploy -d stack.test -e POSTGRES_PASSWORD=pw1 -y >"$WORK/stack.log" 2>&1 || { cat "$WORK/stack.log"; die "deploy compose site"; }
+lf deploy -d stack.test -e POSTGRES_PASSWORD=pw1 -y >"$WORK/stack.log" 2>&1 || { cat "$WORK/stack.log"; die "deploy compose app"; }
 expect stack.test / "stack v1"
 [ -z "$(srv docker port stack-db-1)" ] && [ -z "$(srv docker port stack-app-1)" ] || die "compose.override.yaml ports stay local"
 { ! srv docker inspect -f '{{json .NetworkSettings.Networks}}' stack-db-1 | has '"web"'; } || die "db stays off the proxy network"
@@ -366,14 +366,14 @@ psql() { srv docker exec stack-db-1 psql -U app -tAc "$1"; }
 for _ in $(seq 1 30); do psql "select 1" >/dev/null 2>&1 && break; sleep 1; done
 psql "create table t (x int); insert into t values (42)" >/dev/null
 stack_app v2
-lf deploy -y >/dev/null 2>&1 || die "redeploy compose site"
+lf deploy -y >/dev/null 2>&1 || die "redeploy compose app"
 expect stack.test / "stack v2"
-lf rollback -y >/dev/null 2>&1 || die "rollback compose site"
+lf rollback -y >/dev/null 2>&1 || die "rollback compose app"
 expect stack.test / "stack v1"
 [ "$(psql "select x from t")" = 42 ] || die "data survives deploys and rollbacks"; pass "data survives deploys and rollbacks"
 { lf logs stack db -n 20 | has -i postgres; } || die "logs of one service"; pass "logs of one service"
 lf restart stack db -y >/dev/null 2>&1 || die "restart one service"
-lf sites rm stack -y >/dev/null 2>&1
+lf apps rm stack -y >/dev/null 2>&1
 { srv docker volume ls -q | has -x stack_db; } || die "rm keeps the volume"
 # The local .env is not sent unless asked, and then only what the project asks for.
 printf 'POSTGRES_PASSWORD=pw1\nLOCAL_ONLY=x\n' > .env
@@ -382,16 +382,16 @@ lf deploy --local-env -y >"$WORK/local.log" 2>&1 || { cat "$WORK/local.log"; die
 { lf env stack --keys | has -x POSTGRES_PASSWORD && ! lf env stack --keys | has LOCAL_ONLY; } || die "--local-env takes only what is asked for"
 rm .env; pass "deploy --local-env takes what the project asks for from the local .env, nothing else"
 for _ in $(seq 1 30); do psql "select 1" >/dev/null 2>&1 && break; sleep 1; done
-[ "$(psql "select x from t")" = 42 ] || die "a site deployed again finds its data"
+[ "$(psql "select x from t")" = 42 ] || die "an app deployed again finds its data"
 lf volume backup stack db >"$WORK/pgbak.log" 2>&1 || { cat "$WORK/pgbak.log"; die "volume backup of postgres"; }
 { has "pausing stack-db-1" "$WORK/pgbak.log" && [ "$(srv docker inspect -f '{{.State.Status}}' stack-db-1)" = running ]; } || { cat "$WORK/pgbak.log"; die "a database is paused while backed up, and runs again"; }
 pass "volume backup pauses the database using the volume, then it runs again"
-lf sites rm stack --volumes -y >"$WORK/rmv.log" 2>&1 || { cat "$WORK/rmv.log"; die "sites rm --volumes"; }
+lf apps rm stack --volumes -y >"$WORK/rmv.log" 2>&1 || { cat "$WORK/rmv.log"; die "apps rm --volumes"; }
 { ! srv docker volume ls -q | has -x stack_db; } || die "rm --volumes deletes it"
-srv sh -c 'ls /opt/landfall/sites/stack/backups/db-*-before-rm.tar.gz' >/dev/null && ! srv test -e /opt/landfall/sites/stack/site.json || die "rm --volumes backs the volume up first"
+srv sh -c 'ls /opt/landfall/apps/stack/backups/db-*-before-rm.tar.gz' >/dev/null && ! srv test -e /opt/landfall/apps/stack/app.json || die "rm --volumes backs the volume up first"
 lf undo -s box -y >/dev/null 2>&1 && srv docker run --rm -v stack_db:/v busybox:1.37 test -f /v/PG_VERSION || die "undo brings the deleted volume back"
-srv docker volume rm stack_db >/dev/null && srv rm -rf /opt/landfall/sites/stack
-pass "sites rm keeps volumes, --volumes deletes them (backed up first, undo brings them back)"
+srv docker volume rm stack_db >/dev/null && srv rm -rf /opt/landfall/apps/stack
+pass "apps rm keeps volumes, --volumes deletes them (backed up first, undo brings them back)"
 fi
 
 if want volumes; then echo "== volumes"
@@ -414,9 +414,9 @@ lf volume pull vols data --into "$WORK/vols/out" >/dev/null 2>&1 && [ "$(cat "$W
 vol 'rm old'
 lf volume restore vols data -y >/dev/null 2>&1 && [ "$(vol 'cat old')" = old ] || die "volume restore"
 pass "volume backup, pull and restore"
-bak=$(srv sh -c 'cd /opt/landfall/sites/vols/backups && ls data-*.tar.gz | head -n 1')
+bak=$(srv sh -c 'cd /opt/landfall/apps/vols/backups && ls data-*.tar.gz | head -n 1')
 { ! lf volume backup rm vols nope.tar.gz -y >/dev/null 2>&1; } || die "backup rm refuses a backup that is not there"
-lf volume backup rm vols "$bak" -y >/dev/null 2>&1 && ! srv test -e "/opt/landfall/sites/vols/backups/$bak" || die "volume backup rm"
+lf volume backup rm vols "$bak" -y >/dev/null 2>&1 && ! srv test -e "/opt/landfall/apps/vols/backups/$bak" || die "volume backup rm"
 pass "volume backup rm deletes a listed backup only"
 lf volume add app:/cache --as cache >/dev/null 2>&1 && has 'cache:/cache' < compose.yaml || die "volume add writes compose.yaml"
 lf deploy -n vols --no-domain -y >/dev/null 2>&1 && { lf volumes vols | has 'app:/cache'; } || die "volume add mounts it"
@@ -426,29 +426,29 @@ lf undo -s box -y >/dev/null 2>&1 && { lf volumes vols | has unused; } || die "u
 pass "volume add and rm edit compose.yaml, --data deletes an unused volume, undo brings it back"
 lf volume backup vols --schedule hourly --keep 2 >"$WORK/sched.log" 2>&1 || { cat "$WORK/sched.log"; die "volume backup --schedule"; }
 { lf volumes vols | has 'hourly, keep 2'; } && srv sh -c 'crontab -u deploy -l | grep -q "backups/backup.sh .*# landfall backup vols: hourly, keep 2"' || die "the schedule is a crontab line"
-srv sh -c 'cd /opt/landfall/sites/vols/backups && for i in 1 2 3; do touch data-20200101-00000$i.tar.gz; done && sh backup.sh' || die "backup.sh runs by hand"
-[ "$(srv sh -c 'ls /opt/landfall/sites/vols/backups | grep -c "^data-[0-9]*-[0-9]*\.tar\.gz$"')" = 2 ] && srv test ! -e /opt/landfall/sites/vols/backups/data-20200101-000002.tar.gz || die "backup.sh keeps the newest 2"
+srv sh -c 'cd /opt/landfall/apps/vols/backups && for i in 1 2 3; do touch data-20200101-00000$i.tar.gz; done && sh backup.sh' || die "backup.sh runs by hand"
+[ "$(srv sh -c 'ls /opt/landfall/apps/vols/backups | grep -c "^data-[0-9]*-[0-9]*\.tar\.gz$"')" = 2 ] && srv test ! -e /opt/landfall/apps/vols/backups/data-20200101-000002.tar.gz || die "backup.sh keeps the newest 2"
 lf undo -s box -y >/dev/null 2>&1 && { lf volumes vols | has 'scheduled backups: none'; } || die "undo stops the schedule"
 lf volume backup vols --schedule daily >/dev/null 2>&1 || die "volume backup --schedule daily"
 pass "scheduled backups: a crontab line, backup.sh keeps the newest, undo stops it"
 # Offsite: the deploy user copies to itself over ssh, once it has a key the target takes.
 lf volume backup vols --schedule daily --offsite deploy@127.0.0.1:offsite >"$WORK/off.log" 2>&1 && has "cannot log in to deploy@127.0.0.1" "$WORK/off.log" || { cat "$WORK/off.log"; die "--offsite says when the server cannot log in"; }
-srv sh -c 'cd /opt/landfall/sites/vols/backups && su deploy -s /bin/sh -c "sh backup.sh"' >"$WORK/off.log" 2>&1 || true; has 'failed: offsite' "$WORK/off.log" || { cat "$WORK/off.log"; die "a failed offsite copy is its status line"; }
+srv sh -c 'cd /opt/landfall/apps/vols/backups && su deploy -s /bin/sh -c "sh backup.sh"' >"$WORK/off.log" 2>&1 || true; has 'failed: offsite' "$WORK/off.log" || { cat "$WORK/off.log"; die "a failed offsite copy is its status line"; }
 srv su deploy -s /bin/sh -c 'cp ~/.ssh/authorized_keys ~/.ssh/ak.e2e && ssh-keygen -q -t ed25519 -N "" -f ~/.ssh/id_ed25519 && cat ~/.ssh/id_ed25519.pub >> ~/.ssh/authorized_keys'
-srv sh -c 'cd /opt/landfall/sites/vols/backups && su deploy -s /bin/sh -c "sh backup.sh"' | has ' ok$' || die "backup.sh copies offsite"
-[ "$(srv sh -c 'ls ~deploy/offsite | grep -c "^data-.*\.tar\.gz$"')" = "$(srv sh -c 'ls /opt/landfall/sites/vols/backups | grep -c "^data-.*\.tar\.gz$"')" ] || die "offsite mirrors the backups"
+srv sh -c 'cd /opt/landfall/apps/vols/backups && su deploy -s /bin/sh -c "sh backup.sh"' | has ' ok$' || die "backup.sh copies offsite"
+[ "$(srv sh -c 'ls ~deploy/offsite | grep -c "^data-.*\.tar\.gz$"')" = "$(srv sh -c 'ls /opt/landfall/apps/vols/backups | grep -c "^data-.*\.tar\.gz$"')" ] || die "offsite mirrors the backups"
 { lf volumes vols | has 'offsite deploy@127.0.0.1:offsite'; } || die "volumes shows the offsite target"
 srv su deploy -s /bin/sh -c 'rm -rf ~/offsite ~/.ssh/id_ed25519 ~/.ssh/id_ed25519.pub && mv ~/.ssh/ak.e2e ~/.ssh/authorized_keys'
 pass "scheduled backups mirror to an offsite target, a failed copy shows in the status line"
-lf sites rm vols -y >/dev/null 2>&1
-srv sh -c 'ls /opt/landfall/sites/vols/backups/data-*.tar.gz' >/dev/null && ! srv test -e /opt/landfall/sites/vols/site.json || die "rm keeps backups"
+lf apps rm vols -y >/dev/null 2>&1
+srv sh -c 'ls /opt/landfall/apps/vols/backups/data-*.tar.gz' >/dev/null && ! srv test -e /opt/landfall/apps/vols/app.json || die "rm keeps backups"
 ! srv sh -c 'crontab -u deploy -l 2>/dev/null | grep -q "landfall backup vols:"' || die "rm stops scheduled backups"
-lf deploy -n vols --no-domain -y >/dev/null 2>&1 && { lf volumes vols | has 'newest'; } || die "a site deployed again finds its backups"
-lf sites rm vols --volumes -y >/dev/null 2>&1 && ! { srv docker volume ls -q | has -x vols_data; } && ! srv test -e /opt/landfall/sites/vols/site.json || die "rm --volumes deletes the volumes"
-srv sh -c 'ls /opt/landfall/sites/vols/backups/data-*-before-rm.tar.gz' >/dev/null || die "rm --volumes keeps the backups, one more of each volume"
+lf deploy -n vols --no-domain -y >/dev/null 2>&1 && { lf volumes vols | has 'newest'; } || die "an app deployed again finds its backups"
+lf apps rm vols --volumes -y >/dev/null 2>&1 && ! { srv docker volume ls -q | has -x vols_data; } && ! srv test -e /opt/landfall/apps/vols/app.json || die "rm --volumes deletes the volumes"
+srv sh -c 'ls /opt/landfall/apps/vols/backups/data-*-before-rm.tar.gz' >/dev/null || die "rm --volumes keeps the backups, one more of each volume"
 lf undo -s box -y >/dev/null 2>&1 && srv docker volume ls -q | has -x vols_data || die "undo of rm --volumes brings the volume back"
-srv docker volume rm vols_data >/dev/null && srv rm -rf /opt/landfall/sites/vols
-pass "sites rm keeps backups with the volumes; --volumes deletes the volumes, undo brings them back"
+srv docker volume rm vols_data >/dev/null && srv rm -rf /opt/landfall/apps/vols
+pass "apps rm keeps backups with the volumes; --volumes deletes the volumes, undo brings them back"
 # A folder left out of the upload, named like an empty volume, fills it with --fill-volumes; one with data stays.
 mkdir -p "$WORK/fill/data" && cd "$WORK/fill" && echo one > data/hi && echo '{"exclude":["/data/"]}' > .landfall.json
 printf 'services:\n  app:\n    image: busybox:1.37\n    command: sleep 3600\n    volumes: [data:/data]\nvolumes:\n  data:\n' > compose.yaml
@@ -458,28 +458,28 @@ fill() { srv docker run --rm -v fill_data:/v busybox:1.37 cat /v/hi 2>/dev/null 
 lf deploy -n fill --no-domain --fill-volumes -y >"$WORK/fill.log" 2>&1 && [ "$(fill)" = one ] || { cat "$WORK/fill.log"; die "deploy --fill-volumes"; }
 echo two > data/hi
 lf deploy -n fill --no-domain --fill-volumes -y >/dev/null 2>&1 && [ "$(fill)" = one ] || die "--fill-volumes leaves a volume with data alone"
-lf sites rm fill --volumes -y >/dev/null 2>&1
+lf apps rm fill --volumes -y >/dev/null 2>&1
 pass "deploy --fill-volumes fills an empty volume from its left-out folder, only while empty"
-# Volumes live in the site's folder.
+# Volumes live in the app's folder.
 mkdir -p "$WORK/vdir" && cd "$WORK/vdir"
 printf 'services:\n  app:\n    image: busybox:1.37\n    command: sleep 3600\n    volumes: [data:/data]\nvolumes:\n  data:\n' > compose.yaml
-vd=/opt/landfall/sites/vdir/volumes/data
+vd=/opt/landfall/apps/vdir/volumes/data
 lf deploy -n vdir --no-domain -y >"$WORK/vdir.log" 2>&1 || { cat "$WORK/vdir.log"; die "deploy vdir"; }
-[ "$(srv docker volume inspect -f '{{index .Options "device"}}' vdir_data)" = $vd ] || die "the volume lives in the site's folder"
+[ "$(srv docker volume inspect -f '{{index .Options "device"}}' vdir_data)" = $vd ] || die "the volume lives in the app's folder"
 srv docker exec vdir-app-1 sh -c 'echo new > /data/hi' && [ "$(srv cat $vd/hi)" = new ] || die "the container writes into the folder"
 lf deploy -n vdir --no-domain -y >"$WORK/vdir.log" 2>&1 && [ "$(srv cat $vd/hi)" = new ] || { cat "$WORK/vdir.log"; die "a redeploy keeps it"; }
-lf volumes vdir | has "/opt/landfall/sites/vdir/volumes" || die "lf volumes names the folder"
+lf volumes vdir | has "/opt/landfall/apps/vdir/volumes" || die "lf volumes names the folder"
 lf rollback vdir -y >/dev/null 2>&1 && lf undo -s box -y >/dev/null 2>&1 && [ "$(srv docker exec vdir-app-1 cat /data/hi)" = new ] || die "rollback and undo keep the folder's volume"
-lf sites rm vdir -y >/dev/null 2>&1 && [ "$(srv cat $vd/hi)" = new ] && ! srv test -e /opt/landfall/sites/vdir/site.json || die "sites rm keeps the folder's volume"
-lf deploy -n vdir --no-domain -y >/dev/null 2>&1 && [ "$(srv docker exec vdir-app-1 cat /data/hi)" = new ] || die "a site deployed again finds its volume"
-lf sites rm vdir --volumes -y >/dev/null 2>&1 && [ "$(srv ls /opt/landfall/sites/vdir)" = backups ] && ! { srv docker volume ls -q | has -x vdir_data; } || die "sites rm --volumes deletes the folder, all but its backups"
-srv rm -rf /opt/landfall/sites/vdir
-pass "volumes live in the site's folder: an older one moves in, rollback, undo and rm keep it"
+lf apps rm vdir -y >/dev/null 2>&1 && [ "$(srv cat $vd/hi)" = new ] && ! srv test -e /opt/landfall/apps/vdir/app.json || die "apps rm keeps the folder's volume"
+lf deploy -n vdir --no-domain -y >/dev/null 2>&1 && [ "$(srv docker exec vdir-app-1 cat /data/hi)" = new ] || die "an app deployed again finds its volume"
+lf apps rm vdir --volumes -y >/dev/null 2>&1 && [ "$(srv ls /opt/landfall/apps/vdir)" = backups ] && ! { srv docker volume ls -q | has -x vdir_data; } || die "apps rm --volumes deletes the folder, all but its backups"
+srv rm -rf /opt/landfall/apps/vdir
+pass "volumes live in the app's folder: an older one moves in, rollback, undo and rm keep it"
 # A port published on the server is refused before anything changes.
 mkdir -p "$WORK/leaky" && cd "$WORK/leaky"
 printf 'services:\n  db:\n    image: busybox:1.37\n    command: sleep 3600\n    ports: ["5433:5432"]\n  web:\n    image: traefik/whoami:v1.11\n    x-landfall: { port: 80 }\n' > compose.yaml
 out=$(lf deploy -d leaky.test --no-save -y 2>&1) && die "deploy publishes a port"
-{ has "publishes 5433:5432" <<<"$out" && ! srv test -e /opt/landfall/sites/leaky; } || { echo "$out"; die "published port refused"; }
+{ has "publishes 5433:5432" <<<"$out" && ! srv test -e /opt/landfall/apps/leaky; } || { echo "$out"; die "published port refused"; }
 pass "a published port is refused before any change"
 # A Compose project started by hand behind landfall's Traefik, adopted.
 srv sh -c 'mkdir -p /srv/ext2 && cd /srv/ext2 && cat > compose.yaml <<"EOF"
@@ -501,13 +501,13 @@ docker compose up -d >/dev/null 2>&1'
 expect ext2.test / Hostname
 { lf ls | has "lf adopt"; } || die "ls offers adopt"
 lf adopt ext2 -y >/dev/null 2>&1 || die "adopt"
-{ lf ls | has -E 'ext2.*Up' && lf sites info ext2 | has /srv/ext2; } || die "adopted site listed"
+{ lf ls | has -E 'ext2.*Up' && lf apps info ext2 | has /srv/ext2; } || die "adopted app listed"
 lf restart ext2 -y >/dev/null 2>&1 || die "restart adopted"
 expect ext2.test / Hostname
-lf deploy -n ext2 --no-save -y >/dev/null 2>&1 && die "deploy over an adopted site"
-lf sites rm ext2 -y >/dev/null 2>&1 || die "forget adopted"
-{ srv test -f /srv/ext2/compose.yaml && ! srv test -e /opt/landfall/sites/ext2; } || die "rm forgets, keeps its folder"
-pass "adopt makes a hand-run project a site; rm forgets it and keeps its folder"
+lf deploy -n ext2 --no-save -y >/dev/null 2>&1 && die "deploy over an adopted app"
+lf apps rm ext2 -y >/dev/null 2>&1 || die "forget adopted"
+{ srv test -f /srv/ext2/compose.yaml && ! srv test -e /opt/landfall/apps/ext2; } || die "rm forgets, keeps its folder"
+pass "adopt makes a hand-run project an app; rm forgets it and keeps its folder"
 # A plain compose.yaml (no x-landfall): the HTTP ports it publishes or exposes are routed, the rest stays inside.
 mkdir -p "$WORK/auto" && cd "$WORK/auto"
 cat > compose.yaml <<'EOF'
@@ -533,17 +533,17 @@ expect api.auto.test / "Name: api"
   || die "published ports stay local, compose.yaml untouched"
 pass "a plain compose.yaml is routed: main port on the domain, others on subdomains, nothing published"
 # Leaving landfall: the release runs with plain docker compose.
-srv sh -c 'cd /opt/landfall/sites/auto/current && docker compose up -d --force-recreate >/dev/null 2>&1' || die "docker compose up in current"
+srv sh -c 'cd /opt/landfall/apps/auto/current && docker compose up -d --force-recreate >/dev/null 2>&1' || die "docker compose up in current"
 expect api.auto.test / "Name: api"
-pass "docker compose up -d in current runs the site without landfall"
-lf sites rm auto -y >/dev/null 2>&1
-# A private port: never routed, reached with lf tunnel <site> <name>.
+pass "docker compose up -d in current runs the app without landfall"
+lf apps rm auto -y >/dev/null 2>&1
+# A private port: never routed, reached with lf tunnel <app> <name>.
 mkdir -p "$WORK/priv" && cd "$WORK/priv"
 cat > compose.yaml <<'EOF'
 services:
   web:
     image: busybox:1.37
-    command: sh -c 'mkdir -p /a /b && echo site > /a/index.html && mkdir -p /b/admin && echo admin > /b/admin/index.html && httpd -p 80 -h /a && httpd -f -p 9000 -h /b'
+    command: sh -c 'mkdir -p /a /b && echo app > /a/index.html && mkdir -p /b/admin && echo admin > /b/admin/index.html && httpd -p 80 -h /a && httpd -f -p 9000 -h /b'
     x-landfall: { port: 80, private: { admin: { port: 9000, path: /admin/ } } }
   ops:
     image: busybox:1.37
@@ -551,13 +551,13 @@ services:
     x-landfall: { private: { ops: 9100 } }
 EOF
 out=$(lf deploy -d priv.test --no-save -y 2>&1) || { echo "$out"; die "deploy private port"; }
-has "lf tunnel <site> admin" <<<"$out" || { echo "$out"; die "deploy lists the private port"; }
-expect priv.test / site
+has "lf tunnel <app> admin" <<<"$out" || { echo "$out"; die "deploy lists the private port"; }
+expect priv.test / app
 node "$ROOT/dist/cli.mjs" tunnel priv admin -l 18099 >"$WORK/tunnel.log" 2>&1 &
 TUNNEL_PID=$!
 for _ in $(seq 1 30); do curl -s http://127.0.0.1:18099/admin/ | has admin && break; sleep 0.5; done
 got=$(curl -s http://127.0.0.1:18099/admin/ || true); kill $TUNNEL_PID 2>/dev/null || true; wait $TUNNEL_PID 2>/dev/null || true
-[ "$got" = admin ] || { cat "$WORK/tunnel.log"; die "lf tunnel <site> <private name>"; }
+[ "$got" = admin ] || { cat "$WORK/tunnel.log"; die "lf tunnel <app> <private name>"; }
 has "localhost:18099/admin/" "$WORK/tunnel.log" || { cat "$WORK/tunnel.log"; die "lf tunnel prints the private port's path"; }
 pass "a private port is not routed, lf tunnel priv admin opens it at its path"
 # A service reached only privately: its name opens its private port, though its image exposes none.
@@ -565,15 +565,15 @@ node "$ROOT/dist/cli.mjs" tunnel priv ops -l 18098 >"$WORK/tunnel.log" 2>&1 &
 TUNNEL_PID=$!
 for _ in $(seq 1 30); do curl -s http://127.0.0.1:18098/ | has ops && break; sleep 0.5; done
 got=$(curl -s http://127.0.0.1:18098/ || true); kill $TUNNEL_PID 2>/dev/null || true; wait $TUNNEL_PID 2>/dev/null || true
-[ "$got" = ops ] || { cat "$WORK/tunnel.log"; die "lf tunnel <site> <private service>"; }
+[ "$got" = ops ] || { cat "$WORK/tunnel.log"; die "lf tunnel <app> <private service>"; }
 pass "lf tunnel priv ops opens the private port of a service with no routed one"
-# A site the server does not have: a landfall error naming its sites, never a raw cd error.
-out=$(lf logs prvi -n 5 2>&1) && die "logs of a missing site fails"
-{ has "no site prvi" <<<"$out" && has "did you mean priv? lf logs priv -n 5" <<<"$out" && ! has "No such file" <<<"$out"; } || { echo "$out"; die "logs of a missing site"; }
-out=$(lf tunnel prvi admin 2>&1) && die "tunnel to a missing site fails"
-has "no site prvi" <<<"$out" || { echo "$out"; die "tunnel to a missing site"; }
-pass "a missing site names the server's sites and the close one"
-lf sites rm priv -y >/dev/null 2>&1
+# An app the server does not have: a landfall error naming its apps, never a raw cd error.
+out=$(lf logs prvi -n 5 2>&1) && die "logs of a missing app fails"
+{ has "no app prvi" <<<"$out" && has "did you mean priv? lf logs priv -n 5" <<<"$out" && ! has "No such file" <<<"$out"; } || { echo "$out"; die "logs of a missing app"; }
+out=$(lf tunnel prvi admin 2>&1) && die "tunnel to a missing app fails"
+has "no app prvi" <<<"$out" || { echo "$out"; die "tunnel to a missing app"; }
+pass "a missing app names the server's apps and the close one"
+lf apps rm priv -y >/dev/null 2>&1
 cd "$WORK"
 fi
 
@@ -596,7 +596,7 @@ for _ in $(seq 1 20); do [ "$(loc who2.test '/a/b?c=1')" = "301 https://who.test
 lf domains who --add who2.test >/dev/null 2>&1
 for _ in $(seq 1 20); do [ "$(code who2.test)" = 200 ] && break; sleep 1; done
 [ "$(code who2.test)" = 200 ] || die "--add turns a redirect back into a domain"; pass "domains --redirect: 301 with path and query, --add serves it again"
-# A server redirect: no site behind the host, Traefik's file provider answers.
+# A server redirect: no app behind the host, Traefik's file provider answers.
 lf redirect add old.test https://who.test/docs -y >/dev/null 2>&1 || die "redirect add"
 for _ in $(seq 1 20); do [ "$(loc old.test '/a?b=1')" = "301 https://who.test/docs/a?b=1" ] && break; sleep 1; done
 [ "$(loc old.test '/a?b=1')" = "301 https://who.test/docs/a?b=1" ] || { loc old.test '/a?b=1'; die "server redirect answers 301 with path and query"; }
@@ -607,11 +607,11 @@ for _ in $(seq 1 20); do [ "$(loc old.test /)" != "301 https://who.test/docs/" ]
 lf undo -y >/dev/null 2>&1 || die "undo of redirect rm"
 for _ in $(seq 1 20); do [ "$(loc old.test /)" = "301 https://who.test/docs/" ] && break; sleep 1; done
 [ "$(loc old.test /)" = "301 https://who.test/docs/" ] || die "undo brings the redirect back"
-# A site that takes the host over takes it off the server's redirects.
-lf domains who --add old.test -y >/dev/null 2>&1 || die "a site claims a server redirect's host"
+# An app that takes the host over takes it off the server's redirects.
+lf domains who --add old.test -y >/dev/null 2>&1 || die "an app claims a server redirect's host"
 { lf redirects --json | has '"old.test"'; } && die "the claimed host left the server redirects"
 lf domains who --rm old.test -y >/dev/null 2>&1
-pass "redirect add/rm: 301 with path and query, undo, a site claims the host"
+pass "redirect add/rm: 301 with path and query, undo, an app claims the host"
 # A compose project of the user's own, routed by the same Traefik.
 docker exec "$NAME" docker run -d --name ext-web-1 --label com.docker.compose.project=ext --label com.docker.compose.project.working_dir=/root/ext \
   --label 'traefik.http.routers.ext.rule=Host(`ext.test`)' busybox:1.37 sleep 3600 >/dev/null
@@ -620,7 +620,7 @@ out=$(lf ls 2>&1); { has "not deployed by landfall" <<<"$out" && has "ext.test" 
 out=$(lf domains who --add ext.test 2>&1); { has "also routed to ext" <<<"$out"; } || { echo "$out"; die "taken by another container warns"; }
 lf domains who --rm ext.test -y >/dev/null 2>&1
 docker exec "$NAME" docker rm -f ext-web-1 >/dev/null
-pass "sites list shows containers landfall did not deploy, their domains warn"
+pass "apps list shows containers landfall did not deploy, their domains warn"
 mkdir -p "$WORK/free" && cd "$WORK/free" && echo '<h1>free</h1>' > index.html
 lf deploy -y >/dev/null
 free=$(node --input-type=module -e 'console.log(JSON.parse((await import("node:fs")).readFileSync(".landfall.json", "utf8")).domains[0])')
@@ -643,7 +643,7 @@ lf server domain box --rm other.test -y >/dev/null 2>&1
 mkdir -p "$WORK/main" && cd "$WORK/main" && echo '<h1>main</h1>' > index.html
 lf deploy -y >/dev/null
 expect main.box.test / main
-pass "deploy with a main domain serves <site>.<domain>"
+pass "deploy with a main domain serves <app>.<domain>"
 lf domains main --add @ -y >/dev/null 2>&1 || die "domains --add @"
 expect box.test / main
 pass "domains --add @ serves the main domain"
@@ -651,19 +651,19 @@ mkdir -p "$WORK/apex" && cd "$WORK/apex" && echo '<h1>apex</h1>' > index.html
 lf deploy -d @ -y >/dev/null 2>&1 || die "deploy -d @ takes the main domain"
 expect box.test / apex
 { ! lf domains main --json | has '"box.test"' && lf domains main --json | has '"main.box.test"'; } || die "main hands box.test over"
-pass "deploy -d @ moves the main domain, the old site keeps its others"
+pass "deploy -d @ moves the main domain, the old app keeps its others"
 lf domains apex --rm @ -y >/dev/null 2>&1 || die "domains --rm the only domain"
-lf deploy -y >/dev/null 2>&1 || die "redeploy a site with no domain"
-{ [ "$(code box.test)" = 404 ] && [ -n "$(docker exec "$NAME" docker ps -q --filter label=landfall.site=apex)" ] && ! lf domains apex --json | has '"box.test"'; } \
-  || die "site without domains stays up, unrouted"; pass "domains --rm takes the main domain off a site, redeploys keep it unrouted"
+lf deploy -y >/dev/null 2>&1 || die "redeploy an app with no domain"
+{ [ "$(code box.test)" = 404 ] && [ -n "$(docker exec "$NAME" docker ps -q --filter label=landfall.app=apex)" ] && ! lf domains apex --json | has '"box.test"'; } \
+  || die "app without domains stays up, unrouted"; pass "domains --rm takes the main domain off an app, redeploys keep it unrouted"
 lf domains apex --add apex2.test >/dev/null 2>&1 && lf domains main --add @ -y >/dev/null 2>&1 || die "move back"
 expect box.test / main
-{ ! grep -q '"box.test"' .landfall.json; } || die "move updates the old site's .landfall.json"
+{ ! grep -q '"box.test"' .landfall.json; } || die "move updates the old app's .landfall.json"
 # A checkout that still lists it (a teammate's, an old commit) must not take it back.
 sed -i.bak 's/"apex2.test"/"apex2.test", "box.test"/' .landfall.json
 out=$(lf deploy -y 2>&1) && die "redeploy from .landfall.json takes the domain back"
 { has "deploy with -d" <<<"$out"; } || { echo "$out"; die "redeploy hint"; }; pass ".landfall.json domains never move"
-lf sites rm apex -y >/dev/null
+lf apps rm apex -y >/dev/null
 cd "$WORK/main"
 lf domains main --add extra >/dev/null 2>&1
 { lf domains main --json | has '"extra.box.test"'; } || die "domains --add extra"; pass "domains --add extra means extra.box.test"
@@ -676,7 +676,7 @@ lf traefik setup >/dev/null 2>&1
 { docker exec "$NAME" grep -q traefik.box.test /opt/landfall/traefik/docker-compose.yml; } || die "dashboard kept on re-run"; pass "traefik setup keeps the dashboard"
 lf traefik setup --dashboard off >/dev/null 2>&1
 { ! docker exec "$NAME" grep -q traefik.box.test /opt/landfall/traefik/docker-compose.yml; } || die "dashboard off"; pass "--dashboard off removes it"
-lf sites rm main -y >/dev/null
+lf apps rm main -y >/dev/null
 lf server domain box --clear -y >/dev/null
 cd "$WORK"
 fi
@@ -704,7 +704,7 @@ if want traffic; then echo "== traffic, certs, check"
 { docker exec "$NAME" docker inspect traefik | has 'accesslog.format=json'; } || die "traefik logs json"; pass "traefik writes a json access log"
 get app.test /nope >/dev/null; get app.test / >/dev/null
 out=$(lf traffic --since 1h --json) || die "traffic"
-{ echo "$out" | node -e 'const t = JSON.parse(require("fs").readFileSync(0, "utf8")); const a = t.sites.find((s) => s.site === "app"); process.exit(t.format === "json" && a && a.requests >= 2 && a.classes["4xx"] >= 1 ? 0 : 1)'; } || { echo "$out" | head -60; die "traffic counts app's requests"; }
+{ echo "$out" | node -e 'const t = JSON.parse(require("fs").readFileSync(0, "utf8")); const a = t.apps.find((s) => s.app === "app"); process.exit(t.format === "json" && a && a.requests >= 2 && a.classes["4xx"] >= 1 ? 0 : 1)'; } || { echo "$out" | head -60; die "traffic counts app's requests"; }
 pass "traffic counts app's requests"
 { lf traffic app --since 1h 2>&1 | has /nope; } || die "traffic app lists the failing path"; pass "traffic app lists the failing path"
 out=$(lf certs --json) || die "certs"
@@ -746,19 +746,19 @@ lf prune --logs -y -s rootbox >/dev/null 2>&1 || die "prune --logs as root"
 [ "$(docker exec "$NAME" stat -c %s "$log")" -lt 200000 ] || die "prune --logs as root empties container logs"
 lf server rm rootbox -y >/dev/null 2>&1
 pass "prune --logs as root: sizes in the plan, logs emptied"
-# Unused networks go, landfall's stays; --volumes deletes unowned volumes, keeps a site's.
+# Unused networks go, landfall's stays; --volumes deletes unowned volumes, keeps an app's.
 docker exec "$NAME" sh -c 'docker network create junknet && docker volume create junkvol && docker volume create --label com.docker.compose.project=app appvol' >/dev/null
-# What lf sites rm --volumes leaves: a folder with only the removed site's backups.
-docker exec "$NAME" sh -c 'mkdir -p /opt/landfall/sites/gone/backups && head -c 4096 /dev/urandom > /opt/landfall/sites/gone/backups/data-20200101-000000.tar.gz && chown -R deploy /opt/landfall/sites/gone'
+# What lf apps rm --volumes leaves: a folder with only the removed app's backups.
+docker exec "$NAME" sh -c 'mkdir -p /opt/landfall/apps/gone/backups && head -c 4096 /dev/urandom > /opt/landfall/apps/gone/backups/data-20200101-000000.tar.gz && chown -R deploy /opt/landfall/apps/gone'
 out=$(lf prune --volumes --dry-run --json) || die "prune --volumes --dry-run"
-{ echo "$out" | node -e 'const p = JSON.parse(require("fs").readFileSync(0, "utf8")); const v = (n) => p.volumes.find((x) => x.name === n); process.exit(p.networks.includes("junknet") && !p.networks.includes("web") && v("junkvol") && !v("junkvol").keep && v("appvol")?.keep === "site" && p.leftovers.some((l) => l.site === "gone") ? 0 : 1)'; } \
-  || { echo "$out" | tail -40; die "prune plan: junk network and volume and a removed site's backups go, the site's volume stays"; }
+{ echo "$out" | node -e 'const p = JSON.parse(require("fs").readFileSync(0, "utf8")); const v = (n) => p.volumes.find((x) => x.name === n); process.exit(p.networks.includes("junknet") && !p.networks.includes("web") && v("junkvol") && !v("junkvol").keep && v("appvol")?.keep === "app" && p.leftovers.some((l) => l.app === "gone") ? 0 : 1)'; } \
+  || { echo "$out" | tail -40; die "prune plan: junk network and volume and a removed app's backups go, the app's volume stays"; }
 lf prune --volumes -y >/dev/null 2>&1 || die "prune --volumes"
 { ! docker exec "$NAME" docker network inspect junknet >/dev/null 2>&1 && docker exec "$NAME" docker network inspect web >/dev/null 2>&1; } || die "prune removes unused networks, keeps web"
 { ! docker exec "$NAME" docker volume inspect junkvol >/dev/null 2>&1 && docker exec "$NAME" docker volume inspect appvol >/dev/null 2>&1; } || die "prune --volumes removes junkvol, keeps appvol"
-[ -z "$(docker exec "$NAME" sh -c 'for d in /opt/landfall/sites/*/; do [ -e "$d/site.json" ] || echo "$d"; done')" ] || die "prune --volumes deletes a removed site's backups"
+[ -z "$(docker exec "$NAME" sh -c 'for d in /opt/landfall/apps/*/; do [ -e "$d/app.json" ] || echo "$d"; done')" ] || die "prune --volumes deletes a removed app's backups"
 docker exec "$NAME" docker volume rm appvol >/dev/null
-pass "prune removes unused networks and with --volumes unowned volumes and removed sites' backups"
+pass "prune removes unused networks and with --volumes unowned volumes and removed apps' backups"
 fi
 
 if want system; then echo "== system"
@@ -804,7 +804,7 @@ stamp() { srv cat /opt/landfall/landfall.json; }
 restore() { printf '%s\n' "$saved" | docker exec -i "$NAME" sh -c 'cat > /opt/landfall/landfall.json'; }
 { stamp | has "\"newest\":\"$ver\"" && lf server upgrade box --json | has -E '"pending": \[\]'; } || { stamp; die "setup stamps the server, up to date"; }
 pass "setup writes landfall.json with this version and every upgrade"
-{ srv cat /opt/landfall/sites/site/site.json | has -E "\"landfall\": *\"$ver\""; } || die "a release names the landfall that deployed it"
+{ srv cat /opt/landfall/apps/pages/app.json | has -E "\"landfall\": *\"$ver\""; } || die "a release names the landfall that deployed it"
 pass "a release names the landfall that deployed it"
 { lf history -s box | has "landfall $ver"; } || die "history names the landfall of each run"; pass "history names the landfall of each run"
 saved=$(stamp)
@@ -836,13 +836,13 @@ docker cp "$WORK/app.git" "$NAME:/srv/app.git" && srv chown -R deploy /srv/app.g
 mkdir -p "$WORK/empty" && cd "$WORK/empty"
 lf deploy --git /srv/app.git -n gitapp -d gitapp.test -y >"$WORK/git.log" 2>&1 || { cat "$WORK/git.log"; die "deploy --git"; }
 expect gitapp.test / "git two"
-{ srv cat /opt/landfall/sites/gitapp/site.json | has -E '"source": *"server"'; } || die "the release says the server fetched it"
+{ srv cat /opt/landfall/apps/gitapp/app.json | has -E '"source": *"server"'; } || die "the release says the server fetched it"
 srv test -d /opt/landfall/repos/local-srv-app/mirror.git || die "the server keeps a mirror"
 [ -z "$(ls -A "$WORK/empty")" ] || die "deploy --git writes nothing here"
 pass "deploy --git fetches on the server and deploys the default branch"
 lf deploy --git '/srv/app.git#v1.0.0' -n gitapp -y >"$WORK/git.log" 2>&1 || { cat "$WORK/git.log"; die "deploy --git #tag"; }
 expect gitapp.test / "git one"
-{ srv cat /opt/landfall/sites/gitapp/site.json | has -E '"tag": *"v1.0.0"'; } || die "the release names the tag"
+{ srv cat /opt/landfall/apps/gitapp/app.json | has -E '"tag": *"v1.0.0"'; } || die "the release names the tag"
 { ! lf deploy --git '/srv/app.git#nope' -n gitapp -y >"$WORK/git.log" 2>&1 && has "no branch, tag or commit nope" "$WORK/git.log"; } || { cat "$WORK/git.log"; die "unknown ref refused"; }
 pass "deploy --git deploys a tag and refuses an unknown ref"
 { lf git key gh:acme/shop -s box --json | has '"publicKey": "ssh-ed25519 '; } || die "git key prints the public key"
@@ -850,8 +850,8 @@ srv test -f /opt/landfall/repos/github.com-acme-shop/key || die "the private key
 lf git key gh:acme/shop -s box --rm -y >/dev/null 2>&1 || die "git key --rm"
 { ! srv test -e /opt/landfall/repos/github.com-acme-shop/key; } || die "git key --rm removes the key"
 pass "git key makes a deploy key on the server and removes it"
-lf sites rm gitapp -y >/dev/null 2>&1 || die "sites rm gitapp"
-# Auto-deploy: a site the server builds follows its branch; new commits deploy, config changes wait for lf deploy.
+lf apps rm gitapp -y >/dev/null 2>&1 || die "apps rm gitapp"
+# Auto-deploy: an app the server builds follows its branch; new commits deploy, config changes wait for lf deploy.
 mkdir -p "$WORK/gitauto" && cd "$WORK/gitauto"
 git init -q -b main && git config user.email e2e@example.com && git config user.name e2e
 printf 'FROM busybox:1.37\nCOPY index.html /www/index.html\nEXPOSE 8000\nCMD httpd -f -p 8000 -h /www\n' > Dockerfile
@@ -871,7 +871,7 @@ lf deploy --git /srv/auto.git -n gitauto -d gitauto.test -y >"$WORK/auto.log" 2>
 expect gitauto.test / "auto one"
 lf autodeploy gitauto -s box --every 5m >"$WORK/auto.log" 2>&1 || { cat "$WORK/auto.log"; die "autodeploy on"; }
 { srv su deploy -s /bin/sh -c 'crontab -l' | has "# landfall autodeploy gitauto: every 5m"; } || die "autodeploy writes the cron line"
-srv test -x /opt/landfall/sites/gitauto/autodeploy.sh || die "autodeploy writes the script"
+srv test -x /opt/landfall/apps/gitauto/autodeploy.sh || die "autodeploy writes the script"
 pass "autodeploy turns on: cron line and script"
 lf autodeploy gitauto -s box --now >"$WORK/auto.log" 2>&1 || { cat "$WORK/auto.log"; die "autodeploy --now, nothing new"; }
 expect gitauto.test / "auto one"
@@ -879,7 +879,7 @@ asdeploy 'echo "auto two" > /srv/auto-work/index.html' && push two
 lf autodeploy gitauto -s box --now >"$WORK/auto.log" 2>&1 || { cat "$WORK/auto.log"; die "autodeploy --now"; }
 expect gitauto.test / "auto two"
 { lf autodeploy gitauto -s box --json | has '"result": "deployed"'; } || die "autodeploy --json shows the deploy"
-{ srv cat /opt/landfall/sites/gitauto/site.json | has -E '"source": *"auto"'; } || { lf sites info gitauto -s box --json | has '"source": "auto"'; } || die "the release says auto"
+{ srv cat /opt/landfall/apps/gitauto/app.json | has -E '"source": *"auto"'; } || { lf apps info gitauto -s box --json | has '"source": "auto"'; } || die "the release says auto"
 pass "autodeploy deploys a new commit of its branch"
 # A second commit, with no lf in between: the script follows the release it deployed itself.
 asdeploy 'echo "auto two b" > /srv/auto-work/index.html' && push twob
@@ -902,13 +902,13 @@ expect gitauto.test / "auto one"
 pass "autodeploy skips a commit that changes compose.yaml"
 lf autodeploy gitauto -s box --off >/dev/null 2>&1 || die "autodeploy --off"
 { ! srv su deploy -s /bin/sh -c 'crontab -l 2>/dev/null' | has "landfall autodeploy gitauto:"; } || die "autodeploy --off removes the cron line"
-{ ! srv test -e /opt/landfall/sites/gitauto/autodeploy.sh; } || die "autodeploy --off removes the script"
+{ ! srv test -e /opt/landfall/apps/gitauto/autodeploy.sh; } || die "autodeploy --off removes the script"
 lf undo -s box -y >/dev/null 2>&1 || die "undo autodeploy --off"
 { srv su deploy -s /bin/sh -c 'crontab -l' | has "landfall autodeploy gitauto:"; } || die "undo puts the cron line back"
 pass "autodeploy --off stops it, lf undo turns it back on"
-lf sites rm gitauto -y -s box >/dev/null 2>&1 || die "sites rm gitauto"
-{ ! srv su deploy -s /bin/sh -c 'crontab -l 2>/dev/null' | has "landfall autodeploy gitauto:"; } || die "sites rm removes the cron line"
-pass "sites rm removes the auto-deploy cron line"
+lf apps rm gitauto -y -s box >/dev/null 2>&1 || die "apps rm gitauto"
+{ ! srv su deploy -s /bin/sh -c 'crontab -l 2>/dev/null' | has "landfall autodeploy gitauto:"; } || die "apps rm removes the cron line"
+pass "apps rm removes the auto-deploy cron line"
 cd "$ROOT"
 fi
 
@@ -952,27 +952,27 @@ pass "harden updates on alpine: daily apk upgrade, crond running"
 lf undo -s box -y >/dev/null 2>&1 || die "undo apk updates"
 { lf security -s box --json | has '"autoUpdates": false' && ! docker exec "$NAME" test -e /etc/periodic/daily/landfall-upgrade; } \
   || die "undo apk updates"; pass "undo removes the apk upgrade job"
-# Opt-in parts: an account without a password, a site .env others can read, sshd options, kernel settings.
-srv sh -c 'adduser -D bob && passwd -d bob >/dev/null && mkdir -p /opt/landfall/sites/sec && echo K=v > /opt/landfall/sites/sec/.env && chmod 644 /opt/landfall/sites/sec/.env'
+# Opt-in parts: an account without a password, an app .env others can read, sshd options, kernel settings.
+srv sh -c 'adduser -D bob && passwd -d bob >/dev/null && mkdir -p /opt/landfall/apps/sec && echo K=v > /opt/landfall/apps/sec/.env && chmod 644 /opt/landfall/apps/sec/.env'
 out=$(lf security -s box --json) || die "security --json"
 { has '"id": "empty-passwords"' <<<"$out" && has '"id": "open-env"' <<<"$out"; } || { echo "$out"; die "security finds bob and the open .env"; }
 pass "security finds an account without a password and an open .env"
 lf harden accounts secrets ssh-options kernel -s box >"$WORK/opt.log" 2>&1 || { cat "$WORK/opt.log"; die "harden accounts secrets ssh-options kernel"; }
 [ "$(srv awk -F: '$1 == "bob" {print $2}' /etc/shadow)" = "*" ] || die "harden accounts locks bob's empty password"
-[ "$(srv stat -c %a /opt/landfall/sites/sec/.env)" = 600 ] || die "harden secrets: only the owner reads .env"
+[ "$(srv stat -c %a /opt/landfall/apps/sec/.env)" = 600 ] || die "harden secrets: only the owner reads .env"
 srv grep -q '^X11Forwarding no' /etc/ssh/sshd_config.d/01-landfall-options.conf || die "harden ssh-options writes its drop-in"
 srv grep -q '^net.ipv4.tcp_syncookies = 1' /etc/sysctl.d/90-landfall.conf || die "harden kernel writes its sysctl file"
 out=$(lf security -s box --json)
 { ! has '"empty-passwords"' <<<"$out" && ! has '"open-env"' <<<"$out"; } || { echo "$out"; die "no advice after harden"; }
 pass "harden accounts, secrets, ssh-options and kernel"
 lf undo -s box -y >/dev/null 2>&1 || die "undo harden opt-in parts"
-[ "$(srv stat -c %a /opt/landfall/sites/sec/.env)" = 644 ] || die "undo gives .env its old mode back"
+[ "$(srv stat -c %a /opt/landfall/apps/sec/.env)" = 644 ] || die "undo gives .env its old mode back"
 [ -z "$(srv awk -F: '$1 == "bob" {print $2}' /etc/shadow)" ] || die "undo gives bob his empty password back"
 { ! srv test -e /etc/sysctl.d/90-landfall.conf && ! srv test -e /etc/ssh/sshd_config.d/01-landfall-options.conf; } || die "undo removes the files"
 pass "undo takes the opt-in parts back"
 out=$(lf harden time -s box 2>&1) && die "harden time without timedatectl"
 has "chrony or ntpd" <<<"$out" || die "harden time says what to install: $out"; pass "harden time refuses clearly without systemd"
-srv sh -c 'deluser bob 2>/dev/null; rm -rf /opt/landfall/sites/sec'
+srv sh -c 'deluser bob 2>/dev/null; rm -rf /opt/landfall/apps/sec'
 fi
 
 if want traefik; then echo "== traefik host network"
@@ -1011,8 +1011,8 @@ pass "undo puts the removed traefik back"
 fi
 
 if want remove; then echo "== remove"
-lf sites rm who -y
-lf ls | has who && die "who still listed" || pass "site removed"
+lf apps rm who -y
+lf ls | has who && die "who still listed" || pass "app removed"
 fi
 
 if want firewall; then echo "== firewall"
@@ -1036,14 +1036,14 @@ fi
 
 if want undo; then echo "== history and undo"
 out=$(lf history -s box -n 200 2>&1)
-for want in "created user deploy" "installed traefik" "deploy site release" "ufw allow from 10.0.0.0/8"; do
+for want in "created user deploy" "installed traefik" "deploy app release" "ufw allow from 10.0.0.0/8"; do
   { grep -q "$want" <<<"$out"; } || { echo "$out"; die "history shows: $want"; }
 done; pass "history shows setup, traefik, deploys and firewall"
 lf firewall allow 7000 -s box >/dev/null
 lf undo -s box -y >/dev/null 2>&1 || die "undo firewall allow"
 { ! ufw_added | has 7000; } || die "undo removes the rule"; pass "undo removes a firewall rule"
 { lf history -s box 2>&1 | has "undone"; } || die "history marks undone"; pass "history marks the step undone"
-cd "$WORK/site"
+cd "$WORK/pages"
 echo '<h1>v3</h1>' > dist/index.html
 # A server without rsync still takes the redeploy, whole, and says how to get it.
 srv mv /usr/bin/rsync /usr/bin/rsync.off
@@ -1051,17 +1051,17 @@ rc=0; out=$(lf deploy -y 2>&1) || rc=$?
 srv mv /usr/bin/rsync.off /usr/bin/rsync
 [ $rc = 0 ] || { echo "$out"; die "redeploy to a server without rsync"; }
 has "has no rsync" <<<"$out" || { echo "$out"; die "redeploy names the missing rsync"; }
-expect site.test / v3
+expect pages.test / v3
 pass "redeploy without rsync on the server uploads everything"
 lf undo -y >/dev/null 2>&1 || die "undo redeploy"
 # The static section's deploy --json left v2 live.
-expect site.test / v2
+expect pages.test / v2
 pass "undo of a redeploy brings the previous release back"
 mkdir -p "$WORK/und/dist" && cd "$WORK/und" && echo '<h1>und</h1>' > dist/index.html
 lf deploy -d und.test -y >"$WORK/und.log" 2>&1 || { cat "$WORK/und.log"; die "deploy und"; }
 expect und.test / und
-lf undo -y >/dev/null 2>&1 || die "undo new site"
-{ ! lf ls | has und && ! docker exec "$NAME" test -e /opt/landfall/sites/und; } || die "undo removes a new site"; pass "undo removes a new site"
+lf undo -y >/dev/null 2>&1 || die "undo new app"
+{ ! lf ls | has und && ! docker exec "$NAME" test -e /opt/landfall/apps/und; } || die "undo removes a new app"; pass "undo removes a new app"
 cd "$WORK/app"
 lf env GREETING=undo -y >/dev/null 2>&1
 expect app.test / "app undo"
@@ -1069,24 +1069,24 @@ lf undo -y >/dev/null 2>&1 || die "undo env"
 expect app.test / "app world"
 pass "undo of env restores .env"
 # Backups are pruned to the newest 10 per file, and the one undo needs survives.
-docker exec "$NAME" sh -c 'cd /opt/landfall/sites/app && for i in $(seq 1 12); do cp -p .env ..env.landfall-old-$i; done'
+docker exec "$NAME" sh -c 'cd /opt/landfall/apps/app && for i in $(seq 1 12); do cp -p .env ..env.landfall-old-$i; done'
 lf env GREETING=prune -y >/dev/null 2>&1
 expect app.test / "app prune"
-n=$(docker exec "$NAME" sh -c 'ls -A /opt/landfall/sites/app | grep -c "^\.\.env\.landfall-"')
+n=$(docker exec "$NAME" sh -c 'ls -A /opt/landfall/apps/app | grep -c "^\.\.env\.landfall-"')
 [ "$n" -le 10 ] || die "backups pruned (have $n)"
 lf undo -y >/dev/null 2>&1 || die "undo env after pruning"
 expect app.test / "app world"
 pass "old backups are pruned, undo still works"
-# A new site in a dir that already held files: undo removes only what landfall wrote.
-docker exec "$NAME" sh -c 'mkdir -p /opt/landfall/sites/pre && echo mine > /opt/landfall/sites/pre/notes.txt && chown -R deploy /opt/landfall/sites/pre'
+# A new app in a dir that already held files: undo removes only what landfall wrote.
+docker exec "$NAME" sh -c 'mkdir -p /opt/landfall/apps/pre && echo mine > /opt/landfall/apps/pre/notes.txt && chown -R deploy /opt/landfall/apps/pre'
 mkdir -p "$WORK/pre/dist" && cd "$WORK/pre" && echo '<h1>pre</h1>' > dist/index.html
 lf deploy -d pre.test -y >/dev/null 2>&1
 expect pre.test / pre
-lf undo -y >/dev/null 2>&1 || die "undo site in existing dir"
-docker exec "$NAME" sh -c 'd=/opt/landfall/sites/pre; [ "$(cat $d/notes.txt)" = mine ] && [ ! -e $d/site.json ] && [ ! -e $d/releases ] && [ ! -e $d/current ]' \
+lf undo -y >/dev/null 2>&1 || die "undo app in existing dir"
+docker exec "$NAME" sh -c 'd=/opt/landfall/apps/pre; [ "$(cat $d/notes.txt)" = mine ] && [ ! -e $d/app.json ] && [ ! -e $d/releases ] && [ ! -e $d/current ]' \
   || die "undo keeps foreign files"
-pass "undo of a site in an existing dir keeps what was there"
-docker exec "$NAME" rm -rf /opt/landfall/sites/pre
+pass "undo of an app in an existing dir keeps what was there"
+docker exec "$NAME" rm -rf /opt/landfall/apps/pre
 cd "$WORK/app"
 lf traefik setup --no-staging >/dev/null 2>&1
 { ! docker exec "$NAME" docker inspect traefik | has acme-staging; } || die "traefik left staging"
@@ -1101,7 +1101,7 @@ out=$(lf undo 1 -s box --force </dev/null 2>&1) && die "undo without -y cancels"
 pass "undo previews and needs a yes"
 cd "$WORK/app"
 lf start -y >/dev/null 2>&1
-{ ! lf history -s box -n 1 --json | has '"undo"'; } || die "start on a running site is not reversible"
+{ ! lf history -s box -n 1 --json | has '"undo"'; } || die "start on a running app is not reversible"
 lf stop -y >/dev/null 2>&1 && lf undo -y >/dev/null 2>&1 || die "undo stop"
 expect app.test / "app world"
 pass "start/stop only journal an undo when they changed something"
@@ -1138,21 +1138,21 @@ job=$(curl -s -b "$JAR" -H 'content-type: application/json' -d '{"argv":["deploy
 { curl -s -N --max-time 60 -b "$JAR" "$UI/api/jobs/$job/events" | has '"code":0'; } || die "ui deploys an upload"
 expect up.test / up
 json() { node --input-type=module -e "const i = JSON.parse((await import('node:fs')).readFileSync(0, 'utf8')); console.log($1)"; }
-vj=$(curl -s -b "$JAR" "$UI/api/servers/box/volumes?site=up")
-{ has -F '"volumes":[]' <<<"$vj" && has -F '"backups":[]' <<<"$vj"; } || { echo "$vj"; die "ui reads a site's volumes"; }
-{ curl -s -b "$JAR" "$UI/api/servers/box/volumes?site=up&sizes=0" | has -F '"volumes":[]'; } || die "ui reads a site's volumes without sizes"
+vj=$(curl -s -b "$JAR" "$UI/api/servers/box/volumes?app=up")
+{ has -F '"volumes":[]' <<<"$vj" && has -F '"backups":[]' <<<"$vj"; } || { echo "$vj"; die "ui reads an app's volumes"; }
+{ curl -s -b "$JAR" "$UI/api/servers/box/volumes?app=up&sizes=0" | has -F '"volumes":[]'; } || die "ui reads an app's volumes without sizes"
 # Forms check names with the CLI's own rules: a dotted variable name passes both.
 { curl -s -b "$JAR" "$UI/api/state" | json 'new RegExp(i.rules.envName).test("app.port") && new RegExp(i.rules.secretName).test("db-pass")' | has -x true; } \
   || die "ui serves the CLI's env and secret name rules"
 # The same private transport carries aliases, exact whitespace and multiline secret files.
-payload=$(node --input-type=module -e 'console.log(JSON.stringify({argv:["sites","secret","app","UI_TOKEN=  synthetic-ui-token  ","UI_CERT=synthetic-ui-cert\nsecond line\n","-s","box","-y"],server:"box"}))')
+payload=$(node --input-type=module -e 'console.log(JSON.stringify({argv:["apps","secret","app","UI_TOKEN=  synthetic-ui-token  ","UI_CERT=synthetic-ui-cert\nsecond line\n","-s","box","-y"],server:"box"}))')
 created=$(curl -s -b "$JAR" -H 'content-type: application/json' -d "$payload" "$UI/api/jobs")
 { ! has "synthetic-ui-" <<<"$created"; } || die "ui creation metadata reveals a value"
 job=$(json i.id <<<"$created")
 events=$(curl -s -N --max-time 60 -b "$JAR" "$UI/api/jobs/$job/events")
 { has '"code":0' <<<"$events" && ! has "synthetic-ui-" <<<"$events"; } || die "ui secret job or done metadata"
-{ [ "$(docker exec "$NAME" cat /opt/landfall/sites/app/.secrets/UI_TOKEN)" = "  synthetic-ui-token  " ]; } || die "ui secret whitespace changed"
-actual=$(docker exec "$NAME" base64 /opt/landfall/sites/app/.secrets/UI_CERT | tr -d '\n')
+{ [ "$(docker exec "$NAME" cat /opt/landfall/apps/app/.secrets/UI_TOKEN)" = "  synthetic-ui-token  " ]; } || die "ui secret whitespace changed"
+actual=$(docker exec "$NAME" base64 /opt/landfall/apps/app/.secrets/UI_CERT | tr -d '\n')
 expected=$(printf 'synthetic-ui-cert\nsecond line\n' | base64 | tr -d '\n')
 [ "$actual" = "$expected" ] || die "ui multiline secret bytes changed"
 for endpoint in "/api/state" "/api/jobs/$job"; do
@@ -1251,7 +1251,7 @@ fi
 
 if want undo-all; then echo "== undo everything"
 lf undo --all -s box -y >"$WORK/undo.log" 2>&1 || { cat "$WORK/undo.log"; die "undo --all"; }
-docker exec "$NAME" sh -c '! id deploy 2>/dev/null && [ ! -e /opt/landfall/sites ] && [ ! -e /etc/ssh/sshd_config.d/00-landfall.conf ]' \
+docker exec "$NAME" sh -c '! id deploy 2>/dev/null && [ ! -e /opt/landfall/apps ] && [ ! -e /etc/ssh/sshd_config.d/00-landfall.conf ]' \
   || die "undo --all removes user, layout and hardening"
 { ! docker exec "$NAME" docker network inspect web >/dev/null 2>&1 && [ -z "$(docker exec "$NAME" docker ps -aq)" ]; } \
   || die "undo --all removes containers and network"
@@ -1266,12 +1266,12 @@ fi
 
 if want uninstall; then echo "== uninstall"
 lf server uninstall box --volumes -y >"$WORK/uninstall.log" 2>&1 || { cat "$WORK/uninstall.log"; die "server uninstall"; }
-{ [ -z "$(docker exec "$NAME" docker ps -aq)" ] && docker exec "$NAME" test ! -e /opt/landfall; } || die "uninstall removes sites, traefik and /opt/landfall"
+{ [ -z "$(docker exec "$NAME" docker ps -aq)" ] && docker exec "$NAME" test ! -e /opt/landfall; } || die "uninstall removes apps, traefik and /opt/landfall"
 { ! has '"box"' "$LANDFALL_CONFIG_DIR/config.json" && ! has "landfall:box" "$LANDFALL_SSH_CONFIG"; } || die "uninstall forgets box"
-pass "server uninstall removes sites, traefik and /opt/landfall, forgets the server"
+pass "server uninstall removes apps, traefik and /opt/landfall, forgets the server"
 fi
 
-if want multi; then echo "== multi: one site on a group of two servers"
+if want multi; then echo "== multi: one app on a group of two servers"
 # Two servers of their own: the group's changes stay out of box, and E2E_ONLY=multi needs only setup.
 # Ports no other section uses: ssh keeps one host key per port in $WORK/known_hosts.
 M1_SSH=${M1_SSH:-2229} M2_SSH=${M2_SSH:-2230} M1_HTTPS=${M1_HTTPS:-18447} M2_HTTPS=${M2_HTTPS:-18448}
@@ -1300,8 +1300,8 @@ expect_on() { # expect_on <server> <host> <path> <needle>
   die "$1: http://$2$3 does not contain '$4'"
 }
 both() { expect_on m1 "$@"; expect_on m2 "$@"; }
-release_of() { docker exec "$NAME-$1" readlink /opt/landfall/sites/grp/current | xargs basename; }
-health() { lf sites info grp --json | jq -r .health; }
+release_of() { docker exec "$NAME-$1" readlink /opt/landfall/apps/grp/current | xargs basename; }
+health() { lf apps info grp --json | jq -r .health; }
 mkdir -p "$WORK/grp" && cd "$WORK/grp"
 grp_app() { printf 'FROM busybox:1.37\nEXPOSE 8000\nCMD sh -c "mkdir -p /www && echo grp %s \\$GREETING > /www/index.html && httpd -f -p 8000 -h /www"\n' "$1" > Dockerfile; }
 grp_app v1
@@ -1319,7 +1319,7 @@ for n in m1 m2; do lf traefik behind 127.0.0.1 -s "$n" -y >/dev/null 2>&1 || die
 lf deploy -d grp.test -e GREETING=hi -y >"$WORK/grp.log" 2>&1 || { cat "$WORK/grp.log"; die "group deploy"; }
 both grp.test / "grp v1 hi"
 has "switching m1 (primary)" "$WORK/grp.log" || { cat "$WORK/grp.log"; die "the primary switches first"; }
-# health ok: both answer, run the site and match the primary's release.
+# health ok: both answer, run the app and match the primary's release.
 { [ "$(health)" = ok ] && jq -e '.servers == ["m1","m2"]' .landfall.json >/dev/null; } || die "both servers on one release"
 v1=$(release_of m1)
 pass "a group deploy builds on the primary, relays the image and switches both"
@@ -1362,9 +1362,9 @@ lf undo "$run" -y >"$WORK/grp.log" 2>&1 || { cat "$WORK/grp.log"; die "group und
 both grp.test / "grp v3 hi"
 pass "lf env changes every server under one run, lf undo <run> reverts both"
 
-lf sites rm grp -y >/dev/null 2>&1 || die "remove grp on the group"
-for n in m1 m2; do ! docker exec "$NAME-$n" test -e /opt/landfall/sites/grp || die "sites rm on $n"; done
-pass "sites rm removes the site from every server of the group"
+lf apps rm grp -y >/dev/null 2>&1 || die "remove grp on the group"
+for n in m1 m2; do ! docker exec "$NAME-$n" test -e /opt/landfall/apps/grp || die "apps rm on $n"; done
+pass "apps rm removes the app from every server of the group"
 
 if want edge; then echo "== edge: a third server's Traefik in front of the group"
 M3_SSH=${M3_SSH:-2231} M3_HTTPS=${M3_HTTPS:-18449}
@@ -1445,7 +1445,7 @@ for _ in $(seq 1 20); do [ "$(HTTPS_PORT=$M3_HTTPS code edg.test)" = 404 ] && br
 [ "$(HTTPS_PORT=$M3_HTTPS code edg.test)" = 404 ] || die "edge rm stops routing edg"
 [ "$(jq -r '.edge // empty' .landfall.json)" = "" ] || { cat .landfall.json; die "edge rm forgets the edge in .landfall.json"; }
 pass "lf edge rm takes the edge away"
-lf sites rm edg -y >/dev/null 2>&1 || die "remove edg"
+lf apps rm edg -y >/dev/null 2>&1 || die "remove edg"
 lf server rm m3 -y >/dev/null 2>&1 || true
 docker rm -fv "$NAME-m3" >/dev/null 2>&1 || true
 ssh-keygen -R "[127.0.0.1]:$M3_SSH" -f "$WORK/known_hosts" >/dev/null 2>&1 || true
@@ -1474,7 +1474,7 @@ lf server config m1 --private-ip none >/dev/null 2>&1 || die "forget m1's privat
 for n in m1 m2; do lf server config "$n" --private-ip "$(ip_of $n)" >/dev/null 2>&1 || die "private ip of $n"; done
 lf deploy -d pin.test -y >"$WORK/pin.log" 2>&1 || { cat "$WORK/pin.log"; die "deploy pin to the group"; }
 has "pulling on m2 by digest" "$WORK/pin.log" || { cat "$WORK/pin.log"; die "m2 pulls by the digests m1 got"; }
-for n in m1 m2; do docker exec "$NAME-$n" grep -q 'image: "busybox@sha256:' /opt/landfall/sites/pin/current/compose.override.yaml || die "$n runs busybox by the digest m1 got"; done
+for n in m1 m2; do docker exec "$NAME-$n" grep -q 'image: "busybox@sha256:' /opt/landfall/apps/pin/current/compose.override.yaml || die "$n runs busybox by the digest m1 got"; done
 both pin.test / "pin web"
 pinned() { docker exec "$NAME-$1" docker ps -q --filter label=com.docker.compose.project=pin --filter "label=com.docker.compose.service=$2"; }
 { [ -n "$(pinned m1 db)" ] && [ -z "$(pinned m2 db)" ]; } || die "db runs on m1 only"
@@ -1486,7 +1486,7 @@ done
 pass "a pinned service runs on the primary; web on both servers reaches it by its name"
 { ! lf scale pin db=2 -y >"$WORK/pin.log" 2>&1 && has "pinned to m1" "$WORK/pin.log"; } || { cat "$WORK/pin.log"; die "scale refuses more than one pinned container"; }
 pass "lf scale refuses to run a pinned service more than once"
-lf sites rm pin -y >/dev/null 2>&1 || die "remove pin"
+lf apps rm pin -y >/dev/null 2>&1 || die "remove pin"
 fi
 
 cd "$WORK"
@@ -1601,29 +1601,29 @@ docker exec "$NAME-fresh" sh -c '! id deploy 2>/dev/null && [ ! -e /opt/landfall
 { docker exec "$NAME-fresh" sshd -T | grep -x >/dev/null 'passwordauthentication yes'; } || die "uninstall turns password auth back on"
 pass "server uninstall reverts setup: deploy user, ssh hardening"
 docker exec "$NAME-fresh" pkill nc || true
-# Minimal: Docker and /opt/landfall only. Sites deploy with no domain and a tunnel reaches them.
+# Minimal: Docker and /opt/landfall only. Apps deploy with no domain and a tunnel reaches them.
 HOME="$WORK/home" node "$ROOT/dist/cli.mjs" "${FRESH[@]}" --minimal -y </dev/null >"$WORK/minimal.log" 2>&1 || { cat "$WORK/minimal.log"; die "setup --minimal"; }
-docker exec "$NAME-fresh" sh -c '[ -d /opt/landfall/sites ] && ! id deploy 2>/dev/null && ! docker inspect traefik >/dev/null 2>&1' \
+docker exec "$NAME-fresh" sh -c '[ -d /opt/landfall/apps ] && ! id deploy 2>/dev/null && ! docker inspect traefik >/dev/null 2>&1' \
   || { cat "$WORK/minimal.log"; die "minimal setup: only the layout"; }
 { docker exec "$NAME-fresh" sshd -T | grep -x >/dev/null 'passwordauthentication yes'; } || die "minimal setup leaves sshd alone"
 # The earlier full setup left its packages: the plan is what shows that minimal installs none.
 { has "base packages  *disabled" "$WORK/minimal.log" && has "No Traefik on fresh" "$WORK/minimal.log"; } || { cat "$WORK/minimal.log"; die "minimal setup says there is no Traefik"; }
 pass "setup --minimal: /opt/landfall, no traefik, deploy user, firewall, packages or ssh change"
-mkdir -p "$WORK/minsite" && echo "minimal site" > "$WORK/minsite/index.html"
-(cd "$WORK/minsite" && HOME="$WORK/home" node "$ROOT/dist/cli.mjs" deploy -s fresh --no-save -y </dev/null >"$WORK/min-deploy.log" 2>&1) || { cat "$WORK/min-deploy.log"; die "deploy without traefik"; }
-docker exec "$NAME-fresh" grep -q '"domains": *\[\]' /opt/landfall/sites/minsite/site.json || { cat "$WORK/min-deploy.log"; die "deploy without traefik: no domain"; }
-HOME="$WORK/home" node "$ROOT/dist/cli.mjs" tunnel minsite -s fresh -l 18097 >"$WORK/min-tunnel.log" 2>&1 &
+mkdir -p "$WORK/minapp" && echo "minimal app" > "$WORK/minapp/index.html"
+(cd "$WORK/minapp" && HOME="$WORK/home" node "$ROOT/dist/cli.mjs" deploy -s fresh --no-save -y </dev/null >"$WORK/min-deploy.log" 2>&1) || { cat "$WORK/min-deploy.log"; die "deploy without traefik"; }
+docker exec "$NAME-fresh" grep -q '"domains": *\[\]' /opt/landfall/apps/minapp/app.json || { cat "$WORK/min-deploy.log"; die "deploy without traefik: no domain"; }
+HOME="$WORK/home" node "$ROOT/dist/cli.mjs" tunnel minapp -s fresh -l 18097 >"$WORK/min-tunnel.log" 2>&1 &
 MINTUN=$!
 got=""; for _ in $(seq 1 20); do got=$(curl -s --max-time 2 localhost:18097/ || true); [ -n "$got" ] && break; sleep 0.5; done
 kill $MINTUN 2>/dev/null || true
-[ "$got" = "minimal site" ] || { cat "$WORK/min-deploy.log" "$WORK/min-tunnel.log"; die "tunnel to a site on a server without traefik"; }
-pass "without traefik a site deploys with no domain and lf tunnel reaches it"
+[ "$got" = "minimal app" ] || { cat "$WORK/min-deploy.log" "$WORK/min-tunnel.log"; die "tunnel to an app on a server without traefik"; }
+pass "without traefik an app deploys with no domain and lf tunnel reaches it"
 HOME="$WORK/home" node "$ROOT/dist/cli.mjs" server uninstall fresh -y </dev/null >"$WORK/fresh-un.log" 2>&1 || { cat "$WORK/fresh-un.log"; die "uninstall minimal"; }
-mkdir -p "$WORK/freshsite" && echo "fresh site" > "$WORK/freshsite/index.html"
-(cd "$WORK/freshsite" && echo hunter2 | HOME="$WORK/home" node "$ROOT/dist/cli.mjs" deploy -s fresh --host 127.0.0.1 --ssh-port "$FRESH_PORT" \
+mkdir -p "$WORK/freshapp" && echo "fresh app" > "$WORK/freshapp/index.html"
+(cd "$WORK/freshapp" && echo hunter2 | HOME="$WORK/home" node "$ROOT/dist/cli.mjs" deploy -s fresh --host 127.0.0.1 --ssh-port "$FRESH_PORT" \
   --password-stdin -d fresh.test --no-save -y >"$WORK/fresh-deploy.log" 2>&1) || { cat "$WORK/fresh-deploy.log"; die "deploy sets up a new server"; }
-docker exec "$NAME-fresh" sh -c 'id deploy >/dev/null && docker inspect traefik >/dev/null && [ -f /opt/landfall/sites/freshsite/site.json ]' \
-  || { cat "$WORK/fresh-deploy.log"; die "deploy --host: setup, traefik, site"; }
+docker exec "$NAME-fresh" sh -c 'id deploy >/dev/null && docker inspect traefik >/dev/null && [ -f /opt/landfall/apps/freshapp/app.json ]' \
+  || { cat "$WORK/fresh-deploy.log"; die "deploy --host: setup, traefik, app"; }
 pass "deploy --host sets up a new server with the password, then deploys"
 fi
 
@@ -1670,15 +1670,15 @@ for u in anna ben; do
   tn sh -c "d=/opt/landfall/tenants/$u/traefik/dynamic && cp /e2e/cert.pem /e2e/key.pem \$d/ &&
     printf 'tls:\n  certificates:\n    - certFile: /etc/traefik/dynamic/cert.pem\n      keyFile: /etc/traefik/dynamic/key.pem\n' > \$d/e2e.yml && chown -R $u: \$d"
 done
-mkdir -p "$WORK/tsite/dist" && echo '<h1>anna blog</h1>' > "$WORK/tsite/dist/index.html"
-(cd "$WORK/tsite" && lf deploy -s anna -d blog.anna.test -y >"$WORK/tn.log" 2>&1) || { cat "$WORK/tn.log"; die "deploy as anna"; }
+mkdir -p "$WORK/tapp/dist" && echo '<h1>anna blog</h1>' > "$WORK/tapp/dist/index.html"
+(cd "$WORK/tapp" && lf deploy -s anna -d blog.anna.test -y >"$WORK/tn.log" 2>&1) || { cat "$WORK/tn.log"; die "deploy as anna"; }
 texpect blog.anna.test "anna blog"
 pass "a tenant sets up its Traefik and deploys; the central Traefik passes its domain through"
 
 lf prune -s anna --logs -y >"$WORK/tn.log" 2>&1 || { cat "$WORK/tn.log"; die "prune --logs as a tenant"; }
 pass "a tenant empties its own container logs"
 
-out=$(cd "$WORK/tsite" && lf deploy -s ben -d shop.anna.test -y 2>&1) && die "ben deploys on anna's domain"
+out=$(cd "$WORK/tapp" && lf deploy -s ben -d shop.anna.test -y 2>&1) && die "ben deploys on anna's domain"
 has "not among your domains" <<<"$out" || die "ben on anna's domain: $out"
 tdocker ben run -d --name hijack --network web -l traefik.enable=true -l "'traefik.http.routers.hj.rule=Host(\`blog.anna.test\`)'" \
   -l traefik.http.routers.hj.entrypoints=websecure -l traefik.http.routers.hj.tls=true -l traefik.http.services.hj.loadbalancer.server.port=80 \
@@ -1693,7 +1693,7 @@ has "tenant" <<<"$out" || die "firewall as a tenant: $out"
 for f in /opt/landfall/journal.log /opt/landfall/tenants/anna.json; do
   as ben "head -c1 $f" >/dev/null 2>&1 && die "ben reads $f"
 done
-for d in /opt/landfall/sites /opt/landfall/tenants/anna; do
+for d in /opt/landfall/apps /opt/landfall/tenants/anna; do
   as ben "ls $d" >/dev/null 2>&1 && die "ben lists $d"
 done
 pass "a tenant cannot run admin commands or read the admin's or another tenant's files"

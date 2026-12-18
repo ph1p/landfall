@@ -74,7 +74,7 @@ function checkFree(v: TenantsView, user: string, domains: string[]) {
 export const tenantAdd = defineCommand({
   name: "tenant add",
   args: "<user>",
-  summary: `Add a tenant: a user with its own rootless Docker, sites and Traefik.
+  summary: `Add a tenant: a user with its own rootless Docker, apps and Traefik.
 
   lf tenant add anna --key ~/anna.pub --domain anna.dev --domain '*.anna.dev'
 
@@ -88,7 +88,7 @@ the server. lf tenant off undoes all of it.`,
     domain: { type: "string", short: "d", multiple: true, desc: "a domain the tenant serves (repeat; *.example.com for all subdomains)" },
     port: { type: "string", desc: `the local port of the tenant's Traefik (default: the first free one of ${PORTS.min}-${PORTS.max})` },
     "provider-firewall": { type: "boolean", desc: "the provider's firewall, not ufw, keeps the tenants' ports closed" },
-    force: { type: "boolean", desc: "the first tenant: accept the short outage of the sites without a question" },
+    force: { type: "boolean", desc: "the first tenant: accept the short outage of the apps without a question" },
     ...limitOpts,
   },
   async run([user], o) {
@@ -118,7 +118,7 @@ the server. lf tenant off undoes all of it.`,
         );
       firewall = cloud ?? "provider";
     }
-    const outage = `the first tenant moves the central Traefik of ${name} to the host network: sites are offline for a few seconds`;
+    const outage = `the first tenant moves the central Traefik of ${name} to the host network: apps are offline for a few seconds`;
     if (!view.on && !(o.force || (await confirmRisky(`${outage[0].toUpperCase()}${outage.slice(1)}. Go on?`)))) fail(`${outage}; pass --force to go on`);
     await asRoot(
       admin,
@@ -131,7 +131,7 @@ the server. lf tenant off undoes all of it.`,
 
 export const tenantList = defineCommand({
   name: "tenant ls",
-  summary: "List the tenants: their domains, port, limits, sites and whether their Docker runs.",
+  summary: "List the tenants: their domains, port, limits, apps and whether their Docker runs.",
   options: { server: serverOpt, json, sizes: { type: "boolean", desc: "also measure the disk each tenant uses (slow)" } },
   async run(_, o) {
     const view = await tenantsView(serverTarget(o).server, o.sizes);
@@ -139,14 +139,14 @@ export const tenantList = defineCommand({
     if (!view.on) return void info("no tenants on this server (lf tenant add)");
     const num = (x?: number) => (x === undefined ? c.dim("-") : String(x));
     table([
-      ["user", "uid", "port", "state", "docker", "sites", "containers", "memory", ...(o.sizes ? ["disk"] : []), "limits", "rights", "domains"].map(c.dim),
+      ["user", "uid", "port", "state", "docker", "apps", "containers", "memory", ...(o.sizes ? ["disk"] : []), "limits", "rights", "domains"].map(c.dim),
       ...view.tenants.map((t) => [
         t.user,
         String(t.uid),
         String(t.port),
         t.active ? c.green("active") : c.yellow("removed"),
         t.running ? c.green("running") : c.dim("stopped"),
-        num(t.sites),
+        num(t.apps),
         num(t.containers),
         t.memory === undefined ? c.dim("-") : bytes(t.memory),
         ...(o.sizes ? [t.disk === undefined ? c.dim("-") : bytes(t.disk)] : []),
@@ -203,13 +203,13 @@ const startStop = (stop: boolean) =>
   defineCommand({
     name: stop ? "tenant stop" : "tenant start",
     args: "<user>",
-    summary: stop ? "Stop a tenant's Docker and with it all its sites." : "Start a tenant's Docker again.",
+    summary: stop ? "Stop a tenant's Docker and with it all its apps." : "Start a tenant's Docker again.",
     options: { server: serverOpt },
     async run([user], o) {
       if (!user) fail(`usage: lf tenant ${stop ? "stop" : "start"} <user>`);
       const { name, admin, view } = await load(o);
       tenantOf(view, user, true);
-      if (stop) await confirmRemoval(`Stop all sites of ${user} on ${name}?`);
+      if (stop) await confirmRemoval(`Stop all apps of ${user} on ${name}?`);
       await asRoot(admin, (stop ? stopScript : startScript)(user));
       ok(`${stop ? "stopped" : "started"} the Docker of ${user}`);
     },
@@ -223,18 +223,18 @@ export const tenantRemove = defineCommand({
   summary: `Remove a tenant: its logins, Docker and routes stop, its open ports close; its data stays (lf tenant restore).
 
 --purge also deletes the user and all its data. That cannot be undone.`,
-  options: { server: serverOpt, purge: { type: "boolean", desc: "delete the user, its sites, volumes and images" } },
+  options: { server: serverOpt, purge: { type: "boolean", desc: "delete the user, its apps, volumes and images" } },
   async run([user], o) {
     if (!user) fail("usage: lf tenant rm <user> [--purge]");
     const { name, admin, view } = await load(o);
     const t = tenantOf(view, user);
     if (o.purge) {
-      await confirmRemoval(`Delete tenant ${user} on ${name} with its user, sites, volumes and images? This cannot be undone.`, user);
+      await confirmRemoval(`Delete tenant ${user} on ${name} with its user, apps, volumes and images? This cannot be undone.`, user);
       await asRoot(admin, purgeScript(user, view.raw[user]));
       return void ok(`deleted tenant ${user}`);
     }
     if (!t.active) fail(`${user} is removed already; --purge deletes it`);
-    await confirmRemoval(`Stop all sites of ${user} on ${name} and lock its logins?`);
+    await confirmRemoval(`Stop all apps of ${user} on ${name} and lock its logins?`);
     await asRoot(admin, deactivateScript(user, view.raw[user]));
     ok(`removed tenant ${user}; lf tenant restore ${user} brings it back`);
   },
@@ -243,7 +243,7 @@ export const tenantRemove = defineCommand({
 export const tenantRestore = defineCommand({
   name: "tenant restore",
   args: "<user>",
-  summary: "Bring a removed tenant back: logins, Docker, sites and routes.",
+  summary: "Bring a removed tenant back: logins, Docker, apps and routes.",
   options: { server: serverOpt },
   async run([user], o) {
     if (!user) fail("usage: lf tenant restore <user>");

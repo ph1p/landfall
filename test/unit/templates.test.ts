@@ -8,15 +8,15 @@ import { htpasswd, traefikSettings } from "../../src/core/traefik/traefik";
 import { containerPorts, dashboardHosts, hasDashboardTunnel } from "../../src/core/server/overview";
 import { DEFAULT_TRAEFIK_IMAGE, parseProxy, proxyFile } from "../../src/core/ssh/templates";
 import { TLS_FILE, traefikCompose } from "../../src/core/traefik/compose";
-import { adoptCompose } from "../../src/core/site/compose-edit";
-import { analyze, ruleHosts } from "../../src/core/site/analyze";
-import { besideCompose, generatedCompose, nginxConf } from "../../src/core/site/generate";
-import { findRoute, routePlan, mainService, siteDomains, siteRedirects } from "../../src/core/site/routing";
-import { isCidr } from "../../src/core/site/x-landfall";
-import { localCompose, folderVolumes, secretUsers } from "../../src/core/site/compose-config";
-import { overrideYaml, ejectYaml } from "../../src/core/site/override";
-import { routeLabels } from "../../src/core/site/traefik-labels";
-import type { Release, SiteMeta } from "../../src/core/site/meta";
+import { adoptCompose } from "../../src/core/app/compose-edit";
+import { analyze, ruleHosts } from "../../src/core/app/analyze";
+import { besideCompose, generatedCompose, nginxConf } from "../../src/core/app/generate";
+import { findRoute, routePlan, mainService, appDomains, appRedirects } from "../../src/core/app/routing";
+import { isCidr } from "../../src/core/app/x-landfall";
+import { localCompose, folderVolumes, secretUsers } from "../../src/core/app/compose-config";
+import { overrideYaml, ejectYaml } from "../../src/core/app/override";
+import { routeLabels } from "../../src/core/app/traefik-labels";
+import type { Release, AppMeta } from "../../src/core/app/meta";
 import YAML from "yaml";
 
 const tmp = () => fs.mkdtempSync(join(tmpdir(), "landfall-test-"));
@@ -31,7 +31,7 @@ describe("templates", () => {
       { name: "db", networks: ["default"] },
     ],
   };
-  const meta: SiteMeta = {
+  const meta: AppMeta = {
     name: "blog",
     kind: "compose",
     domains: ["a.com", "www.a.com"],
@@ -67,7 +67,7 @@ describe("templates", () => {
   });
 
   test("redirects: their own router, a permanent redirect to the first domain, no login", () => {
-    const m: SiteMeta = { ...meta, domains: ["a.com"], redirects: ["www.a.com", "old.example"], auth: ["bob:h1"] };
+    const m: AppMeta = { ...meta, domains: ["a.com"], redirects: ["www.a.com", "old.example"], auth: ["bob:h1"] };
     const raw = overrideYaml(m, release);
     expect(raw).toContain('"traefik.http.middlewares.blog_web-redirect.redirectregex.replacement": "https://a.com$${1}"');
     const y = YAML.parse(raw).services;
@@ -79,11 +79,11 @@ describe("templates", () => {
     expect(l["traefik.http.middlewares.blog_web-redirect.redirectregex.permanent"]).toBe("true");
     // Only the main service redirects.
     expect(Object.keys(y.admin.labels).some((k) => k.includes("redirect"))).toBe(false);
-    expect(siteRedirects(m)).toEqual({ hosts: ["www.a.com", "old.example"], to: "a.com" });
+    expect(appRedirects(m)).toEqual({ hosts: ["www.a.com", "old.example"], to: "a.com" });
     // No domain to point at: no redirect router.
     const none = { ...m, domains: [] };
     expect(Object.keys(YAML.parse(overrideYaml(none, release)).services.web.labels ?? {}).some((k) => k.includes("redirect"))).toBe(false);
-    expect(siteRedirects(none)).toEqual({ hosts: [] });
+    expect(appRedirects(none)).toEqual({ hosts: [] });
   });
 
   test("override escapes $ in basic auth", () => {
@@ -92,7 +92,7 @@ describe("templates", () => {
     expect(y).toContain('"traefik.http.routers.blog_web.middlewares": "blog-auth"');
   });
 
-  test("allow and route logins: an address check before the login, a route's own login in place of the site's", () => {
+  test("allow and route logins: an address check before the login, a route's own login in place of the app's", () => {
     const r: Release = {
       ...release,
       services: [
@@ -108,7 +108,7 @@ describe("templates", () => {
         },
       ],
     };
-    const m: SiteMeta = { ...meta, releases: [r], auth: ["bob:h1"], routeAuth: { "web:3001": ["ann:h2"], "web:3002": [] } };
+    const m: AppMeta = { ...meta, releases: [r], auth: ["bob:h1"], routeAuth: { "web:3001": ["ann:h2"], "web:3002": [] } };
     const y = YAML.parse(overrideYaml(m, r)).services.web.labels;
     expect(y["traefik.http.middlewares.blog_web-allow.ipallowlist.sourcerange"]).toBe("10.0.0.0/8");
     expect(y["traefik.http.routers.blog_web.middlewares"]).toBe("blog_web-allow,blog-auth");
@@ -168,9 +168,9 @@ describe("templates", () => {
     expect([isCidr("1.2.3.4"), isCidr("1.2.3.4/32"), isCidr("fe80::1/64"), isCidr("1.2.3.4/x"), isCidr("1.2.3")]).toEqual([true, true, true, false, false]);
   });
 
-  test("volumes: bound to the site's folder, Compose's own only", () => {
+  test("volumes: bound to the app's folder, Compose's own only", () => {
     const y = overrideYaml({ ...meta, volumes: ["content"] }, release);
-    expect(y).toContain('volumes:\n  "content":\n    driver_opts:\n      type: none\n      o: bind\n      device: "/opt/landfall/sites/blog/volumes/content"');
+    expect(y).toContain('volumes:\n  "content":\n    driver_opts:\n      type: none\n      o: bind\n      device: "/opt/landfall/apps/blog/volumes/content"');
     expect(overrideYaml({ ...meta, volumes: ["content"], adopted: "/srv/x" }, release)).not.toContain("driver_opts");
     expect(overrideYaml(meta, release)).not.toMatch(/^volumes:/m);
     const config = {
@@ -189,13 +189,13 @@ describe("templates", () => {
     expect(folderVolumes({ name: "x" })).toEqual([]);
   });
 
-  test("secrets: generated sites mount every one, a compose.yaml names its own", () => {
+  test("secrets: generated apps mount every one, a compose.yaml names its own", () => {
     const y = overrideYaml({ ...meta, kind: "image", secrets: ["DB_PASS", "tls.key"] }, release);
     expect(y).toMatch(/"web":\n(.*\n)*?    secrets:\n      - "DB_PASS"\n      - "tls.key"/);
     expect(y).toContain('secrets:\n  "DB_PASS":\n    file: "./.secrets/DB_PASS"\n  "tls.key":\n    file: "./.secrets/tls.key"');
     expect(overrideYaml({ ...meta, secrets: ["DB_PASS"] }, release)).not.toContain("secrets:");
     const config = {
-      secrets: { db: { file: "/opt/landfall/sites/blog/releases/1/.secrets/DB_PASS" }, other: { file: "/x/y" } },
+      secrets: { db: { file: "/opt/landfall/apps/blog/releases/1/.secrets/DB_PASS" }, other: { file: "/x/y" } },
       services: { web: { secrets: [{ source: "db", target: "db" }] }, worker: { secrets: ["db"] }, cache: { secrets: ["other"] }, x: {} },
     };
     expect(secretUsers(config, ["DB_PASS"])).toEqual(["web", "worker"]);
@@ -203,9 +203,9 @@ describe("templates", () => {
     expect(secretUsers(undefined, ["DB_PASS"])).toEqual([]);
   });
 
-  test("site domains: the main service's plus each service's own", () => {
+  test("app domains: the main service's plus each service's own", () => {
     expect(mainService(release)?.name).toBe("web");
-    expect(siteDomains(meta)).toEqual(["a.com", "www.a.com", "admin.a.com"]);
+    expect(appDomains(meta)).toEqual(["a.com", "www.a.com", "admin.a.com"]);
     expect(ruleHosts('Host(`a.x`) || Host(`B.x`, "c.x") && PathPrefix(`/`)')).toEqual(["a.x", "b.x", "c.x"]);
   });
 
@@ -236,7 +236,7 @@ describe("templates", () => {
   });
 
   test("analyze reads x-landfall and refuses unsafe setups", () => {
-    const dir = "/opt/landfall/sites/blog/releases/1";
+    const dir = "/opt/landfall/apps/blog/releases/1";
     const ok = analyze(
       {
         services: {
@@ -269,7 +269,7 @@ describe("templates", () => {
   });
 
   test("routes and private ports in x-landfall", () => {
-    const dir = "/opt/landfall/sites/blog/releases/1";
+    const dir = "/opt/landfall/apps/blog/releases/1";
     const a = analyze(
       {
         services: {
@@ -329,19 +329,19 @@ describe("templates", () => {
   test("route labels and override: a router per port, published ports reset", () => {
     const svc = { name: "web", networks: ["default"], build: true, port: 3000, routes: [{ port: 3001, subdomain: "admin" }], unpublish: true };
     const rel: Release = { id: "1", at: "", services: [svc] };
-    const m: SiteMeta = { ...meta, domains: ["a.com"], current: "1", releases: [rel] };
+    const m: AppMeta = { ...meta, domains: ["a.com"], current: "1", releases: [rel] };
     const y = overrideYaml(m, rel);
     expect(y).toContain("ports: !reset []");
     expect(y).toContain('"traefik.http.routers.blog_web.rule": "Host(`a.com`)"');
     expect(y).toContain('"traefik.http.routers.blog_web_3001.rule": "Host(`admin.a.com`)"');
     expect(y).toContain('"traefik.http.services.blog_web_3001.loadbalancer.server.port": "3001"');
-    expect(siteDomains(m)).toEqual(["a.com", "admin.a.com"]);
-    // site.json from before routes reads as it did
-    expect(siteDomains(meta)).toEqual(["a.com", "www.a.com", "admin.a.com"]);
+    expect(appDomains(m)).toEqual(["a.com", "admin.a.com"]);
+    // app.json from before routes reads as it did
+    expect(appDomains(meta)).toEqual(["a.com", "www.a.com", "admin.a.com"]);
   });
 
   test("auto mode routes a plain compose file's HTTP ports", () => {
-    const dir = "/opt/landfall/sites/blog/releases/1";
+    const dir = "/opt/landfall/apps/blog/releases/1";
     const config = {
       services: {
         web: {
@@ -370,14 +370,14 @@ describe("templates", () => {
     ).toBeUndefined();
   });
 
-  test("auto mode: a database UI never wins the site's domains, a real tie is said", () => {
+  test("auto mode: a database UI never wins the app's domains, a real tie is said", () => {
     const svc = (image: string, port: number) => ({ image, ports: [{ target: port, published: String(port) }] });
     const a = analyze({ services: { adminer: svc("adminer:4", 8080), web: svc("ghcr.io/me/web", 3000) } }, "/x", undefined, { auto: true });
     expect(a.services.find((s) => s.name === "web")?.port).toBe(3000);
     expect(a.notes.join()).not.toMatch(/first by name/);
     const b = analyze({ services: { api: svc("me/api", 3000), web: svc("me/web", 3000) } }, "/x", undefined, { auto: true });
     expect(b.services.find((s) => s.name === "api")?.port).toBe(3000);
-    expect(b.notes.join()).toMatch(/api serves the site's domains \(first by name of api, web\)/);
+    expect(b.notes.join()).toMatch(/api serves the app's domains \(first by name of api, web\)/);
   });
 
   test("local compose file: variables and short ports as docker compose config has them", () => {
@@ -436,8 +436,8 @@ describe("templates", () => {
     const labels = {
       "traefik.http.routers.dash.rule": "Host(`dashboard.example.dev`)",
       "traefik.http.routers.dash.service": "api@internal",
-      "traefik.http.routers.site.rule": "Host(`example.dev`)",
-      "traefik.http.routers.site.service": "site",
+      "traefik.http.routers.app.rule": "Host(`example.dev`)",
+      "traefik.http.routers.app.service": "app",
     };
     expect(dashboardHosts(labels)).toEqual(["dashboard.example.dev"]);
     expect(hasDashboardTunnel(labels)).toBe(false);
@@ -485,11 +485,11 @@ describe("templates", () => {
     expect(host).toContain("image: traefik:v3.5");
     expect(host).not.toContain("ports:");
     expect(host).not.toContain("networks:");
-    // still reaches sites by their IP on the web network
+    // still reaches apps by their IP on the web network
     expect(host).toContain("--providers.docker.network=web");
   });
 
-  test("traefik refuses hosts no site serves", () => {
+  test("traefik refuses hosts no app serves", () => {
     const y = traefikCompose({ image: "traefik:v3", staging: false });
     expect(y).toContain("./dynamic:/etc/traefik/dynamic:ro");
     expect(y).toContain("--providers.file.directory=/etc/traefik/dynamic");
@@ -550,7 +550,7 @@ describe("compose edge cases", () => {
 
   test("findRoute finds a service whatever its case", () => {
     const r: Release = { id: "1", at: "", services: [{ name: "API", networks: ["default"], port: 3000 }] };
-    const m: SiteMeta = { name: "s", kind: "compose", domains: ["a.com"], current: "1", releases: [r], createdAt: "", updatedAt: "" };
+    const m: AppMeta = { name: "s", kind: "compose", domains: ["a.com"], current: "1", releases: [r], createdAt: "", updatedAt: "" };
     expect(findRoute(m, "API")).toMatchObject({ key: "API:3000" });
     expect(findRoute(m, "api:3000")).toMatchObject({ key: "API:3000" });
   });

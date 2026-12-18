@@ -2,9 +2,9 @@ import { X509Certificate } from "node:crypto";
 import https from "node:https";
 import type { Server } from "../lib/config";
 import { covers } from "../lib/domain-match";
-import { SITE_LINES } from "../site/meta";
+import { APP_LINES } from "../app/meta";
 import { REDIRECTS_LINE, redirectsOf } from "./server-redirects";
-import { hostSites } from "./traffic";
+import { hostApps } from "./traffic";
 import { rootLogin } from "../ssh/privilege";
 import { runScript } from "../ssh/ssh";
 import { PROXY_PRELUDE } from "../ssh/templates";
@@ -16,7 +16,7 @@ import { PROXY_PRELUDE } from "../ssh/templates";
  */
 const CERTS = (secs: number) => String.raw`
 ${PROXY_PRELUDE}
-${SITE_LINES}
+${APP_LINES}
 ${REDIRECTS_LINE}
 readf() { cat "$1" 2>/dev/null || sudo -n cat "$1" 2>/dev/null; }
 for d in $(docker inspect -f '{{range .Mounts}}{{.Source}} {{end}}' "$P"); do
@@ -71,10 +71,10 @@ export interface Certs {
   certs: Cert[];
   errors: CertError[];
   /**
-   * Each site domain, then each server redirect's host (`redirect`: where it points),
+   * Each app domain, then each server redirect's host (`redirect`: where it points),
    * with the certificate that covers it (by expiry, latest first) and its last error.
    */
-  domains: { domain: string; site?: string; redirect?: string; cert?: Cert; error?: CertError }[];
+  domains: { domain: string; app?: string; redirect?: string; cert?: Cert; error?: CertError }[];
 }
 
 const ANSI = /\x1b\[[0-9;]*m/g;
@@ -137,14 +137,14 @@ export function parseCerts(out: string, now = new Date()): Certs {
     }
   }
   r.certs.sort((a, b) => (a.domains[0] ?? "").localeCompare(b.domains[0] ?? "") || b.days - a.days);
-  const sites = hostSites(out);
-  // Server redirects (lf redirect add) get certificates too: their hosts belong to no site.
-  const redirects = redirectsOf(out).list.filter((x) => !sites.has(x.host));
+  const apps = hostApps(out);
+  // Server redirects (lf redirect add) get certificates too: their hosts belong to no app.
+  const redirects = redirectsOf(out).list.filter((x) => !apps.has(x.host));
   const rows = [
-    ...[...sites]
+    ...[...apps]
       .filter(([d]) => !d.startsWith("*."))
-      .map(([domain, site]) => ({ domain, site }))
-      .sort((a, b) => a.site.localeCompare(b.site) || a.domain.localeCompare(b.domain)),
+      .map(([domain, app]) => ({ domain, app }))
+      .sort((a, b) => a.app.localeCompare(b.app) || a.domain.localeCompare(b.domain)),
     ...redirects.map((x) => ({ domain: x.host, redirect: x.to })).sort((a, b) => a.domain.localeCompare(b.domain)),
   ];
   r.domains = rows.map((row) => {
@@ -166,7 +166,7 @@ export async function certs(s: Server, secs = 7 * 86400): Promise<Certs> {
 
 export interface Check {
   domain: string;
-  site?: string;
+  app?: string;
   /** For a group (-s a,b): the server it was sent to. */
   server?: string;
   ok: boolean;
@@ -181,7 +181,7 @@ export interface Check {
 export const CERT_DAYS_BAD = 7;
 
 /**
- * One HTTPS request from this machine, the way a visitor sees the site: status, time to the response,
+ * One HTTPS request from this machine, the way a visitor sees the app: status, time to the response,
  * and the certificate served. `resolve` connects to that address (ip or ip:port) instead of DNS.
  */
 export function checkUrl(domain: string, o: { resolve?: string; timeout?: number } = {}): Promise<Check> {

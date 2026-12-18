@@ -5,12 +5,12 @@ import type { Field, Values } from "../../ui/dialog";
 export const knownGroups = () => S.state.groups ?? [];
 
 /**
- * Where a change to server n's site goes: when the site is part of a group, a choice between every server
+ * Where a change to server n's app goes: when the app is part of a group, a choice between every server
  * (lf <cmd> -s a,b) and n only, which leaves the servers different. Else n, with no field. `start` picks the
- * preselected one: every server for a change the group should share, n only for one that takes the site away.
+ * preselected one: every server for a change the group should share, n only for one that takes the app away.
  */
-export function whereChoice(site: string, n: string, start: "all" | "one" = "all"): { fields: Field[]; sv: (v: Values) => string[] } {
-  const g = knownGroups().find((x) => x.site === site && x.servers.includes(n));
+export function whereChoice(app: string, n: string, start: "all" | "one" = "all"): { fields: Field[]; sv: (v: Values) => string[] } {
+  const g = knownGroups().find((x) => x.app === app && x.servers.includes(n));
   if (!g) return { fields: [], sv: () => sv(n) };
   return {
     fields: [
@@ -25,7 +25,7 @@ export function whereChoice(site: string, n: string, start: "all" | "one" = "all
         ],
       },
     ],
-    // A hidden field (an adopted site's Delete) leaves where unset: that server only.
+    // A hidden field (an adopted app's Delete) leaves where unset: that server only.
     sv: (v) => (v.where === "all" ? ["-s", g.servers.join(",")] : sv(n)),
   };
 }

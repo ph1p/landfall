@@ -7,7 +7,7 @@ import { size } from "../shared";
 export function rebootDlg(n: string) {
   confirmDlg({
     title: `Reboot ${n}?`,
-    text: "Its sites are offline for a minute or two. Waits until it is back and checks its containers run again.",
+    text: "Its apps are offline for a minute or two. Waits until it is back and checks its containers run again.",
     ok: "Reboot",
     danger: true,
     onOk: () => run(["reboot", ...sv(n), "-y"], { server: n }),
@@ -84,7 +84,7 @@ export function addSwapDlg(n: string, i: SystemInfo) {
 export function logLimitDlg(n: string, d: NonNullable<SystemInfo["docker"]>) {
   dialog({
     title: `Docker log limit on ${n}`,
-    text: "Caps the log Docker keeps per container. It applies to containers created afterwards: redeploy or restart sites to apply it to them.",
+    text: "Caps the log Docker keeps per container. It applies to containers created afterwards: redeploy or restart apps to apply it to them.",
     fields: [
       {
         row: [
@@ -107,7 +107,7 @@ export function logLimitDlg(n: string, d: NonNullable<SystemInfo["docker"]>) {
           },
         ],
       },
-      { name: "restart", type: "check", label: "Restart Docker now", hint: "Sites go down for a moment. Otherwise it applies on Docker's next start." },
+      { name: "restart", type: "check", label: "Restart Docker now", hint: "Apps go down for a moment. Otherwise it applies on Docker's next start." },
     ],
     ok: "Save",
     onOk: (v) => {

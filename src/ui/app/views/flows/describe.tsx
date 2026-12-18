@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { plural } from "../../lib/store";
 import type { Detected, ExposureCheck, GitInfo } from "../../lib/types";
 import { Badge, cx } from "../../ui/kit";
-import { DEPLOY_HOOKS } from "../../../../core/site/hook-names";
+import { DEPLOY_HOOKS } from "../../../../core/app/hook-names";
 import { HookList } from "../hooks";
 
 /** What landfall found in a folder and how it deploys it. */

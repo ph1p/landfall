@@ -53,14 +53,14 @@ export function tenantInvite({ user, host, port, domains, rights }: Invite): str
   const key = "~/.ssh/id_ed25519";
   const w = Math.max(...domains.map((d) => d.length));
   const record = IP.test(host) ? `${host.includes(":") ? "AAAA" : "A"}  ${host}` : `the same address as ${host}`;
-  const site = domains.find((d) => d.startsWith("*."))?.replace("*", "www") ?? domains[0];
+  const app = domains.find((d) => d.startsWith("*."))?.replace("*", "www") ?? domains[0];
   const notes = [
     rights?.ports?.length &&
       `Open ports: ${rights.ports.join(", ")}. Your Docker publishes on 127.0.0.1 unless a port says otherwise: write 0.0.0.0:PORT:PORT in compose.`,
     rights?.cron === false && "Cron is off for you: lf autodeploy and scheduled volume backups do not work.",
   ].filter(Boolean);
   return [
-    `Your login on ${host} as ${user}. You get your own Docker, sites and Traefik for ${domains.join(", ")}.`,
+    `Your login on ${host} as ${user}. You get your own Docker, apps and Traefik for ${domains.join(", ")}.`,
     "",
     "1. Install lf (Node 22.4 or newer)",
     "",
@@ -90,10 +90,10 @@ export function tenantInvite({ user, host, port, domains, rights }: Invite): str
     "",
     "5. Deploy, from a project folder",
     "",
-    `   lf deploy -s ${user} -d ${site}`,
+    `   lf deploy -s ${user} -d ${app}`,
     "",
     ...(notes.length ? [...notes, ""] : []),
-    `lf ls -s ${user} lists your sites, lf ui opens the web UI. Docs: https://ph1p.github.io/landfall/tenants`,
+    `lf ls -s ${user} lists your apps, lf ui opens the web UI. Docs: https://ph1p.github.io/landfall/tenants`,
   ].join("\n");
 }
 

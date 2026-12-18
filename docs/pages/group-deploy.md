@@ -12,7 +12,7 @@ lf deploy -s vps1,vps2
 
 What happens, in order:
 
-1. landfall checks that every server is set up, and locks the site on each of them.
+1. landfall checks that every server is set up, and locks the app on each of them.
 2. It uploads the files and prepares the release on the primary, and checks it there: the compose file, pins, volumes, domains, certificates.
    Only then does it upload to the other servers. The release id is the same on all of them.
 3. It builds once: on your machine with `--build-local`, else on the primary.
@@ -28,8 +28,8 @@ sequence deploy "lf deploy -s vps1,vps2" {
   actor you "lf deploy" [purple]
   participant vps1 "vps1 (primary)" [blue]
   participant vps2 "vps2" [blue]
-  you -> vps1: check setup, lock the site
-  you -> vps2: check setup, lock the site
+  you -> vps1: check setup, lock the app
+  you -> vps2: check setup, lock the app
   you -> vps1: upload, prepare, check
   note vps1: compose file, pins, volumes, domains, certificates
   you -> vps2: upload the same release
@@ -57,7 +57,7 @@ sequence deploy "lf deploy -s vps1,vps2" {
 
 ## What a group deploy refuses
 
-Each server keeps its own volumes. A site whose data lives on the server would get a different copy on each one.
+Each server keeps its own volumes. An app whose data lives on the server would get a different copy on each one.
 So a group deploy refuses:
 
 - a named volume, unless you mark it as fine to start empty on each server, or its service runs on the primary only;
@@ -108,7 +108,7 @@ services:
 - It runs once: no `deploy.replicas`, `lf scale` or autoscale above 1. It cannot be routed.
 - `lf tunnel` and `lf volume` reach it on the primary.
 - Its volumes stay on the server it ran on. A deploy with another primary asks first: the service starts there without its data. Without a terminal it refuses, and `-y` does not answer it.
-- `lf sites info` lists it under its server.
+- `lf apps info` lists it under its server.
 - Only the private network should reach these ports. Keep them closed in your cloud firewall.
 
 ## Deploy to part of a group
@@ -155,7 +155,7 @@ lf traefik behind 10.0.0.0/16 -s vps1
 lf traefik behind 10.0.0.0/16 -s vps2
 ```
 
-- With a load balancer that ends TLS, mark the services `tls: lb` in `x-landfall` ([Compose sites](compose.md#tls-at-a-load-balancer)).
+- With a load balancer that ends TLS, mark the services `tls: lb` in `x-landfall` ([Compose apps](compose.md#tls-at-a-load-balancer)).
   Behind a load balancer, a routed service without `tls: lb` still gets its own certificate, so the deploy refuses it too.
-- `lf sites info` shows the group's `tls`: `dns` or `lb` when every server uses it, else `http`.
+- `lf apps info` shows the group's `tls`: `dns` or `lb` when every server uses it, else `http`.
 - See [Traefik: Certificates](traefik.md#certificates).

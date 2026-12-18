@@ -1,12 +1,12 @@
 // A deploy's .env on each server: what the deploy sets, and what the project wants that the server lacks.
-import { askable, missingVars, wantedVars } from "../../../core/site/env-vars";
-import { dotenvLines, localEnv, mergeEnv, parseEnvPairs } from "../../../core/site/dotenv";
-import { type SiteKind } from "../../../core/site/meta";
+import { askable, missingVars, wantedVars } from "../../../core/app/env-vars";
+import { dotenvLines, localEnv, mergeEnv, parseEnvPairs } from "../../../core/app/dotenv";
+import { type AppKind } from "../../../core/app/meta";
 import { askSecret, c, fail, info, interactive } from "../../../core/lib/term";
 
 type EnvPlan = {
   name: string;
-  kind: SiteKind;
+  kind: AppKind;
   /** The project folder the compose files and the local .env are read from. */
   root: string;
   /** The compose files the release runs, for the ${NAME:?} they want. */

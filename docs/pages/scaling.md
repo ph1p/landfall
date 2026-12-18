@@ -1,9 +1,9 @@
 # Scaling and load balancing
 
 Every feature on this page is opt-in.
-A site that uses none of these keys or commands deploys as before: one container per service, recreated on each deploy.
+An app that uses none of these keys or commands deploys as before: one container per service, recreated on each deploy.
 
-All keys go into a service's `x-landfall` in compose.yaml ([Compose sites](compose.md)).
+All keys go into a service's `x-landfall` in compose.yaml ([Compose apps](compose.md)).
 
 ## Replicas
 
@@ -34,7 +34,7 @@ lf scale blog web=default
 - It stays for later deploys and rollbacks. `lf undo` reverts it.
 - A count of 0 stops the service. Its data stays.
 - A service with `container_name` or published ports (`x-landfall.publish`) runs only once. landfall refuses more.
-- `lf scale --json` prints `{site, services}`: each service with `replicas`, `source` (`lf scale`, `compose.yaml` or `default`), `update`, and `weight` and `split` when it is in a traffic split.
+- `lf scale --json` prints `{app, services}`: each service with `replicas`, `source` (`lf scale`, `compose.yaml` or `default`), `update`, and `weight` and `split` when it is in a traffic split.
 
 ## Rolling deploys
 
@@ -117,11 +117,11 @@ lf weight blog stable=0 canary=100
 - Weights are 0 to 1000. A service gets its weight divided by the sum. At least one weight must be above 0.
 - `lf weight` changes only Traefik's routing: no container restarts. `lf undo` reverts it.
 - The split is a file in `/opt/landfall/traefik/dynamic`, read by Traefik's file provider.
-  It needs landfall's own Traefik (`lf traefik setup`). `lf eject` refuses a site with a split.
+  It needs landfall's own Traefik (`lf traefik setup`). `lf eject` refuses an app with a split.
 - `sticky` keeps a client on one side of the split. Traefik skips an unhealthy side only when every side has a `healthcheck`.
 - The services share one router, the one of the first service by name. Its `allow`, middlewares and login apply to the whole split.
   Another service in the split may leave out `allow`, `ratelimit`, `headers`, `compress` and `retry`, or set them to the same values. Different values are an error.
-- `lf auth <site> --route <service>` with any service of the split sets the login of the shared router.
+- `lf auth <app> --route <service>` with any service of the split sets the login of the shared router.
 
 ### Force a variant
 
@@ -172,10 +172,10 @@ matchr --> b: always
 
 - A request matches when it has the cookie or the header with that value. Names have letters, digits, `-` and `_`. Values may also have dots.
 - `match` needs `weight` on the same service. With `weight: 0` only matching requests reach it: a preview for testers before any visitor sees it.
-- It is an extra Traefik router (`<site>_<service>-match`). Its rule is longer, so Traefik tries it before the split's router.
+- It is an extra Traefik router (`<app>_<service>-match`). Its rule is longer, so Traefik tries it before the split's router.
 - It uses the split's middlewares: `allow`, the login and the others still apply. A cookie never skips the login.
 - Your app sets the cookie, for example on an opt-in page. landfall only reads it.
-- `lf weight <site>` shows each service's `match`.
+- `lf weight <app>` shows each service's `match`.
 
 ### Compare the variants
 
@@ -208,7 +208,7 @@ The pieces above make a simple A/B test.
 2. Add `sticky: true` to both services, so each visitor stays on one side.
 3. Tell each side which one it is, for example with `environment: { VARIANT: b }`, and send that to your analytics.
 4. Give your team `match` to see either side on purpose.
-5. Watch errors and response times with `lf weight <site> --stats`.
+5. Watch errors and response times with `lf weight <app> --stats`.
 6. Pick the winner: `lf weight blog a=0 b=100`, then deploy it as the only service.
 
 landfall splits traffic by chance and counts requests. It does not target users or measure conversions. Use a feature flag service or your analytics for that.
@@ -249,26 +249,26 @@ add -> log
 rm -> log
 ```
 
-- A crontab line runs `/opt/landfall/sites/<site>/autoscale.sh` every minute. Nothing else runs on the server.
+- A crontab line runs `/opt/landfall/apps/<app>/autoscale.sh` every minute. Nothing else runs on the server.
 - The script measures the service's containers with `docker stats`: three samples, averaged.
 - It adds containers when they use more than 110% of the target. It adds enough to bring each one back to the target.
 - It removes one container when one fewer would still use less than 90% of the target. It waits 5 minutes after a change before it removes one.
 - It never goes below the minimum or above the maximum.
-- It changes the count with `docker compose up --scale`, the way `lf scale` does. The count goes into `site.json` and the release's `compose.override.yaml`.
+- It changes the count with `docker compose up --scale`, the way `lf scale` does. The count goes into `app.json` and the release's `compose.override.yaml`.
 - Deploys, rollbacks and `docker compose up -d` on the server keep the last count.
-- It skips a run while a deploy or change of the site runs, and leaves a stopped site stopped.
-- Each change goes into `/opt/landfall/sites/<site>/autoscale.log`. `lf autoscale <site>` shows its end.
+- It skips a run while a deploy or change of the app runs, and leaves a stopped app stopped.
+- Each change goes into `/opt/landfall/apps/<app>/autoscale.log`. `lf autoscale <app>` shows its end.
 - Turning it on or off, and changing a range, are undoable with `lf undo`. The script's own changes are not journaled.
 - `lf scale` refuses a service that autoscales. Change its range with `lf autoscale` instead.
-- The script reads `site.json` with jq. `lf autoscale` installs jq when the server has none.
-- `lf autoscale --json` prints `{site, services, cron, log}`: each service with `min`, `max`, `cpu` and `replicas`.
-- On a group of servers, `lf autoscale <site>` shows the rules once, each server's count and the total. `--json` reads the primary. `-s <server>` shows one server's log. See [Several servers](multi-server.md).
+- The script reads `app.json` with jq. `lf autoscale` installs jq when the server has none.
+- `lf autoscale --json` prints `{app, services, cron, log}`: each service with `min`, `max`, `cpu` and `replicas`.
+- On a group of servers, `lf autoscale <app>` shows the rules once, each server's count and the total. `--json` reads the primary. `-s <server>` shows one server's log. See [Several servers](multi-server.md).
 
 ## Limits
 
 - A traffic split, `match` and `--stats` need landfall's own Traefik (`lf traefik setup`). `match` needs Traefik v3.
 
-- `lf restart <site> <service>` restarts every container of the service at once.
+- `lf restart <app> <service>` restarts every container of the service at once.
 - `lf tunnel` reaches one container of a service.
 - Autoscaling measures only CPU. It scales one server's containers; it adds no servers.
 - An auto-deploy (`lf autodeploy`) starts the count it had when its script was written. The next autoscale run corrects it.

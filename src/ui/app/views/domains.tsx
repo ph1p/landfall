@@ -1,5 +1,5 @@
 import { S, plural, tilde } from "../lib/store";
-import type { Detected, Dns, Overview, SiteStatus } from "../lib/types";
+import type { Detected, Dns, Overview, AppStatus } from "../lib/types";
 import { fetchInto, go, refreshState } from "../lib/api";
 import { run, ifOk } from "../lib/jobs";
 import { copy, toast } from "../ui/toast";
@@ -11,34 +11,34 @@ import { buildForm } from "./flows/build-form";
 import { mainDomain } from "./flows/server-dialogs";
 import { Copy } from "lucide-react";
 import { expandHost, redirectHosts } from "../../../core/traefik/redirects";
-import { DEPLOY_HOOKS } from "../../../core/site/hook-names";
+import { DEPLOY_HOOKS } from "../../../core/app/hook-names";
 import { hookChoice } from "./hooks";
 import { whereChoice } from "./group/where";
 import { EnvTable, NO_ENV_CHANGE, type EnvChange } from "./env";
 
 // ---- domains & login ---------------------------------------------------------
 
-/** What answers a host now, other than `site`: another site, or a server redirect. */
-const servedByOther = (n: string, site: string, d: string): string | undefined => {
+/** What answers a host now, other than `app`: another app, or a server redirect. */
+const servedByOther = (n: string, app: string, d: string): string | undefined => {
   const o = S.overview[n]?.data;
   return (
-    o?.sites.find((s) => s.meta.name !== site && s.domains.includes(d))?.meta.name ??
+    o?.apps.find((s) => s.meta.name !== app && s.domains.includes(d))?.meta.name ??
     (o?.redirects.list.some((r) => r.host === d) ? "A server redirect" : undefined)
   );
 };
 
 /**
- * Everything about a site in one form: its domains, login, environment and, deployed from here, how it builds.
+ * Everything about an app in one form: its domains, login, environment and, deployed from here, how it builds.
  * Each section that changed runs its own lf command, one after the other; a build change redeploys.
  */
-export function siteSettings(n: string, site: SiteStatus) {
-  const m = site.meta;
+export function appSettings(n: string, app: AppStatus) {
+  const m = app.meta;
   const proj = m.adopted ? undefined : (S.state.projects ?? []).find((p) => p.server === n && p.name === m.name);
-  if (!proj) return settingsDialog(n, site);
+  if (!proj) return settingsDialog(n, app);
   delete S.det[proj.path];
   browse(proj.path).then(
-    (x) => settingsDialog(n, site, proj.path, x.detected, proj.environment),
-    () => settingsDialog(n, site),
+    (x) => settingsDialog(n, app, proj.path, x.detected, proj.environment),
+    () => settingsDialog(n, app),
   );
 }
 
@@ -49,8 +49,8 @@ const defaults = (specs: Spec[]): Values =>
     ...specs.map((x) => ("fields" in x ? defaults(x.fields) : "row" in x ? defaults(x.row) : { [x.name]: x.value ?? (x.type === "check" ? false : "") })),
   );
 
-function settingsDialog(n: string, site: SiteStatus, path?: string, det?: Detected, environment?: string) {
-  const { meta: m, main: svc } = site;
+function settingsDialog(n: string, app: AppStatus, path?: string, det?: Detected, environment?: string) {
+  const { meta: m, main: svc } = app;
   const name = m.name;
   const managed = !m.adopted;
   const main = mainDomain(n);
@@ -117,7 +117,7 @@ function settingsDialog(n: string, site: SiteStatus, path?: string, det?: Detect
               const bad = words(x).find((d) => !domainOk(d) && !/^[a-z0-9-]+$/i.test(d));
               if (bad) return `Not a domain: ${bad}`;
               const both = redirectHosts(words(x), first).find((d) => next.includes(d));
-              if (both) return `${both} is a domain of the site: take it out there to redirect it`;
+              if (both) return `${both} is a domain of the app: take it out there to redirect it`;
               if (words(x).length && !first) return "Redirects need a domain to point at";
             },
           },
@@ -126,7 +126,7 @@ function settingsDialog(n: string, site: SiteStatus, path?: string, det?: Detect
             label: "No domain: reach it through a tunnel only",
             type: "check",
             value: !m.domains.length,
-            hint: "Nothing is served on the internet; the site keeps running. Open via tunnel reaches it.",
+            hint: "Nothing is served on the internet; the app keeps running. Open via tunnel reaches it.",
           },
           main &&
             !m.domains.includes(main) && {
@@ -153,9 +153,9 @@ function settingsDialog(n: string, site: SiteStatus, path?: string, det?: Detect
         when: served,
         note: users.length
           ? `Visitors log in as ${users.join(", ")}. A new password for an existing user changes theirs.`
-          : "Optional: visitors log in (HTTP basic auth) before they see the site.",
+          : "Optional: visitors log in (HTTP basic auth) before they see the app.",
         fields: [
-          { name: "off", label: "Remove the login: the site is public again", type: "check", value: false, when: () => users.length },
+          { name: "off", label: "Remove the login: the app is public again", type: "check", value: false, when: () => users.length },
           {
             row: [
               {
@@ -179,14 +179,14 @@ function settingsDialog(n: string, site: SiteStatus, path?: string, det?: Detect
       },
       managed && {
         legend: "Environment",
-        note: `The site's .env on the server. Saving runs lf env ${name}, which recreates the services whose variables changed.`,
+        note: `The app's .env on the server. Saving runs lf env ${name}, which recreates the services whose variables changed.`,
         fields: [
           {
             name: "env",
             type: "custom",
             value: NO_ENV_CHANGE,
             check: (x: EnvChange) => x.bad,
-            render: (_: EnvChange, set: (v: EnvChange) => void) => <EnvTable n={n} site={name} onChange={set} />,
+            render: (_: EnvChange, set: (v: EnvChange) => void) => <EnvTable n={n} app={name} onChange={set} />,
           },
         ],
       },
@@ -195,7 +195,7 @@ function settingsDialog(n: string, site: SiteStatus, path?: string, det?: Detect
           legend: "Secrets",
           note:
             (m.kind === "compose"
-              ? "Files in the site's .secrets folder; compose.yaml mounts one with secrets: NAME: file: ./.secrets/NAME."
+              ? "Files in the app's .secrets folder; compose.yaml mounts one with secrets: NAME: file: ./.secrets/NAME."
               : "Files every service reads at /run/secrets/NAME.") +
             ` Values never come back to this page. Saving runs lf secret ${name}, which restarts the services that use a changed one; multi-line files: lf secret --file NAME=path.`,
           fields: [
@@ -204,7 +204,7 @@ function settingsDialog(n: string, site: SiteStatus, path?: string, det?: Detect
               type: "custom",
               value: NO_ENV_CHANGE,
               check: (x: EnvChange) => x.bad,
-              render: (_: EnvChange, set: (v: EnvChange) => void) => <EnvTable n={n} site={name} onChange={set} secrets />,
+              render: (_: EnvChange, set: (v: EnvChange) => void) => <EnvTable n={n} app={name} onChange={set} secrets />,
             },
           ],
         },
@@ -255,7 +255,7 @@ function settingsDialog(n: string, site: SiteStatus, path?: string, det?: Detect
           cwd: path,
         });
       } else if (domains || redirectArgs.length) {
-        // None left: the site keeps running, unrouted.
+        // None left: the app keeps running, unrouted.
         const args = !domains ? [] : domains.length ? domains.flatMap((d) => ["--set", d]) : m.domains.flatMap((d) => ["--rm", d]);
         jobs.push({ argv: ["domains", name, ...at, ...args, ...redirectArgs, "-y"], cwd: path });
       }
@@ -267,13 +267,13 @@ function settingsDialog(n: string, site: SiteStatus, path?: string, det?: Detect
   });
 }
 
-/** Check the sites' and redirects' hosts (DNS and HTTPS): all of them once or when forced, else only hosts added since. Call it from an effect. */
+/** Check the apps' and redirects' hosts (DNS and HTTPS): all of them once or when forced, else only hosts added since. Call it from an effect. */
 export function ensureDns(n: string, o: Overview | undefined, force = false) {
   const slot = S.dns[n];
   if (slot?.loading || !o || (slot?.error && !force)) return;
   const hosts = [
     ...new Set([
-      ...o.sites.flatMap((x) => [...x.domains, ...x.redirects]),
+      ...o.apps.flatMap((x) => [...x.domains, ...x.redirects]),
       ...o.redirects.list.map((r) => r.host),
       ...(o.tenants ?? []).flatMap((t) => t.domains),
     ]),
@@ -290,7 +290,7 @@ export function ensureDns(n: string, o: Overview | undefined, force = false) {
   });
 }
 
-/** A site's domain as a link, with a dot for its DNS and HTTPS check and a copy button; `to`: it redirects there. */
+/** An app's domain as a link, with a dot for its DNS and HTTPS check and a copy button; `to`: it redirects there. */
 export function DomainChip({ n, d, to }: { n: string; d: string; to?: string }) {
   const c = S.dns[n]?.data?.domains.find((x) => x.domain === d);
   const url = `https://${d}`;
@@ -362,9 +362,9 @@ export function forget(n: string) {
 export function uninstall(n: string) {
   dialog({
     title: `Uninstall landfall from ${n}?`,
-    text: "Deletes every site landfall deployed and forgets adopted ones (they keep running), stops landfall's Traefik, reverts what setup changed and deletes /opt/landfall with its journal. Then forgets the server here.\nDocker, packages and firewall rules from lf firewall stay. This cannot be undone.",
+    text: "Deletes every app landfall deployed and forgets adopted ones (they keep running), stops landfall's Traefik, reverts what setup changed and deletes /opt/landfall with its journal. Then forgets the server here.\nDocker, packages and firewall rules from lf firewall stay. This cannot be undone.",
     fields: [
-      { name: "volumes", type: "check", label: "Also delete the sites' named volumes (their data)" },
+      { name: "volumes", type: "check", label: "Also delete the apps' named volumes (their data)" },
       { name: "keep", type: "check", label: "Keep the deploy user, ufw and ssh hardening" },
     ],
     ok: "Uninstall",

@@ -1,17 +1,17 @@
-// lf autodeploy: a cron line runs sites/<name>/autodeploy.sh, which fetches the site's repository, picks the newest
+// lf autodeploy: a cron line runs apps/<name>/autodeploy.sh, which fetches the app's repository, picks the newest
 // branch head or tag its rule allows and deploys it like lf deploy would, with no landfall on the server. The script is
-// generated from site.json here, so every change to the site (deploy, rollback, scale, weight) writes it again.
-import { type AutodeploySetting, currentRelease, type Release, type SiteMeta } from "../site/meta";
-import { COMPOSE_FILES, envComposeFile, OVERRIDE_FILES } from "../site/compose-config";
+// generated from app.json here, so every change to the app (deploy, rollback, scale, weight) writes it again.
+import { type AutodeploySetting, currentRelease, type Release, type AppMeta } from "../app/meta";
+import { COMPOSE_FILES, envComposeFile, OVERRIDE_FILES } from "../app/compose-config";
 import { fail } from "../lib/fail";
 import { safeRemote } from "./git";
-import { hookVars, serverCall, skipper } from "../site/hooks";
+import { hookVars, serverCall, skipper } from "../app/hooks";
 import { shq } from "../lib/quote";
 import { globRe } from "./refs";
 import { CRON_RUNNING, cronChange, cronMinute } from "../server/cron";
-import { dropRelease } from "../site/releases";
-import { cronLockLines, noSite, parseSiteMeta, siteDir, siteLock, UNLOCK_OURS, withSite } from "../site/site";
-import { plainWrite, siteLines, switchJournal } from "../site/switch";
+import { dropRelease } from "../app/releases";
+import { cronLockLines, noApp, parseAppMeta, appDir, appLock, UNLOCK_OURS, withApp } from "../app/app";
+import { plainWrite, appLines, switchJournal } from "../app/switch";
 import { DEFAULT_KEEP, defaults, type Server } from "../lib/config";
 import { ensureTools } from "../ssh/privilege";
 import { fetchLines, gitEnv, parseGitUrl } from "./remote-git";
@@ -20,47 +20,47 @@ import { PRELUDE, type Proxy } from "../ssh/templates";
 import { LATEST_MIGRATION } from "../ssh/migrations";
 import { VERSION } from "../lib/version";
 
-export const autodeployMark = (site: string) => `# landfall autodeploy ${site}:`;
-export const autodeployPath = (site: string) => `${siteDir(site)}/autodeploy.sh`;
-export const autodeployLog = (site: string) => `${siteDir(site)}/autodeploy.log`;
+export const autodeployMark = (app: string) => `# landfall autodeploy ${app}:`;
+export const autodeployPath = (app: string) => `${appDir(app)}/autodeploy.sh`;
+export const autodeployLog = (app: string) => `${appDir(app)}/autodeploy.log`;
 
 const LOG_LINES = 200;
-/** What auto-deploy keeps in the site folder. */
+/** What auto-deploy keeps in the app folder. */
 export const AUTODEPLOY_FILES = ["autodeploy.sh", "autodeploy.sha", "autodeploy.log"];
 
-/** "5m", "1h" as a crontab schedule; the minute of an hourly run is spread by site name. */
-export function cronSchedule(every: string, site: string): string {
+/** "5m", "1h" as a crontab schedule; the minute of an hourly run is spread by app name. */
+export function cronSchedule(every: string, app: string): string {
   const m = /^(\d+)(m|h)$/.exec(every);
   const n = m ? Number(m[1]) : 0;
   if (m?.[2] === "m" && n >= 1 && n <= 59) return n === 1 ? "* * * * *" : `*/${n} * * * *`;
-  if (m?.[2] === "h" && n >= 1 && n <= 23) return `${cronMinute(site)} ${n === 1 ? "*" : `*/${n}`} * * *`;
+  if (m?.[2] === "h" && n >= 1 && n <= 23) return `${cronMinute(app)} ${n === 1 ? "*" : `*/${n}`} * * *`;
   return fail(`--every ${every}: minutes (1m–59m) or hours (1h–23h), e.g. 5m or 1h`);
 }
 
 /** The crontab line that runs the script. */
-export const cronLine = (site: string, every: string) =>
-  `${cronSchedule(every, site)} bash ${autodeployPath(site)} >/dev/null 2>&1 ${autodeployMark(site)} every ${every}`;
+export const cronLine = (app: string, every: string) =>
+  `${cronSchedule(every, app)} bash ${autodeployPath(app)} >/dev/null 2>&1 ${autodeployMark(app)} every ${every}`;
 
 /** Globs as one ERE alternation, for grep -E. */
 const ere = (globs: string[]) => `^(${globs.map((g) => globRe(g).source.slice(1, -1)).join("|")})$`;
 
-/** Why the site cannot deploy itself, or undefined when it can. */
-export function autodeployBlocker(meta: SiteMeta): string | undefined {
+/** Why the app cannot deploy itself, or undefined when it can. */
+export function autodeployBlocker(meta: AppMeta): string | undefined {
   const cur = currentRelease(meta);
   if (meta.adopted) return `${meta.name} is adopted: landfall does not deploy it`;
   if (meta.kind === "static" || meta.kind === "image")
-    return `${meta.name} is a ${meta.kind} site: only sites the server builds (compose, Dockerfile) deploy themselves`;
+    return `${meta.name} is a ${meta.kind} app: only apps the server builds (compose, Dockerfile) deploy themselves`;
   if (!cur) return `${meta.name} has no release`;
   if (!cur.git?.sha) return `release ${cur.id} of ${meta.name} was not deployed from a git commit (lf deploy --git or --ref)`;
   if (!cur.services.some((s) => s.build)) return `${meta.name} builds no image on the server: nothing a commit changes would deploy`;
 }
 
 /**
- * The line that writes autodeploy.sh for meta, when it has auto-deploy; a site that cannot (any more) gets one that says why.
- * One generated file on purpose: most of it is siteLines for this meta, so a static runner beside a data file would still be
- * rewritten by every applySite, as two files instead of one.
+ * The line that writes autodeploy.sh for meta, when it has auto-deploy; an app that cannot (any more) gets one that says why.
+ * One generated file on purpose: most of it is appLines for this meta, so a static runner beside a data file would still be
+ * rewritten by every applyApp, as two files instead of one.
  */
-export function autodeployLines(meta: SiteMeta, proxy: Proxy): string[] {
+export function autodeployLines(meta: AppMeta, proxy: Proxy): string[] {
   if (!meta.autodeploy) return [];
   const why = autodeployBlocker(meta);
   const log = shq(autodeployLog(meta.name));
@@ -77,7 +77,7 @@ export function autodeployLines(meta: SiteMeta, proxy: Proxy): string[] {
 }
 
 /** What the auto release looks like; @@…@@ are filled in by the script. */
-function autoRelease(meta: SiteMeta, cur: Release): Release {
+function autoRelease(meta: AppMeta, cur: Release): Release {
   const a = meta.autodeploy!;
   const tags = !!a.rule.tag?.length;
   return {
@@ -101,20 +101,20 @@ const PER_COMMIT = ["id", "at", "by", "landfall", "git", "run"];
 const shape = (r: Release) => Object.fromEntries(Object.entries(r).filter(([k]) => !PER_COMMIT.includes(k)));
 
 /**
- * sites/<name>/autodeploy.sh for meta as it is now. The deploy lines are siteLines' own, with placeholders the script
+ * apps/<name>/autodeploy.sh for meta as it is now. The deploy lines are appLines' own, with placeholders the script
  * fills in; a commit that changes the compose files, the environment's layer, package.json or .landfall.json is not
  * deployed (those lines assume the services that run now), only logged.
- * The release it deploys over is the one that runs, read from site.json on every run (@@PREV@@, @@BASE@@,
+ * The release it deploys over is the one that runs, read from app.json on every run (@@PREV@@, @@BASE@@,
  * @@PCOMMIT@@): its own releases follow each other without lf writing the script again. A running release whose
  * shape is not meta's current one's stops it, until lf writes the script again.
  */
-export function autodeployScript(meta: SiteMeta, proxy: Proxy): string {
+export function autodeployScript(meta: AppMeta, proxy: Proxy): string {
   // autodeployLines checked autodeployBlocker: a current release from a git commit.
   const a = meta.autodeploy!;
   const cur = currentRelease(meta)!;
   const g = parseGitUrl(a.url);
   const name = meta.name;
-  const dir = siteDir(name);
+  const dir = appDir(name);
   const tags = !!a.rule.tag?.length;
   const globs = (tags ? a.rule.tag : a.rule.branch) ?? [];
   const rel = autoRelease(meta, cur);
@@ -131,21 +131,21 @@ export function autodeployScript(meta: SiteMeta, proxy: Proxy): string {
   const builds = cur.services.filter((s) => s.build).map((s) => s.name.toLowerCase());
 
   // Undo (lf undo): the release that ran before, as it ran, and the auto release gone.
-  const back: SiteMeta = { ...meta, releases: [prev], current: prev.id };
+  const back: AppMeta = { ...meta, releases: [prev], current: prev.id };
   const undo = [
     `[ -d ${shq(dir)} ] || { log ${shq(`${name} was removed since, nothing to put back`)}; exit 0; }`,
     `[ -d ${shq(`${dir}/releases/${prev.id}`)} ] || { log ${shq(`release ${prev.id} of ${name} was removed since, nothing to go back to`)}; exit 0; }`,
-    ...siteLines(back, proxy, {
+    ...appLines(back, proxy, {
       write: plainWrite,
-      json: [`jq ${shq(`.current = "${prev.id}" | .releases |= map(select(.id != "@@ID@@"))`)} site.json | _put site.json`],
+      json: [`jq ${shq(`.current = "${prev.id}" | .releases |= map(select(.id != "@@ID@@"))`)} app.json | _put app.json`],
     }),
     ...dropRelease(meta, rel),
   ].join("\n");
-  const T = siteLines({ ...meta, releases: [rel], current: rel.id }, proxy, {
+  const T = appLines({ ...meta, releases: [rel], current: rel.id }, proxy, {
     build: true,
     pull: true,
     write: plainWrite,
-    json: [`jq --argjson r ${shq(JSON.stringify(rel))} '.releases += [$r] | .current = $r.id | .updatedAt = $r.at' site.json | _put site.json`],
+    json: [`jq --argjson r ${shq(JSON.stringify(rel))} '.releases += [$r] | .current = $r.id | .updatedAt = $r.at' app.json | _put app.json`],
     hooks,
     ...switchJournal(name, `autodeploy ${name} @@REF@@ @@COMMIT@@ release @@ID@@`, shq(undo), true),
   }).join("\n");
@@ -173,7 +173,7 @@ export function autodeployScript(meta: SiteMeta, proxy: Proxy): string {
     `PREV=""`,
     `BASE=""`,
     `PCOMMIT=""`,
-    `LOCK=${shq(siteLock(name))}`,
+    `LOCK=${shq(appLock(name))}`,
     `ID=""`,
     `CAND=""`,
     `REF=""`,
@@ -184,25 +184,25 @@ export function autodeployScript(meta: SiteMeta, proxy: Proxy): string {
     `seen() { printf '%s %s %s %s\\n' "$CAND" "$1" "$(date -u +%FT%TZ)" "$REF" | _put "$D/autodeploy.sha"; }`,
     "cleanup() {",
     `  ${UNLOCK_OURS}`,
-    // A release that never made it into site.json (failed before the switch, or put back): its files and images go.
-    `  if [ -n "$ID" ] && [ -d "$D/releases/$ID" ] && ! jq -e --arg id "$ID" 'any(.releases[]; .id == $id)' "$D/site.json" >/dev/null 2>&1; then`,
+    // A release that never made it into app.json (failed before the switch, or put back): its files and images go.
+    `  if [ -n "$ID" ] && [ -d "$D/releases/$ID" ] && ! jq -e --arg id "$ID" 'any(.releases[]; .id == $id)' "$D/app.json" >/dev/null 2>&1; then`,
     `    rmf "$D/releases/$ID"`,
     ...builds.map((b) => `    docker image rm "$NAME-${b}:$ID" >/dev/null 2>&1 || true`),
     "  fi",
     "}",
     "main() {",
-    // A deploy or change of the site runs: the next run looks again. The script never takes a lock over; lf takes
+    // A deploy or change of the app runs: the next run looks again. The script never takes a lock over; lf takes
     // over one left behind once it is an hour old and its holder is gone.
     ...cronLockLines("autodeploy").map((l) => `  ${l}`),
     "  trap cleanup EXIT",
     `  cd "$D"`,
-    `  [ -f site.json ] && [ -e current ] || { echo "$NAME has no release to follow" >&2; return 1; }`,
+    `  [ -f app.json ] && [ -e current ] || { echo "$NAME has no release to follow" >&2; return 1; }`,
     // The release that runs: meta's current one, or one this script deployed after it (the same shape).
-    `  PREV=$(jq -r '.current // ""' site.json)`,
-    `  BASE=$(jq -r '.current as $c | .releases[] | select(.id == $c) | .git.sha // ""' site.json)`,
-    `  PCOMMIT=$(jq -r '.current as $c | .releases[] | select(.id == $c) | .git.commit // ""' site.json)`,
+    `  PREV=$(jq -r '.current // ""' app.json)`,
+    `  BASE=$(jq -r '.current as $c | .releases[] | select(.id == $c) | .git.sha // ""' app.json)`,
+    `  PCOMMIT=$(jq -r '.current as $c | .releases[] | select(.id == $c) | .git.commit // ""' app.json)`,
     `  if [ -z "$PREV" ] || [ "$(basename "$(readlink current)")" != "$PREV" ] || [ -z "$BASE" ] || [ -z "$PCOMMIT" ] || [[ "$PREV$BASE$PCOMMIT" == *[!A-Za-z0-9._-]* ]] ||`,
-    `    ! jq -e --arg c "$PREV" --argjson s "$SHAPE" ${shq(`any(.releases[]; .id == $c and (del(${PER_COMMIT.map((k) => `.${k}`).join(", ")}) == $s))`)} site.json >/dev/null; then`,
+    `    ! jq -e --arg c "$PREV" --argjson s "$SHAPE" ${shq(`any(.releases[]; .id == $c and (del(${PER_COMMIT.map((k) => `.${k}`).join(", ")}) == $s))`)} app.json >/dev/null; then`,
     `    echo "$NAME changed since autodeploy.sh was written: lf autodeploy -E ${a.env || "<env>"} writes it again" >&2`,
     "    return 1",
     "  fi",
@@ -248,13 +248,13 @@ export function autodeployScript(meta: SiteMeta, proxy: Proxy): string {
     `  for k in ID AT COMMIT SHA REF RUN PREV BASE PCOMMIT; do t=\${t//@@$k@@/"\${!k}"}; done`,
     `  eval "$t"`,
     // Like lf deploy: the newest `keep` (what lf deploy kept), the one that ran before kept for undo.
-    `  old=$(jq -r --arg id "$ID" --arg prev "$PREV" '.releases | sort_by(.id) | reverse | to_entries[] | select(.key >= ${keep} and .value.id != $id and .value.id != $prev) | "\\(.value.id) \\([.value.services[]? | select(.build) | .name | ascii_downcase] | join(" "))"' site.json)`,
+    `  old=$(jq -r --arg id "$ID" --arg prev "$PREV" '.releases | sort_by(.id) | reverse | to_entries[] | select(.key >= ${keep} and .value.id != $id and .value.id != $prev) | "\\(.value.id) \\([.value.services[]? | select(.build) | .name | ascii_downcase] | join(" "))"' app.json)`,
     `  while read -r id svcs; do`,
     `    case "$id" in ""|*[!0-9]*) continue ;; esac`,
     `    log "removing old release $id of $NAME (keeping ${keep})"`,
     `    for s in $svcs; do docker image rm "$NAME-$s:$id" >/dev/null 2>&1 || true; done`,
     `    rmf "releases/$id"`,
-    `    jq --arg id "$id" '.releases |= map(select(.id != $id))' site.json | _put site.json`,
+    `    jq --arg id "$id" '.releases |= map(select(.id != $id))' app.json | _put app.json`,
     `  done <<<"$old"`,
     `  docker image prune -f >/dev/null 2>&1 || true`,
     "  seen deployed",
@@ -272,30 +272,30 @@ export function autodeployScript(meta: SiteMeta, proxy: Proxy): string {
   ].join("\n");
 }
 
-/** The exit code of autodeployNowScript when the server has no such site: the caller says so with noSite. */
-export const NOW_NO_SITE = 120;
+/** The exit code of autodeployNowScript when the server has no such app: the caller says so with noApp. */
+export const NOW_NO_APP = 120;
 
 /** Runs the check once, verbosely: its exit code is the check's. */
-export function autodeployNowScript(site: string): string {
-  const dir = siteDir(site);
+export function autodeployNowScript(app: string): string {
+  const dir = appDir(app);
   return [
-    `[ -f ${shq(`${dir}/site.json`)} ] || exit ${NOW_NO_SITE}`,
-    `[ -f ${shq(autodeployPath(site))} ] || { echo ${shq(`${site} does not deploy itself: turn it on with --every 5m first`)} >&2; exit 1; }`,
-    `exec bash ${shq(autodeployPath(site))} -v`,
+    `[ -f ${shq(`${dir}/app.json`)} ] || exit ${NOW_NO_APP}`,
+    `[ -f ${shq(autodeployPath(app))} ] || { echo ${shq(`${app} does not deploy itself: turn it on with --every 5m first`)} >&2; exit 1; }`,
+    `exec bash ${shq(autodeployPath(app))} -v`,
   ].join("\n");
 }
 
-/** Shell that prints what lf autodeploy shows: autodeploy.sha, the log's tail, the cron line, then site.json. */
-export function autodeployStatusScript(site: string): string {
-  const dir = siteDir(site);
+/** Shell that prints what lf autodeploy shows: autodeploy.sha, the log's tail, the cron line, then app.json. */
+export function autodeployStatusScript(app: string): string {
+  const dir = appDir(app);
   return [
     `cat ${shq(`${dir}/autodeploy.sha`)} 2>/dev/null || true`,
     "echo @@log",
-    `tail -n 50 ${shq(autodeployLog(site))} 2>/dev/null || true`,
+    `tail -n 50 ${shq(autodeployLog(app))} 2>/dev/null || true`,
     "echo @@cron",
-    `crontab -l 2>/dev/null | grep -F ${shq(autodeployMark(site))} || true`,
-    "echo @@site",
-    `cat ${shq(`${dir}/site.json`)} 2>/dev/null || true`,
+    `crontab -l 2>/dev/null | grep -F ${shq(autodeployMark(app))} || true`,
+    "echo @@app",
+    `cat ${shq(`${dir}/app.json`)} 2>/dev/null || true`,
   ].join("\n");
 }
 
@@ -329,15 +329,15 @@ export function parseAutodeployStatus(out: string): AutodeployStatus {
 
 /** What lf autodeploy --json prints and the web UI shows. */
 export interface AutodeployView extends AutodeployStatus, Partial<AutodeploySetting> {
-  site: string;
+  app: string;
   server: string;
   enabled: boolean;
 }
 
-export function autodeployView(site: string, server: string, meta: SiteMeta | undefined, status: AutodeployStatus): AutodeployView {
+export function autodeployView(app: string, server: string, meta: AppMeta | undefined, status: AutodeployStatus): AutodeployView {
   const a = meta?.autodeploy;
   return {
-    site,
+    app,
     server,
     enabled: !!a,
     ...(a && { env: a.env, every: a.every, rule: a.rule, url: safeRemote(a.url), dir: a.dir, keep: a.keep ?? DEFAULT_KEEP }),
@@ -345,17 +345,17 @@ export function autodeployView(site: string, server: string, meta: SiteMeta | un
   };
 }
 
-/** Reads the site's auto-deploy state on the server. */
-export async function readAutodeploy(s: Server, server: string, site: string): Promise<AutodeployView> {
-  // One round trip: the status and site.json together.
-  const { stdout } = await runScript(s, autodeployStatusScript(site), { capture: true });
-  const [status, json = ""] = stdout.split(/^@@site$/m);
-  const meta = parseSiteMeta(s, site, json) ?? (await noSite(s, site));
-  return autodeployView(site, server, meta, parseAutodeployStatus(status));
+/** Reads the app's auto-deploy state on the server. */
+export async function readAutodeploy(s: Server, server: string, app: string): Promise<AutodeployView> {
+  // One round trip: the status and app.json together.
+  const { stdout } = await runScript(s, autodeployStatusScript(app), { capture: true });
+  const [status, json = ""] = stdout.split(/^@@app$/m);
+  const meta = parseAppMeta(s, app, json) ?? (await noApp(s, app));
+  return autodeployView(app, server, meta, parseAutodeployStatus(status));
 }
 
 /**
- * Turns auto-deploy on (build returns a setting) or off (no setting): site.json, autodeploy.sh and the crontab line, one journal entry.
+ * Turns auto-deploy on (build returns a setting) or off (no setting): app.json, autodeploy.sh and the crontab line, one journal entry.
  * `on` says ahead of the lock whether git and jq must be there.
  * Turning it on fetches first, so a repository the server cannot read is refused now, not in the log later.
  */
@@ -363,12 +363,12 @@ export async function setAutodeploy(
   s: Server,
   name: string,
   on: boolean,
-  build: (meta: SiteMeta) => { setting?: AutodeploySetting; what: string } | undefined,
-): Promise<SiteMeta | undefined> {
+  build: (meta: AppMeta) => { setting?: AutodeploySetting; what: string } | undefined,
+): Promise<AppMeta | undefined> {
   // Before the lock: installing may ask for the sudo password.
   if (on) await ensureTools(s, [{ cmd: "git" }, { cmd: "jq" }], "for auto-deploy");
-  // build() sees the site as read under the lock; nothing to change returns undefined.
-  return withSite(s, name, { deployed: "deploy" }, async ({ meta, proxy }) => {
+  // build() sees the app as read under the lock; nothing to change returns undefined.
+  return withApp(s, name, { deployed: "deploy" }, async ({ meta, proxy }) => {
     const had = meta.autodeploy;
     const change = build(meta);
     if (!change) return undefined;
@@ -385,15 +385,15 @@ export async function setAutodeploy(
       s,
       [
         PRELUDE,
-        `cd ${shq(siteDir(name))}`,
+        `cd ${shq(appDir(name))}`,
         ...cron.check,
         ...(g ? [gitEnv(g), ...fetchLines(g), "exec 9>&-"] : []),
-        "u1=$(saved site.json) || exit 1",
+        "u1=$(saved app.json) || exit 1",
         "u2=$(saved autodeploy.sh) || exit 1",
-        writeFileCmd("site.json", JSON.stringify(meta, null, 2) + "\n"),
+        writeFileCmd("app.json", JSON.stringify(meta, null, 2) + "\n"),
         ...(setting ? autodeployLines(meta, proxy) : ["rmf autodeploy.sh"]),
         ...cron.set,
-        // Undo puts back site.json, the script and the crontab line that was there (or none).
+        // Undo puts back app.json, the script and the crontab line that was there (or none).
         `record ${shq(what)} "$u1"${shq("\n")}"$u2"${shq("\n")}${cron.undo}`,
         ...(line ? [`${CRON_RUNNING} || echo 'cron is not running on the server: start it (Alpine: rc-service crond start), or nothing runs' >&2`] : []),
       ].join("\n"),

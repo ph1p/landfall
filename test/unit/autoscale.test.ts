@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { analyze } from "../../src/core/site/analyze";
+import { analyze } from "../../src/core/app/analyze";
 import {
   autoscaleBlocker,
   autoscaleCron,
@@ -14,10 +14,10 @@ import {
   autoscaleView,
   DECIDE,
   withAutoscale,
-} from "../../src/core/site/autoscale";
-import { removeLines } from "../../src/core/site/lifecycle";
-import type { Release, SiteMeta } from "../../src/core/site/meta";
-import { overrideYaml } from "../../src/core/site/override";
+} from "../../src/core/app/autoscale";
+import { removeLines } from "../../src/core/app/lifecycle";
+import type { Release, AppMeta } from "../../src/core/app/meta";
+import { overrideYaml } from "../../src/core/app/override";
 
 const parses = (script: string) => execFileSync("bash", ["-n"], { input: script });
 const release = (config: any): Release => {
@@ -26,9 +26,9 @@ const release = (config: any): Release => {
   return { id: "1", at: "", services: a.services };
 };
 const meta = (
-  m: Partial<SiteMeta> = {},
+  m: Partial<AppMeta> = {},
   config: any = { services: { web: { image: "w", "x-landfall": { port: 3000 } }, db: { image: "postgres" } } },
-): SiteMeta => ({
+): AppMeta => ({
   name: "blog",
   kind: "compose",
   domains: ["a.com"],
@@ -65,13 +65,13 @@ describe("decide", () => {
 });
 
 describe("autoscale.sh", () => {
-  test("parses, runs every minute and skips while the site is locked", () => {
+  test("parses, runs every minute and skips while the app is locked", () => {
     const sh = autoscaleScript("blog");
     parses(sh);
     expect(sh).toContain("set -euo pipefail");
-    expect(sh).toContain(`LOCK='/opt/landfall/sites/.blog.deploying'`);
+    expect(sh).toContain(`LOCK='/opt/landfall/apps/.blog.deploying'`);
     expect(sh).toContain("--no-recreate --scale");
-    expect(autoscaleCron("blog")).toMatch(/^\* \* \* \* \* bash \/opt\/landfall\/sites\/blog\/autoscale\.sh .*# landfall autoscale blog:/);
+    expect(autoscaleCron("blog")).toMatch(/^\* \* \* \* \* bash \/opt\/landfall\/apps\/blog\/autoscale\.sh .*# landfall autoscale blog:/);
     parses(autoscaleNowScript("blog"));
   });
 
@@ -98,11 +98,11 @@ describe("turning it on and off", () => {
     const on = meta({ autoscale: { web: { min: 1, max: 4, cpu: 70 } } });
     const first = autoscaleLines(on, false).join("\n");
     expect(first).toContain("command -v crontab");
-    expect(first).toContain("/opt/landfall/sites/blog/autoscale.sh");
+    expect(first).toContain("/opt/landfall/apps/blog/autoscale.sh");
     expect(first).toContain(autoscaleMark("blog"));
     expect(autoscaleLines(on, true).join("\n")).not.toContain("command -v crontab >/dev/null ||");
     const off = autoscaleLines(meta(), true).join("\n");
-    expect(off).toContain("rmf '/opt/landfall/sites/blog/autoscale.sh'");
+    expect(off).toContain("rmf '/opt/landfall/apps/blog/autoscale.sh'");
     expect(autoscaleLines(meta(), false)).toEqual([]);
     parses(["set -euo pipefail", ...autoscaleLines(on, false), ...autoscaleLines(meta(), true)].join("\n"));
   });
@@ -117,7 +117,7 @@ describe("turning it on and off", () => {
     expect(m.scale).toEqual({ web: 4 });
   });
 
-  test("removing the site removes its crontab line", () => {
+  test("removing the app removes its crontab line", () => {
     const m = meta({ autoscale: { web: { min: 1, max: 4, cpu: 70 } } });
     expect(removeLines(m).join("\n")).toContain(autoscaleMark("blog"));
     expect(removeLines(m, { keepDir: true }).join("\n")).toContain("'autoscale.sh'");
@@ -145,5 +145,5 @@ describe("autoscaleBlocker", () => {
 
 test("autoscaleView lists the rules with their counts, the crontab line and the log", () => {
   const v = autoscaleView(meta({ scale: { web: 3 }, autoscale: { web: { min: 1, max: 4, cpu: 70 } } }), "* * * * * x\n", "a\n\nb\n");
-  expect(v).toEqual({ site: "blog", services: [{ service: "web", min: 1, max: 4, cpu: 70, replicas: 3 }], cron: "* * * * * x", log: ["a", "b"] });
+  expect(v).toEqual({ app: "blog", services: [{ service: "web", min: 1, max: 4, cpu: 70, replicas: 3 }], cron: "* * * * * x", log: ["a", "b"] });
 });

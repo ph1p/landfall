@@ -36,14 +36,14 @@ describe("classify", () => {
 
 describe("check", () => {
   test("reports what the upload sends, a flagged folder once, and nothing the defaults leave out", async () => {
-    const root = join(tmp, "site");
+    const root = join(tmp, "app");
     write(root, {
       "index.html": "<h1>hi</h1>",
       ".claude/settings.local.json": "{}",
       ".claude/notes.md": "",
       "backup.sql": "",
       "ca.pem": "-----BEGIN CERTIFICATE-----",
-      "keys/site.pem": "-----BEGIN PRIVATE KEY-----",
+      "keys/app.pem": "-----BEGIN PRIVATE KEY-----",
       ".env": "SECRET=1",
       ".DS_Store": "",
       "img/.DS_Store": "",
@@ -51,8 +51,8 @@ describe("check", () => {
     });
     const found = (await x.checkFiles(root)).map((f) => `${f.severity} ${f.path}`);
     // .env and .DS_Store are never uploaded (EXCLUDE): only what would really be sent counts.
-    expect(found.sort()).toEqual(["high keys/site.pem", "low app.log", "medium .claude/", "medium backup.sql"]);
-    expect((await x.checkFiles(root, { rules: { exclude: [".claude/", "*.sql"] } })).map((f) => f.path)).toEqual(["app.log", "keys/site.pem"]);
+    expect(found.sort()).toEqual(["high keys/app.pem", "low app.log", "medium .claude/", "medium backup.sql"]);
+    expect((await x.checkFiles(root, { rules: { exclude: [".claude/", "*.sql"] } })).map((f) => f.path)).toEqual(["app.log", "keys/app.pem"]);
   });
 
   test("compose ports: a plain file is unpublished on the server, x-landfall keeps them unless bound to loopback", () => {

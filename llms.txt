@@ -1,14 +1,14 @@
 # landfall
 
-> landfall (`lf`) is a CLI that sets up Linux servers over ssh and deploys sites to them as Docker Compose
+> landfall (`lf`) is a CLI that sets up Linux servers over ssh and deploys apps to them as Docker Compose
 > projects behind Traefik with automatic HTTPS. There is no agent on the server, every change is journaled and can
 > be undone with `lf undo`, and every feature is an `lf` command usable from scripts, CI and AI agents.
 
 Key facts for agents:
 
 - Install with `npm i -g landfall`. Needs Node.js 22.4+, `ssh`, `ssh-copy-id` and `tar`.
-- A server is any ssh target (`-s vps`, `-s user@host`). A site is one Compose project under
-  `/opt/landfall/sites/<name>` on it. `./.landfall.json` stores a folder's site name, server and domains.
+- A server is any ssh target (`-s vps`, `-s user@host`). An app is one Compose project under
+  `/opt/landfall/apps/<name>` on it. `./.landfall.json` stores a folder's app name, server and domains.
 - Without a terminal, `lf` never prompts. A command that would ask fails and says to pass `-y`. `-y` never
   overrides a safety refusal; only `--force` does.
 - Read commands support `--json` on stdout. Progress and errors go to stderr. Exit codes: 0 ok, 1 error, 2 unknown
@@ -20,12 +20,12 @@ Key facts for agents:
 
 ## Docs
 
-- [Scripts, CI and AI agents](docs/pages/automation.md): the non-interactive contract, `--json` commands, secrets, server and site resolution, what cannot be undone, recipes
+- [Scripts, CI and AI agents](docs/pages/automation.md): the non-interactive contract, `--json` commands, secrets, server and app resolution, what cannot be undone, recipes
 - [Reference](docs/pages/reference.md): every command and alias, local and remote files, `.landfall.json` keys, environment variables
 - [Servers](docs/pages/servers.md): `lf setup` for fresh and existing servers, setup flags, registering servers, systems without a package manager
-- [Deploy a site](docs/pages/deploy.md): site kinds, env and secrets, deploying from CI, what gets uploaded, environments, main domains, when a deploy fails
-- [Compose sites](docs/pages/compose.md): `x-landfall` (port, domains, routes, private ports, allowlists), volumes, published ports
-- [Day-to-day](docs/pages/sites.md): logs, env, secrets, domains, logins, tunnels, restart and removal
+- [Deploy an app](docs/pages/deploy.md): app kinds, env and secrets, deploying from CI, what gets uploaded, environments, main domains, when a deploy fails
+- [Compose apps](docs/pages/compose.md): `x-landfall` (port, domains, routes, private ports, allowlists), volumes, published ports
+- [Day-to-day](docs/pages/apps.md): logs, env, secrets, domains, logins, tunnels, restart and removal
 - [Git deploys](docs/pages/git.md): branch and tag rules per environment, `--ref`/`--tag`, `lf promote`, server fetch, `lf ci init`, `lf autodeploy`
 - [Scaling and load balancing](docs/pages/scaling.md): replicas, rolling deploys, load balancer options, traffic split
 - [Lifecycle hooks](docs/pages/hooks.md): shell commands (.landfall.json) or npm scripts (package.json) run around build, deploy, rollback and removal, their environment variables

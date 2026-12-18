@@ -36,7 +36,7 @@ export function diskTips(d: DiskUsage): DiskTip[] {
   const unusedSize = unused.reduce((s, v) => s + v.size, 0);
   if (unusedSize >= 50 * MB)
     tips.push({
-      text: `${plural(unused.length, "volume")} no container mounts hold ${bytes(unusedSize)}. Clean-up deletes only those no site owns. Check the list first: the data is gone for good.`,
+      text: `${plural(unused.length, "volume")} no container mounts hold ${bytes(unusedSize)}. Clean-up deletes only those no app owns. Check the list first: the data is gone for good.`,
       lf: ["prune", "--volumes", "--dry-run"],
       frees: unusedSize,
     });
@@ -53,7 +53,7 @@ export function diskTips(d: DiskUsage): DiskTip[] {
       lf: ["prune", "--logs"],
       frees: d.journald - 100 * MB,
     });
-  for (const s of d.sites)
+  for (const s of d.apps)
     if (s.releases > 2 && s.releasesSize >= 100 * MB)
       tips.push({
         text: `${s.name} keeps ${plural(s.releases, "release")} (${bytes(s.releasesSize)}) for rollback. Keeping 2 is enough to go back once.`,

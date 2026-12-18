@@ -1,7 +1,7 @@
 {
   "name": "landfall",
   "version": "0.29.1",
-  "description": "Set up servers and deploy sites behind Traefik with automatic HTTPS",
+  "description": "Set up servers and deploy apps behind Traefik with automatic HTTPS",
   "keywords": [
     "cli",
     "deploy",
@@ -73,23 +73,23 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "conventional-changelog-conventionalcommits": "^10.4.1",
-    "lucide-react": "^1.91.0",
+    "lucide-react": "^1.94.0",
     "oxfmt": "0.83.0",
     "oxlint": "1.98.0",
-    "playwright-core": "^1.66.0",
+    "playwright-core": "^1.66.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "semantic-release": "^26.0.2",
     "tailwindcss": "^4.3.5",
     "tsdown": "^0.23.10",
     "tsx": "^4.23.16",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.3",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2",
     "web-vitals": "^6.2.3"
   },
   "engines": {
     "node": ">=22.4"
   },
-  "packageManager": "pnpm@12.29.0"
+  "packageManager": "pnpm@12.30.1"
 }

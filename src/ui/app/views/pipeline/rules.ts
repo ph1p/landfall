@@ -106,7 +106,7 @@ export async function rulesEditor(path: string) {
       {
         legend: "Add an environment",
         collapsed: true,
-        note: "A new environment in .landfall.json (lf git track -E <name>). Give it a site name with lf deploy -E <name> -n <site>.",
+        note: "A new environment in .landfall.json (lf git track -E <name>). Give it an app name with lf deploy -E <name> -n <app>.",
         fields: [
           {
             name: "newName",

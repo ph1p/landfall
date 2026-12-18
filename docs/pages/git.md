@@ -15,7 +15,7 @@ Every deploy from a git checkout records where its files came from:
 - the source: the working tree, a clean export (`--ref`, `--tag`), or a CI run (with a link to the run on GitHub Actions or GitLab CI);
 - `origin`'s URL, without credentials.
 
-`lf sites info` and the web UI show it per release.
+`lf apps info` and the web UI show it per release.
 Hooks get the tag as `LANDFALL_TAG`. `LANDFALL_VERSION` stays the commit.
 
 ## Deploy a branch, tag or commit
@@ -76,7 +76,7 @@ With the rules above, each ref has one place to go:
 
 ```yuhwa
 direction: right
-legend: .ref a ref in this checkout | .env an environment (its own site) | --> lf promote test prod
+legend: .ref a ref in this checkout | .env an environment (its own app) | --> lf promote test prod
 .ref [purple, shape: pill]
 .env [blue]
 .no [red, shape: pill]
@@ -248,7 +248,7 @@ lf autodeploy -E prod --every 15m      # prod deploys newer tags of its tag rule
 lf autodeploy -E test                  # what it follows, what it saw last, the log
 lf autodeploy -E test --now            # check once, now, and print what it did
 lf autodeploy -E test --off            # stop
-lf autodeploy shop-test -s web --every 1h --branch main   # a site by name, outside its folder
+lf autodeploy shop-test -s web --every 1h --branch main   # an app by name, outside its folder
 ```
 
 Each run of the script checks, in this order:
@@ -282,22 +282,22 @@ cfg -> manual: yes
 cfg -> deploy: no
 ```
 
-- Auto-deploy is off until you turn it on. It needs a site deployed from git, and a server that can fetch the repository (`lf git key`).
-- A cron line of the login user runs `/opt/landfall/sites/<name>/autodeploy.sh`. There is no daemon.
+- Auto-deploy is off until you turn it on. It needs an app deployed from git, and a server that can fetch the repository (`lf git key`).
+- A cron line of the login user runs `/opt/landfall/apps/<name>/autodeploy.sh`. There is no daemon.
 - `--every` takes `1m` to `59m` or `1h` to `23h`.
-- The site follows the environment's rule. A branch rule deploys the newest commit of the branch. A tag rule deploys the highest matching version.
+- The app follows the environment's rule. A branch rule deploys the newest commit of the branch. A tag rule deploys the highest matching version.
 - With a tag rule, only newer tags deploy. Pre-releases (`v1.2.0-rc.1`) deploy only with `--prerelease` or `prerelease` in the rule.
 - `--branch` and `--tag` follow other refs than the rule. A rule with both branches and tags needs one of them.
 - Without a rule, it follows the branch the running release came from.
 - Turning it on fetches once, so a repository the server cannot read is refused right away. It installs `jq` and git if needed, the same way.
 - The script remembers the last commit it saw. After `lf rollback` or a manual deploy, it waits for a new commit; it does not deploy back over yours.
-- A deploy, rollback, `lf scale` or `lf weight` rewrites the script, so it always matches the running site.
-- Each run deploys over the release that runs, read from `site.json`. Several auto-deploys in a row need no `lf` in between.
-- It skips a run while another deploy of the site runs.
+- A deploy, rollback, `lf scale` or `lf weight` rewrites the script, so it always matches the running app.
+- Each run deploys over the release that runs, read from `app.json`. Several auto-deploys in a row need no `lf` in between.
+- It skips a run while another deploy of the app runs.
 - A release made this way shows the source *auto-deploy* and is deployed by `autodeploy`. `lf undo` puts back the release before it.
 - It keeps as many releases as the last `lf deploy` kept (`--keep`), plus the one that ran before.
   Before the first deploy with `--keep`, it keeps what `lf config --keep` says, else 5.
-- The log is `/opt/landfall/sites/<name>/autodeploy.log`. It keeps the last 200 lines.
+- The log is `/opt/landfall/apps/<name>/autodeploy.log`. It keeps the last 200 lines.
 - `lf undo` of turning it on or off restores the setting, the script and the cron line.
 
 ### What auto-deploy leaves to `lf deploy`
@@ -309,7 +309,7 @@ cfg -> deploy: no
 - Files the running release has beside git (generated files, uploads not in the repository) are copied from it.
 - `.dockerignore` and other ignore files of a local deploy do not apply: the release holds the commit's files.
 - Tags sort by version, as `git tag --sort=-v:refname` sorts them. Keep tag names to versions (`v1.2.3`).
-- Sites from an image, static sites and adopted sites cannot deploy themselves.
+- Apps from an image, static sites and adopted apps cannot deploy themselves.
 
 ## In the web UI
 
@@ -318,10 +318,10 @@ cfg -> deploy: no
 - The pipeline board shows one column per environment: the rule, what runs, what is newer, and *Deploy latest*, *Deploy…* and *Promote*.
 - The deploy dialog of a git checkout offers *Working tree* (the default) or a branch, tag or commit.
 - *Deploy from git…* (on an empty server, and in the folder picker) deploys a repository the server fetches. It can make the deploy key first.
-- A site deployed that way shows *Redeploy*, which fetches the same branch or tag again.
+- An app deployed that way shows *Redeploy*, which fetches the same branch or tag again.
 - *Deploy from CI…* on the pipeline board shows what `lf ci init` would write: the forge, whether `gh` or `glab` is logged in, what deploys, the servers' keys and the job's file. *Set up* runs `lf ci init`, then shows the `git add` line. When CI is set up, it offers *Remove CI…* (`lf ci rm`).
-- *Auto-deploy…* on the pipeline board, and the *Auto-deploy* box of an open site, run `lf autodeploy`.
-  The box shows what the site follows, the last commit it saw, the log, and *Check now* (`--now`).
+- *Auto-deploy…* on the pipeline board, and the *Auto-deploy* box of an open app, run `lf autodeploy`.
+  The box shows what the app follows, the last commit it saw, the log, and *Check now* (`--now`).
   A column that deploys itself shows an *auto* badge with its interval.
 
 ## landfall version and app version

@@ -7,11 +7,11 @@ import { join } from "node:path";
 import { firewallState } from "../server/firewall";
 import { CONFIG_PATH, configDir, DEFAULT_KEEP, expandHome, isTunnelOnly, loadConfig, resolveServer, tildify, type Server } from "../lib/config";
 import { gitRules, projectFor, readProjectFiles, PROJECT_FILE, projectGroup, type ProjectConfig } from "../lib/project";
-import { currentRelease, type ReleaseGit } from "../site/meta";
+import { currentRelease, type ReleaseGit } from "../app/meta";
 import { git, inCheckout, listRefs, repoInfo, type RepoInfo } from "../deploy/git";
 import { loadProjects } from "../deploy/remembered";
 import { hasRule, list, refMatches, ruleText, sortBranches, sortTags, type Ref, type RefRule } from "../deploy/refs";
-import { readSite } from "../site/site";
+import { readApp } from "../app/app";
 import { describeTraefik, traefikSettings, traefikStatus } from "../traefik/traefik";
 import { checkDns, domainDns, facts, suggestDomains, pickIp, serverCaps, serverIps, sslipDomain } from "../server/facts";
 import { pending, readJournal } from "../ssh/journal";
@@ -21,10 +21,10 @@ import { diskUsage, stats } from "../server/stats";
 import { securityOf } from "../server/security";
 import { certs, checkUrl } from "../traefik/certs";
 import { traffic } from "../traefik/traffic";
-import { siteTraffic, type Traffic } from "../traefik/traffic-merge";
+import { appTraffic, type Traffic } from "../traefik/traffic-merge";
 import { TUNNELS_DIR } from "../ssh/tunnel";
 import { effectiveSsh, findHostBlock, sameMachineLogins, SSH_CONFIG } from "../ssh/sshconfig";
-import { DYNAMIC_DIR, JOURNAL, PROXY_FILE, ROOT, SITES, SSHD_CONF, SSHD_OPTIONS_CONF, SYSCTL_CONF, TRAEFIK_DIR } from "../ssh/templates";
+import { DYNAMIC_DIR, JOURNAL, PROXY_FILE, ROOT, APPS, SSHD_CONF, SSHD_OPTIONS_CONF, SYSCTL_CONF, TRAEFIK_DIR } from "../ssh/templates";
 import { errorMessage, fail } from "../lib/term";
 import { listUsers } from "../server/users";
 import { detectTenant } from "../tenants/login";
@@ -49,7 +49,7 @@ export async function factsView(name: string, server: Server) {
   const f = await facts(server);
   const [ips, caps, t] = await Promise.all([serverIps(server, f), serverCaps(server, f), server.tenant && detectTenant(server)]);
   const ip = pickIp(ips);
-  // What a site gets when deployed without a domain and no main domain is set: <site>.<this>.
+  // What an app gets when deployed without a domain and no main domain is set: <app>.<this>.
   return {
     name,
     ...f,
@@ -121,18 +121,18 @@ export async function redirectsView(server: Server) {
   return { ips, redirects: r.list.map((x, i) => ({ ...x, ...domains[i] })), ...(r.error && { error: r.error }) };
 }
 
-/** `lf traffic --json`: Traefik's access log, aggregated per host and site on the server. */
+/** `lf traffic --json`: Traefik's access log, aggregated per host and app on the server. */
 export const trafficView = (server: Server, secs: number) => traffic(server, secs);
 
-/** `lf traffic <site> --json`: only the requests of a site (or a domain); no counts when it had none. */
-export function siteTrafficView(t: Traffic, site: string) {
-  return { site, since: t.since, bucket: t.bucket, format: t.format, accessLog: t.accessLog, from: t.from, to: t.to, ...siteTraffic(t, site) };
+/** `lf traffic <app> --json`: only the requests of an app (or a domain); no counts when it had none. */
+export function appTrafficView(t: Traffic, app: string) {
+  return { app, since: t.since, bucket: t.bucket, format: t.format, accessLog: t.accessLog, from: t.from, to: t.to, ...appTraffic(t, app) };
 }
 
 /** `lf traefik status --json`: the proxy container and the routes it serves. */
 export const traefikView = (server: Server) => traefikStatus(server);
 
-/** `lf certs --json`: each site domain's certificate and the last error getting one. */
+/** `lf certs --json`: each app domain's certificate and the last error getting one. */
 export const certsView = (server: Server) => certs(server);
 
 /** A saved server entry as views show it: without the dashboard's password hash. */
@@ -186,10 +186,10 @@ function locations() {
     server: [
       { path: `${ROOT}/README`, what: "how to run it all by hand, without landfall" },
       { path: `${ROOT}/landfall.json`, what: "the newest landfall that changed the server, and the upgrades it has" },
-      { path: `${SITES}/<site>`, what: "a site: .env, site.json, current -> releases/<id>" },
+      { path: `${APPS}/<app>`, what: "an app: .env, app.json, current -> releases/<id>" },
       { path: TRAEFIK_DIR, what: "landfall's Traefik: docker-compose.yml, letsencrypt/" },
       { path: DYNAMIC_DIR, what: "Traefik file provider; files you add here are kept" },
-      { path: PROXY_FILE, what: "only when sites use a Traefik the server already had" },
+      { path: PROXY_FILE, what: "only when apps use a Traefik the server already had" },
       { path: JOURNAL, what: "every change with its undo (lf log, lf undo)" },
       { path: SSHD_CONF, what: "ssh hardening from lf setup" },
       { path: SSHD_OPTIONS_CONF, what: "only after lf harden ssh-options" },
@@ -220,14 +220,14 @@ export function defaultsView() {
 export interface EnvRefs {
   /** "" for the project itself. */
   env: string;
-  site: string;
+  app: string;
   /** The server it runs on; for a group, the primary, whose release this shows. */
   server?: string;
   /** A group's servers (.landfall.json `servers`), the primary first: deploys and promotes go to all of them. */
   servers?: string[];
   rule?: RefRule;
   ruleText: string;
-  /** The release live there, with its git source; null when the site has none, undefined when unread. */
+  /** The release live there, with its git source; null when the app has none, undefined when unread. */
   running?: { id: string; at: string; by?: string; landfall?: string; git?: ReleaseGit } | null;
   /** The newest ref the rule allows: the newest tag, or the branch head. */
   newest?: Ref;
@@ -235,7 +235,7 @@ export interface EnvRefs {
   behind?: number;
   /** Refs here the rule allows, tags newest first. */
   matching: Ref[];
-  /** How often the site deploys itself (lf autodeploy), when it does. */
+  /** How often the app deploys itself (lf autodeploy), when it does. */
   auto?: string;
   /** Why the server could not be read. */
   error?: string;
@@ -252,7 +252,7 @@ export async function refsView(cwd: string, only?: string, g?: GitView): Promise
   // The UI server hands in the gitView it answers with: the checkout and its refs are read once.
   const files = readProjectFiles(cwd);
   const { repo, refs, rules, url } = g ?? (await gitView(cwd, files));
-  // The project's own site is left out when it has environments and no rule of its own: those deploy elsewhere.
+  // The project's own app is left out when it has environments and no rule of its own: those deploy elsewhere.
   const named = Object.keys(rules).filter((e) => e);
   const names = Object.keys(rules).filter((e) => (only === undefined ? e || !named.length || hasRule(rules[""]) : e === only));
   if (only !== undefined && !names.length) fail(`no environment ${only} in ${PROJECT_FILE}`);
@@ -262,7 +262,7 @@ export async function refsView(cwd: string, only?: string, g?: GitView): Promise
       const rule = hasRule(rules[env]) ? rules[env] : undefined;
       const matching = rule ? sortTags(refs.filter((r) => r.kind === "tag" && refMatches(rule, r))) : [];
       const branches = rule ? sortBranches(refs.filter((r) => r.kind === "branch" && refMatches(rule, r))) : [];
-      const out: EnvRefs = { env, site: project.name ?? "", ruleText: ruleText(rule), matching: [...matching, ...branches], ...(rule && { rule }) };
+      const out: EnvRefs = { env, app: project.name ?? "", ruleText: ruleText(rule), matching: [...matching, ...branches], ...(rule && { rule }) };
       if (!project.name) return out;
       let server: ReturnType<typeof resolveServer>;
       try {
@@ -274,7 +274,7 @@ export async function refsView(cwd: string, only?: string, g?: GitView): Promise
       }
       out.server = server.name;
       try {
-        const { meta } = await readSite(server.server, project.name);
+        const { meta } = await readApp(server.server, project.name);
         const live = meta && currentRelease(meta);
         if (meta?.autodeploy) out.auto = meta.autodeploy.every;
         out.running = live

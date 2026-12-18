@@ -34,7 +34,7 @@ export interface CiTarget {
   env: string;
   /** The server it deploys to; on a group the primary. */
   server: string;
-  /** A site on several servers: the one lf deploy goes to all of them, so the job needs each one's login. */
+  /** An app on several servers: the one lf deploy goes to all of them, so the job needs each one's login. */
   servers?: string[];
   branches: string[];
   tags: string[];

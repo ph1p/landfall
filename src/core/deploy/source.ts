@@ -4,13 +4,13 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
-import type { ReleaseGit } from "../site/meta";
+import type { ReleaseGit } from "../app/meta";
 import { type Server } from "../lib/config";
 import { activeEnvironment, gitRules, loadProject, PROJECT_FILE, type ProjectConfig } from "../lib/project";
 import { ciRun, exportRef, installCommand, listRefs, releaseGit, repoInfo, resolveRef, safeRemote, type Resolved } from "./git";
 import type { Entry } from "./ignore";
 import { onStop } from "../lib/job";
-import { hookTimeout, spawnWhy } from "../site/hooks";
+import { hookTimeout, spawnWhy } from "../app/hooks";
 import { ensureTools } from "../ssh/privilege";
 import { allows, envsForRef, hasRule, latestTag, list, namesAt, newestTag, parseRefName, ruleText, type Ref, type RefRule } from "./refs";
 import { archiveCmd, fetchScript, parseFetched, parseGitUrl, repoName, unpackScript, type GitUrl } from "./remote-git";
@@ -28,7 +28,7 @@ export interface DeploySource {
   git?: ReleaseGit;
   /** --git without a .landfall.json here: the commit's. */
   project?: Partial<ProjectConfig>;
-  /** --git: the repository's name, for a site that is given none. */
+  /** --git: the repository's name, for an app that is given none. */
   name?: string;
   /** Before a local hook or build: a clean copy installs its dependencies, once. */
   prepare(): void;

@@ -7,21 +7,21 @@ import { flat, groupNode, inPlay, isGroup, HINT, type Placed } from "./form-part
 // ---- the shared <dialog> ---------------------------------------------------
 
 /** What the one <dialog> shows: a new key replaces its content, so a dialog opened from another's OK swaps in place. */
-export const D = { node: null as ReactNode, cls: "", key: 0, site: undefined as Redeploy | undefined, focus: null as HTMLElement | null };
+export const D = { node: null as ReactNode, cls: "", key: 0, app: undefined as Redeploy | undefined, focus: null as HTMLElement | null };
 let redraw: () => void = () => {};
 let el: HTMLDialogElement | null = null;
-/** Show node in the dialog; site: the one files dropped while it is open redeploy. Returns its key. */
-export function openDialog(node: ReactNode, cls = "", site?: Redeploy) {
+/** Show node in the dialog; app: the one files dropped while it is open redeploy. Returns its key. */
+export function openDialog(node: ReactNode, cls = "", app?: Redeploy) {
   D.node = node;
   D.cls = cls;
-  D.site = site;
+  D.app = app;
   redraw();
   return ++D.key;
 }
 // Emptied right away, not in onClose (a later task): a render in between would show it again.
 export const closeDialog = () => {
   D.node = null;
-  D.site = undefined;
+  D.app = undefined;
   el?.close();
 };
 export const dialogOpen = () => !!el?.open;
@@ -56,7 +56,7 @@ export function DialogHost() {
       onClose={() => {
         if (ref.current?.open) return;
         D.node = null;
-        D.site = undefined;
+        D.app = undefined;
         redraw();
       }}
     >
@@ -147,8 +147,8 @@ export const confirmDlg = (o: Omit<DialogSpec, "onOk"> & { onOk: () => unknown }
 export const promptDlg = (title: string, text: string, field: Omit<Field, "name">, onOk: (v: string) => unknown, ok = "OK") =>
   dialog({ title, text, fields: [{ name: "v", ...field }], ok, onOk: (v) => onOk(String(v.v).trim()) });
 
-/** For a field's check: what is wrong with a site name (lf deploy's rule). */
-export const siteNameError = (x: string) => !new RegExp(S.state.rules.siteName).test(x) && "Lowercase letters, digits and dashes";
+/** For a field's check: what is wrong with an app name (lf deploy's rule). */
+export const appNameError = (x: string) => !new RegExp(S.state.rules.appName).test(x) && "Lowercase letters, digits and dashes";
 /** Space or comma separated words. */
 export const words = (s: string) => s.split(/[\s,]+/).filter(Boolean);
 /** A domain the CLI takes (a leading *. for a wildcard). */

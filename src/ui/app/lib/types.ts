@@ -8,7 +8,7 @@ import type { Stats } from "../../../core/server/stats";
 import type { ServerNetworkView } from "../../../core/server/network";
 import type { Advice } from "../../../core/server/security";
 import type { JobInfo } from "./jobs";
-import type { volumes } from "../../../core/site/volumes";
+import type { volumes } from "../../../core/app/volumes";
 import type { tenantsView } from "../../../core/tenants/tenants";
 
 type View<F extends (...args: any) => any> = Awaited<ReturnType<F>>;
@@ -17,9 +17,9 @@ export type { Advice, Stats };
 export type { Detected } from "../../../core/deploy/projects";
 export type { ExposureCheck } from "../../../core/deploy/exposure";
 export type { Remembered } from "../../../core/deploy/remembered";
-export type { Analysis } from "../../../core/site/analyze";
-export type { Release, Route, Service, SiteKind, SiteMeta } from "../../../core/site/meta";
-export type { External, Overview, SiteStatus, Unrouted } from "../../../core/server/overview";
+export type { Analysis } from "../../../core/app/analyze";
+export type { Release, Route, Service, AppKind, AppMeta } from "../../../core/app/meta";
+export type { External, Overview, AppStatus, Unrouted } from "../../../core/server/overview";
 export type { Reach } from "../../../core/ssh/ssh";
 export type { Cap, DnsCheck } from "../../../core/server/facts";
 export type { Step } from "../../../core/ssh/journal";
@@ -27,7 +27,7 @@ export type { ImageStatus, PkgUpdate } from "../../../core/server/updates";
 export type { ContainerStats, DiskUsage } from "../../../core/server/stats";
 export type { ImageScan, Severity, TrivyState, Vuln } from "../../../core/server/scan";
 export type { PrunePlan } from "../../../core/server/reclaim";
-export type { GroupEntry, GroupServer, GroupSiteView } from "../../../core/views/group";
+export type { GroupEntry, GroupServer, GroupAppView } from "../../../core/views/group";
 export type { Cert, CertError, Certs } from "../../../core/traefik/certs";
 export type { Detail, HostTraffic, StatusClass, Summary, Traffic } from "../../../core/traefik/traffic-merge";
 export type { Account, Users } from "../../../core/server/users";
@@ -52,7 +52,7 @@ export type SavedServer = NonNullable<ServerEntry["saved"]>;
 export type DefaultsView = State["defaults"];
 export type Where = DefaultsView["locations"]["local"][number];
 
-// ---- sites ----------------------------------------------------------------------
+// ---- apps ----------------------------------------------------------------------
 
 export type Volumes = View<typeof volumes>;
 export type Dns = View<typeof dnsView>;
@@ -62,7 +62,7 @@ export type UrlCheck = Dns["domains"][number]["https"];
 
 export type Browse = View<typeof browse>;
 
-/** An existing site a folder redeploys. */
+/** An existing app a folder redeploys. */
 export interface Redeploy {
   server: string;
   name: string;

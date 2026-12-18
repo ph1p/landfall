@@ -5,20 +5,20 @@ import { updateCommand, VERSION } from "../../core/lib/version";
 import { CliError } from "../../core/lib/term";
 import { DOMAIN, LOGIN_NAME, MIN_PASSWORD, loadConfig, resolveServer, type Server } from "../../core/lib/config";
 import { loadProject, tenantIn } from "../../core/lib/project";
-import { ENV_NAME } from "../../core/site/env-vars";
-import { SECRET_NAME } from "../../core/site/meta";
+import { ENV_NAME } from "../../core/app/env-vars";
+import { SECRET_NAME } from "../../core/app/meta";
 import { listServers, reachAll, target } from "../../core/views/dashboard";
 import { browse, emptyFolder, jobCwd, receiveUpload } from "./local";
 import { localImages } from "../../core/deploy/buildlocal";
 import { ciView } from "../../core/deploy/ci";
 import { checkProject } from "../../core/deploy/exposure";
 import { readAutodeploy } from "../../core/deploy/autodeploy";
-import { SITE_NAME, requireSite, validName } from "../../core/site/site";
-import { envView } from "../../core/site/dotenv";
+import { APP_NAME, requireApp, validName } from "../../core/app/app";
+import { envView } from "../../core/app/dotenv";
 import { overview } from "../../core/server/overview";
-import { readSecrets } from "../../core/site/live";
+import { readSecrets } from "../../core/app/live";
 import { parseSince } from "../../core/traefik/traffic";
-import { volumes } from "../../core/site/volumes";
+import { volumes } from "../../core/app/volumes";
 import { USER_NAME } from "../../core/server/users";
 import { trivyState } from "../../core/server/scan";
 import { registries } from "../../core/server/registries";
@@ -37,7 +37,7 @@ import {
   statsView,
   systemView,
   trafficView,
-  siteTrafficView,
+  appTrafficView,
   certsView,
   traefikView,
   updatesView,
@@ -46,7 +46,7 @@ import {
   gitView,
   projectsView,
 } from "../../core/views/views";
-import { DEFAULT_TRAEFIK_IMAGE, JOURNAL, OWN_PROXY, PROXY_FILE, ROOT, SITES, TRAEFIK_DIR } from "../../core/ssh/templates";
+import { DEFAULT_TRAEFIK_IMAGE, JOURNAL, OWN_PROXY, PROXY_FILE, ROOT, APPS, TRAEFIK_DIR } from "../../core/ssh/templates";
 import { availableUpdate, updateCheckOff } from "../../core/lib/self-update";
 import { failure, json } from "./http";
 import { groupView, knownGroups } from "../../core/views/group";
@@ -80,7 +80,7 @@ export function state() {
     cwd: process.cwd(),
     project: projectHere(),
     projects: projectsView(),
-    // Sites that run on several servers (.landfall.json's servers), from this folder and the remembered projects;
+    // Apps that run on several servers (.landfall.json's servers), from this folder and the remembered projects;
     // not one with a tenant login, which reads one server at a time.
     groups: groupsHere().filter((g) => !tenantIn(g.servers)),
     defaultImage: DEFAULT_TRAEFIK_IMAGE,
@@ -91,11 +91,11 @@ export function state() {
       userName: USER_NAME.source,
       minPassword: MIN_PASSWORD,
       domain: DOMAIN.source,
-      siteName: SITE_NAME.source,
+      appName: APP_NAME.source,
       envName: ENV_NAME.source,
       secretName: SECRET_NAME.source,
     },
-    paths: { root: ROOT, sites: SITES, traefik: TRAEFIK_DIR, journal: JOURNAL, proxy: PROXY_FILE },
+    paths: { root: ROOT, apps: APPS, traefik: TRAEFIK_DIR, journal: JOURNAL, proxy: PROXY_FILE },
     defaults: defaultsView(),
     servers: listServers().map((e) => ({ ...e, target: target(e.name), saved: savedView(cfg.servers[e.name]) })),
     jobs: jobList(),
@@ -135,7 +135,7 @@ async function reach(q: URLSearchParams): Promise<Response> {
 type ReadCtx = { name: string; server: Server; rest?: string; q: URLSearchParams };
 export type Read = { tenant?: true; view: (c: ReadCtx) => Promise<Response> };
 
-const site = (q: URLSearchParams) => validName(q.get("site") ?? "");
+const app = (q: URLSearchParams) => validName(q.get("app") ?? "");
 
 // The same views `--json` prints, by route ("" is the overview). `tenant: true`: a tenant login may read it too, like Command.tenant.
 export const READS: Record<string, Read> = {
@@ -160,8 +160,8 @@ export const READS: Record<string, Read> = {
     tenant: true,
     view: async ({ server, q }) => {
       const t = await trafficView(server, parseSince(q.get("since") ?? "24h"));
-      const only = q.get("site");
-      return json(only ? siteTrafficView(t, only) : t);
+      const only = q.get("app");
+      return json(only ? appTrafficView(t, only) : t);
     },
   },
   certs: { tenant: true, view: async ({ server }) => json(await certsView(server)) },
@@ -169,15 +169,15 @@ export const READS: Record<string, Read> = {
   env: {
     tenant: true,
     view: async ({ server, q }) => {
-      const { env } = await requireSite(server, site(q), { deployed: "manage the .env of" });
+      const { env } = await requireApp(server, app(q), { deployed: "manage the .env of" });
       return json(envView(env, q.get("reveal") === "1"));
     },
   },
   secrets: {
     tenant: true,
     view: async ({ server, q }) => {
-      const s = site(q);
-      const [, have] = await Promise.all([requireSite(server, s, { deployed: "manage the secrets of" }), readSecrets(server, s)]);
+      const s = app(q);
+      const [, have] = await Promise.all([requireApp(server, s, { deployed: "manage the secrets of" }), readSecrets(server, s)]);
       // Names and sizes only: no route ever sends a secret's content.
       return json({ vars: have.map((x) => ({ key: x.key, length: x.size })) });
     },
@@ -187,11 +187,11 @@ export const READS: Record<string, Read> = {
     view: async ({ server, q }) => {
       // lf volumes --json: sizes, mounts and backups. sizes=0 skips du (slow on big volumes) but still tells which are empty.
       const sizes = q.get("sizes") !== "0";
-      return json(await volumes(server, site(q), sizes, !sizes));
+      return json(await volumes(server, app(q), sizes, !sizes));
     },
   },
-  // lf autodeploy <site> --json: the setting, what it saw last, the log tail.
-  autodeploy: { tenant: true, view: async ({ name, server, q }) => json(await readAutodeploy(server, name, site(q))) },
+  // lf autodeploy <app> --json: the setting, what it saw last, the log tail.
+  autodeploy: { tenant: true, view: async ({ name, server, q }) => json(await readAutodeploy(server, name, app(q))) },
   plugins: {
     tenant: true,
     view: async ({ name, server, rest, q }) => {
@@ -227,16 +227,16 @@ async function serverRead(name: string, sub: string | undefined, rest: string | 
 /** The groups of this folder and of the projects deployed from here. */
 const groupsHere = () => knownGroups([process.cwd(), ...loadProjects().map((p) => p.path)]);
 
-/** GET group/<site>: lf sites info <site> --json for a group. Only a known group's servers are read. */
-async function groupRead(site: string): Promise<Response> {
-  const g = groupsHere().find((x) => x.site === validName(site));
-  if (!g) return failure(`no group named ${site}: no .landfall.json here or among the remembered projects lists servers for it`, 404);
+/** GET group/<app>: lf apps info <app> --json for a group. Only a known group's servers are read. */
+async function groupRead(app: string): Promise<Response> {
+  const g = groupsHere().find((x) => x.app === validName(app));
+  if (!g) return failure(`no group named ${app}: no .landfall.json here or among the remembered projects lists servers for it`, 404);
   // lf refuses -s a,b with a tenant login too: a group is read as the admin of every server.
   const t = tenantIn(g.servers);
   if (t) return failure(`${t} is a tenant login, which reads one server at a time`, 403);
   const servers = g.servers.map((n) => resolveServer(n));
   const edge = g.edge ? resolveServer(g.edge) : undefined;
-  return json(await groupView(site, servers, edge?.server.tenant ? undefined : edge));
+  return json(await groupView(app, servers, edge?.server.tenant ? undefined : edge));
 }
 
 export async function api(req: Request, path: string[], policy: JobArgsPolicy): Promise<Response> {

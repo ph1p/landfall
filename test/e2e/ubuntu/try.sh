@@ -69,5 +69,5 @@ try_files() {
 
 try_down() {
   docker ps -aq --filter label=landfall-try | while read -r id; do docker rm -fv "$id" >/dev/null; done
-  echo "removed the test servers; rm -rf $LANDFALL_TRY removes keys, config and sites" >&2
+  echo "removed the test servers; rm -rf $LANDFALL_TRY removes keys, config and apps" >&2
 }

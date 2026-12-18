@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import type { SiteMeta } from "../../src/core/site/meta";
+import type { AppMeta } from "../../src/core/app/meta";
 
 const scripts: string[] = [];
 vi.mock("../../src/core/ssh/ssh", async (orig) => ({
@@ -12,7 +12,7 @@ vi.mock("../../src/core/ssh/ssh", async (orig) => ({
 }));
 const { readRedirectsLine, writeRedirects, REDIRECTS_FILE } = await import("../../src/core/traefik/server-redirects");
 const { parseRedirects, redirectTarget, redirectsFile } = await import("../../src/core/traefik/redirects");
-const { planDomains } = await import("../../src/core/site/domain-plan");
+const { planDomains } = await import("../../src/core/app/domain-plan");
 
 const server = { host: "example.com" } as any;
 const parses = (script: string) => execFileSync("bash", ["-n"], { input: script });
@@ -74,7 +74,7 @@ describe("server redirects", () => {
 });
 
 describe("planDomains", () => {
-  const meta = (domains: string[], redirects?: string[]) => ({ name: "blog", domains, redirects }) as SiteMeta;
+  const meta = (domains: string[], redirects?: string[]) => ({ name: "blog", domains, redirects }) as AppMeta;
   const id = (d: string) => d;
 
   test("a bare redirect name is a subdomain of the first domain", () => {

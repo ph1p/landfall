@@ -11,7 +11,7 @@ export const config = defineCommand({
   summary: `Show or change landfall's defaults for every server.
 
 A server's own setting wins over these (lf server config shows which applies):
-  --tunnel-only   new sites get no domain unless -d gives one; reach them with lf tunnel
+  --tunnel-only   new apps get no domain unless -d gives one; reach them with lf tunnel
                   (per server: lf server domain <name> --tunnel-only)
   --email         Let's Encrypt contact for servers that set none (per server: lf traefik setup --email)
   --keep          releases a deploy keeps for rollback (per deploy: lf deploy --keep)
@@ -19,7 +19,7 @@ A server's own setting wins over these (lf server config shows which applies):
 
 --unset <key> goes back to landfall's built-in value.`,
   options: {
-    "tunnel-only": { type: "boolean", desc: "new sites get no domain unless -d gives one (--no-tunnel-only)" },
+    "tunnel-only": { type: "boolean", desc: "new apps get no domain unless -d gives one (--no-tunnel-only)" },
     email: { type: "string", desc: "Let's Encrypt contact e-mail" },
     keep: { type: "string", desc: `releases to keep for rollback (built in: ${DEFAULT_KEEP})` },
     default: { type: "string", desc: "default server" },
@@ -57,7 +57,7 @@ A server's own setting wins over these (lf server config shows which applies):
     const row = (k: string, val: string) => console.log(`  ${c.dim(k.padEnd(12))} ${val}`);
     console.log(`${c.bold("landfall defaults")} ${c.dim(v.configFile)}`);
     row("default", v.default ?? c.dim("none (lf config --default <server>)"));
-    row("new sites", `${v.tunnelOnly ? "no domain, tunnel only" : "get a domain"}${own("tunnelOnly")}`);
+    row("new apps", `${v.tunnelOnly ? "no domain, tunnel only" : "get a domain"}${own("tunnelOnly")}`);
     row("e-mail", v.email ?? c.dim("none"));
     row("keep", `${v.keep} releases${own("keep")}`);
     for (const [title, list] of [

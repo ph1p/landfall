@@ -27,7 +27,7 @@ import { HomeView } from "../home";
 import { MapView } from "../map/map";
 import { PluginView } from "../plugin";
 import { stampSummary } from "../../../../core/lib/version";
-import { SitesView } from "../sites/sites";
+import { AppsView } from "../apps/apps";
 import { RotateCw } from "lucide-react";
 import { SectionButtons } from "./sections";
 
@@ -43,7 +43,7 @@ export function Main() {
     if (wrong && shown[0]) location.replace(`#/${encodeURIComponent(n!)}/${shown[0][0]}`);
   });
   if (S.pipeline) return <PipelineView path={S.pipeline} />;
-  if (S.group) return <GroupView site={S.group} />;
+  if (S.group) return <GroupView app={S.group} />;
   if (S.map) return <MapView />;
   if (!n) return <HomeView />;
   if (!s) {
@@ -99,7 +99,7 @@ export function Main() {
             {isTenant(n) && (
               <>
                 <Badge
-                  title={`${s.saved?.user ?? "This login"} is a tenant on ${s.saved?.host ?? n}: its own Docker, sites and domains. The server's admin manages the rest.`}
+                  title={`${s.saved?.user ?? "This login"} is a tenant on ${s.saved?.host ?? n}: its own Docker, apps and domains. The server's admin manages the rest.`}
                 >
                   tenant
                 </Badge>{" "}
@@ -152,7 +152,7 @@ export function Main() {
                   label: "Uninstall landfall…",
                   cls: "danger",
                   hint: "lf server uninstall",
-                  title: "Remove its sites, Traefik and what setup changed, then forget it",
+                  title: "Remove its apps, Traefik and what setup changed, then forget it",
                   run: () => uninstall(n),
                 },
             ]}
@@ -228,11 +228,11 @@ function View({ n, ov }: { n: string; ov: Slot<Overview> }) {
   const plugin = pluginNameOf(S.tab);
   if (plugin) return <PluginView n={n} plugin={plugin} />;
   switch (S.tab) {
-    case "sites":
+    case "apps":
       return (
         <>
           {docker}
-          <SitesView n={n} o={o} />
+          <AppsView n={n} o={o} />
         </>
       );
     case "tunnels":

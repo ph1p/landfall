@@ -1,6 +1,6 @@
 import { MONO } from "../../ui/kit";
 import { commitUrl } from "../../../../core/deploy/refs";
-import type { ReleaseGit } from "../../../../core/site/meta";
+import type { ReleaseGit } from "../../../../core/app/meta";
 import { rulesEditor } from "./rules";
 
 export const ext = { target: "_blank", rel: "noopener noreferrer" };

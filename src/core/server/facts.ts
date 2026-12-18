@@ -141,7 +141,7 @@ export function parseFacts(out: string, today = new Date()): Facts {
 }
 
 export async function facts(s: Server): Promise<Facts> {
-  const { stdout } = await runScript(s, PRELUDE + FACTS, { capture: true });
+  const { stdout } = await runScript(s, PRELUDE + FACTS, { capture: true, oldLayout: true });
   const f = parseFacts(stdout);
   return { ...f, cloudDetected: f.cloud, ...(s.cloud ? { cloud: cloudOf(cloudFor(s)) } : {}) };
 }
@@ -357,6 +357,6 @@ async function routedHosts(server: Server): Promise<string[]> {
   return [...stdout.matchAll(/Host\(`([^`]+)`\)/g)].map((m) => m[1]);
 }
 
-/** Main domains suggested by the sites already routed on the server, minus the ones it has. */
+/** Main domains suggested by the apps already routed on the server, minus the ones it has. */
 export const suggestDomains = async (server: Server) =>
   guessDomains(await routedHosts(server).catch(() => [])).filter((g) => !server.domains?.includes(g.domain));

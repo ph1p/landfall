@@ -30,8 +30,8 @@ const { centralCompose, installTraefik, newTunnelAuth } = await import("../../sr
 const { checkBehind, dnsEnvFile, parseDnsToken } = await import("../../src/core/traefik/dns");
 const { PRELUDE } = await import("../../src/core/ssh/templates");
 const { traefikCompose, TUNNEL_AUTH_SH, tunnelAuthYaml } = await import("../../src/core/traefik/compose");
-const { analyze } = await import("../../src/core/site/analyze");
-const { routeLabels } = await import("../../src/core/site/traefik-labels");
+const { analyze } = await import("../../src/core/app/analyze");
+const { routeLabels } = await import("../../src/core/app/traefik-labels");
 
 const SECRET = "synthetic-secret-value";
 const parses = (script: string) => execFileSync("bash", ["-n"], { input: script });
@@ -245,7 +245,7 @@ describe("x-landfall.tls: lb", () => {
     );
     expect(l["traefik.http.routers.blog_web.entrypoints"]).toBe("web");
     expect(Object.keys(l).some((k) => k.endsWith("certresolver"))).toBe(false);
-    // The balancer check first, before the site's own address check.
+    // The balancer check first, before the app's own address check.
     const allowed = routeLabels(
       "blog",
       a.services[0],

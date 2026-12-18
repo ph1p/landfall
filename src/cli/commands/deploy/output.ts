@@ -1,5 +1,5 @@
-import { type Release, type ReleaseGit } from "../../../core/site/meta";
-import { routePlan } from "../../../core/site/routing";
+import { type Release, type ReleaseGit } from "../../../core/app/meta";
+import { routePlan } from "../../../core/app/routing";
 import { c, info, ok, warn } from "../../../core/lib/term";
 
 /** What goes where, port by port; a route the live release did not have is marked new. */
@@ -20,7 +20,7 @@ export function showRoutes(services: Release["services"], domains: string[], liv
   }
   for (const s of services)
     for (const [k, p] of Object.entries(s.private ?? {}))
-      console.error(`  ${`${s.name}:${p}`.padEnd(18)} ${c.dim(`private: lf tunnel <site> ${k}${s.paths?.[k] ? ` opens ${s.paths[k]}` : ""}`)}`);
+      console.error(`  ${`${s.name}:${p}`.padEnd(18)} ${c.dim(`private: lf tunnel <app> ${k}${s.paths?.[k] ? ` opens ${s.paths[k]}` : ""}`)}`);
 }
 
 /** The HTTP status https://<domain> answered with, or undefined when it did not answer. */
@@ -47,7 +47,7 @@ export async function checkLive(domain: string): Promise<number | undefined> {
 
 /** What `lf deploy --json` prints: one object, also for a group. Documented in docs/pages/automation.md. */
 export interface DeployResult {
-  site: string;
+  app: string;
   /** The server it went to; in a group, the primary. */
   server: string;
   /** Every server of a group deploy, the primary first. */
@@ -56,7 +56,7 @@ export interface DeployResult {
   release: string;
   /** The run id: `lf undo <run>` reverts this deploy. */
   run: string;
-  /** https:// and the site's first domain; null for a site without a domain. */
+  /** https:// and the app's first domain; null for an app without a domain. */
   url: string | null;
   urls: string[];
   /** The HTTP status url answered with after the deploy; null when it did not answer (yet) or there is no url. */

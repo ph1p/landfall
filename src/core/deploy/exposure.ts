@@ -1,16 +1,16 @@
-// What a site should not show the world: files that do not belong on a web server, and ports open past the firewall.
+// What an app should not show the world: files that do not belong on a web server, and ports open past the firewall.
 // The exposure plugin and the deploy dialog of lf ui both read it.
 import fs from "node:fs";
 import { open, type FileHandle } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { loadProject, type ProjectConfig } from "../lib/project";
 import { fail } from "../lib/fail";
-import { isPlain } from "../site/analyze";
+import { isPlain } from "../app/analyze";
 import { isLoopback } from "../server/inventory";
-import { localCompose, longPort } from "../site/compose-config";
+import { localCompose, longPort } from "../app/compose-config";
 import { matches, parseIgnore, uploadList } from "./ignore";
 import { composeFile } from "./projects";
-import { bySeverity, classify, keyName, type Severity } from "../site/file-rules";
+import { bySeverity, classify, keyName, type Severity } from "../app/file-rules";
 
 export { classify, type Severity };
 

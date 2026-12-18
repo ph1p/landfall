@@ -4,7 +4,7 @@ import { fail } from "../lib/fail";
 
 /**
  * Redirect hosts as written in `lf domains --redirect`, `.landfall.json` or the web page: lowercase, each once,
- * and a bare name is a subdomain of the site's first domain (`www` = www.example.com). Without one it stays bare.
+ * and a bare name is a subdomain of the app's first domain (`www` = www.example.com). Without one it stays bare.
  */
 export function redirectHosts(list: string[], first?: string): string[] {
   const hosts = list.map((d) => d.trim().toLowerCase()).filter(Boolean);
@@ -17,7 +17,7 @@ export function expandHost(d: string, main?: string): string | undefined {
   return !d.includes(".") && main ? `${d.toLowerCase()}.${main}` : d.toLowerCase();
 }
 
-/** A host the server's Traefik answers with a redirect, with no site behind it (`lf redirect add`). */
+/** A host the server's Traefik answers with a redirect, with no app behind it (`lf redirect add`). */
 export interface ServerRedirect {
   host: string;
   /** Where it points: with `path`, the request's path and query are appended to it. */

@@ -3,26 +3,26 @@ import type { Redeploy } from "../../lib/types";
 import type { LocalImage } from "../../../../core/deploy/buildlocal";
 import { run, ifOk } from "../../lib/jobs";
 import { toast } from "../../ui/toast";
-import { dialog, invalid, siteNameError, type Values } from "../../ui/dialog";
+import { dialog, invalid, appNameError, type Values } from "../../ui/dialog";
 import { defaultServer } from "./server-dialogs";
 import { slugify } from "./names";
 import { deployDialog } from "./deploy-dialog";
 import { openAfter } from "./deploy";
 
 /**
- * Deploy a Docker image (lf deploy --image), or redeploy a site that runs one. It runs in an empty folder:
+ * Deploy a Docker image (lf deploy --image), or redeploy an app that runs one. It runs in an empty folder:
  * the folder lf ui started in may hold another project's .landfall.json.
  */
-export async function deployImage(site?: Redeploy) {
+export async function deployImage(app?: Redeploy) {
   try {
     const [images, { path }] = await Promise.all([http<LocalImage[]>("/api/images"), http<{ path: string }>("/api/image-folder", {})]);
-    await deployDialog({ path, name: site?.name ?? "", kind: "image", stack: [] }, { site, images: images.map((i) => i.ref) });
+    await deployDialog({ path, name: app?.name ?? "", kind: "image", stack: [] }, { app, images: images.map((i) => i.ref) });
   } catch (e) {
     toast(errorMessage(e));
   }
 }
 
-/** The repository's name in a git URL, for a site that has none: shop for git@github.com:acme/shop.git#main. */
+/** The repository's name in a git URL, for an app that has none: shop for git@github.com:acme/shop.git#main. */
 const repoName = (url: string) =>
   url
     .replace(/#.*$/, "")
@@ -43,7 +43,7 @@ export async function deployRepo(o: { url?: string; ref?: string; name?: string;
     return toast(errorMessage(e));
   }
   const servers = S.state.servers.map((s) => ({ value: s.name, label: s.name }));
-  const siteName = (v: Values) => v.name.trim() || slugify(repoName(v.url.trim()));
+  const appName = (v: Values) => v.name.trim() || slugify(repoName(v.url.trim()));
   dialog({
     title: o.name ? `Redeploy ${o.name} from git` : "Deploy from a git repository",
     text: "The server fetches the repository and builds the commit. Nothing is uploaded from here, and no local copy is needed.",
@@ -84,17 +84,17 @@ export async function deployRepo(o: { url?: string; ref?: string; name?: string;
         ],
       },
       {
-        legend: "Site",
+        legend: "App",
         fields: [
           {
             row: [
               {
                 name: "name",
-                label: "Site name",
+                label: "App name",
                 value: o.name ?? "",
                 placeholder: "the repository's name",
-                check: (x: string) => x && siteNameError(x),
-                preview: (v: Values) => !v.name.trim() && siteName(v) && `→ ${siteName(v)}`,
+                check: (x: string) => x && appNameError(x),
+                preview: (v: Values) => !v.name.trim() && appName(v) && `→ ${appName(v)}`,
               },
               { name: "server", label: "Server", type: "select", options: servers, value: o.server ?? defaultServer() ?? "", required: "Pick a server" },
             ],
@@ -114,8 +114,8 @@ export async function deployRepo(o: { url?: string; ref?: string; name?: string;
     onOk: (v) => {
       const url = v.url.trim();
       const ref = v.ref.trim();
-      const n = siteName(v);
-      if (!n || siteNameError(n)) return invalid("name", "Give the site a name: lowercase letters, digits and dashes");
+      const n = appName(v);
+      if (!n || appNameError(n)) return invalid("name", "Give the app a name: lowercase letters, digits and dashes");
       const argv = [
         "deploy",
         "-y",

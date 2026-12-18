@@ -6,7 +6,7 @@ import { ACTS, Actions, Badge, Body, Btn, Card, CardHead, HIDE, Kv, MONO, Note, 
 import { MenuBtn } from "../../ui/menu";
 import { confirmDlg } from "../../ui/dialog";
 import { size } from "../shared";
-import { KEY_SERVICES, serviceName } from "../../../../core/site/status";
+import { KEY_SERVICES, serviceName } from "../../../../core/app/status";
 import { securityCard } from "./security";
 import { renameHost, changeTz, addSwapDlg, logLimitDlg, addKeyDlg } from "./dialogs";
 
@@ -14,7 +14,7 @@ import { renameHost, changeTz, addSwapDlg, logLimitDlg, addKeyDlg } from "./dial
 
 const SVC_FAILED = (s: SystemService) => s.active === "failed" || s.active === "crashed";
 const SVC_UP = (s: SystemService) => s.active === "active" || s.active === "started";
-// What keeps the server and its sites running: shown first, the rest behind "all".
+// What keeps the server and its apps running: shown first, the rest behind "all".
 const isKey = (x: SystemService) => KEY_SERVICES.includes(serviceName(x.unit));
 
 export function SystemView({ n }: { n: string }) {
@@ -155,7 +155,7 @@ export function SystemView({ n }: { n: string }) {
           text: ssh
             ? "New ssh logins fail until it is started again (from the provider's console)."
             : core
-              ? "Every site goes down until it is started again."
+              ? "Every app goes down until it is started again."
               : "It stays stopped until started again, or until the next boot if it is enabled.",
           ok: "Stop it",
           danger: true,
@@ -165,7 +165,7 @@ export function SystemView({ n }: { n: string }) {
         core
           ? confirmDlg({
               title: `Restart ${u} on ${n}?`,
-              text: "Every site goes down for a moment.",
+              text: "Every app goes down for a moment.",
               ok: "Restart",
               danger: true,
               onOk: () => go_(["services", "restart", u, "-y"]),

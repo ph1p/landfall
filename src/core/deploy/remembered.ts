@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { join, resolve } from "node:path";
 import { configDir, tildify, writeAtomic } from "../lib/config";
 import { environmentOf, loadProject, saveProject, type ProjectConfig } from "../lib/project";
-import type { SiteKind } from "../site/meta";
+import type { AppKind } from "../app/meta";
 import { warn } from "../lib/term";
 
 export interface Remembered {
@@ -10,7 +10,7 @@ export interface Remembered {
   name: string;
   server: string;
   domains: string[];
-  kind: SiteKind;
+  kind: AppKind;
   /** The environment of .landfall.json it was deployed as (lf deploy -E). */
   environment?: string;
   /** Last deploy. */
@@ -56,7 +56,7 @@ export function withRedirects(p: ProjectConfig, redirects: string[]): ProjectCon
   return redirects.length ? { ...rest, redirects } : rest;
 }
 
-/** Keep remembered projects and their .landfall.json in step after a site's domains and redirects changed on the server. */
+/** Keep remembered projects and their .landfall.json in step after an app's domains and redirects changed on the server. */
 export function updateProjectDomains(server: string, name: string, domains: string[], redirects: string[]) {
   const list = readProjects();
   if (!list) return unreadable();

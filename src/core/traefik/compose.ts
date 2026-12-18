@@ -175,7 +175,7 @@ ${o.http3 ? '      - "443:443/udp"\n' : ""}`
       - ./letsencrypt:/letsencrypt
       - ./dynamic:/etc/traefik/dynamic:ro
 ${o.hostNetwork ? "" : `    networks:\n      - ${NETWORK}\n`}${labels.length ? `    labels:\n${labels.map((l) => `      - ${yamlStr(l)}`).join("\n")}\n` : ""}${
-    // Host mode still reaches sites by their IP on the web network (providers.docker.network).
+    // Host mode still reaches apps by their IP on the web network (providers.docker.network).
     o.hostNetwork ? "" : `networks:\n  ${NETWORK}:\n    external: true\n`
   }`;
 }

@@ -17,8 +17,8 @@ export interface PruneVolume {
   project?: string;
   /** Bytes; 0 when docker could not tell. */
   size: number;
-  /** A site that still exists owns it: unmounted on purpose (lf volume rm keeps the data), or its containers are gone for now. */
-  keep?: "site";
+  /** An app that still exists owns it: unmounted on purpose (lf volume rm keeps the data), or its containers are gone for now. */
+  keep?: "app";
 }
 
 export interface PrunePlan {
@@ -33,8 +33,8 @@ export interface PrunePlan {
   networks: string[];
   /** Only for --volumes: volumes no container mounts, stopped ones included. */
   volumes?: PruneVolume[];
-  /** Only for --volumes: folders of removed sites that hold nothing but their backups (lf sites rm keeps them). Bytes. */
-  leftovers?: { site: string; size: number }[];
+  /** Only for --volumes: folders of removed apps that hold nothing but their backups (lf apps rm keeps them). Bytes. */
+  leftovers?: { app: string; size: number }[];
 }
 
 /** journalctl prints binary sizes with a single letter: 120.5M, 1.2G. 0 when unknown. */
@@ -62,7 +62,7 @@ export function pruneSummary(p: PrunePlan, failed: { what: string }[] = []): str
     `${n("image", removable(p).length)} images and the build cache`,
     p.networks.length && `${n("network", p.networks.length)} networks`,
     n("volume", vols) > 0 && `${n("volume", vols)} volumes`,
-    n("backups", p.leftovers?.length ?? 0) > 0 && `the backups of ${n("backups", p.leftovers?.length ?? 0)} removed sites`,
+    n("backups", p.leftovers?.length ?? 0) > 0 && `the backups of ${n("backups", p.leftovers?.length ?? 0)} removed apps`,
     p.logs && (p.logs.noJournal ? "container logs" : `container logs and the journal beyond ${JOURNAL_KEEP}`),
   ]
     .filter(Boolean)

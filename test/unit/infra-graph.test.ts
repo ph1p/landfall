@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { BOX, infraGraph, NODE_H, NODE_W, STEP, type ServerInput } from "../../src/core/views/infra-graph";
-import type { Overview, SiteStatus } from "../../src/core/server/overview";
+import type { Overview, AppStatus } from "../../src/core/server/overview";
 import type { Remembered } from "../../src/core/deploy/remembered";
 
-const site = (name: string, o: Partial<SiteStatus> = {}): SiteStatus =>
+const app = (name: string, o: Partial<AppStatus> = {}): AppStatus =>
   ({
     meta: { name, volumes: [] },
     status: "Up 2 hours",
@@ -12,7 +12,7 @@ const site = (name: string, o: Partial<SiteStatus> = {}): SiteStatus =>
     redirects: [],
     kind: "compose",
     ...o,
-  }) as unknown as SiteStatus;
+  }) as unknown as AppStatus;
 
 const overview = (o: Partial<Overview> = {}): Overview =>
   ({
@@ -20,7 +20,7 @@ const overview = (o: Partial<Overview> = {}): Overview =>
     traefik: "Up 3 days",
     proxy: "traefik",
     adopted: false,
-    sites: [],
+    apps: [],
     others: [],
     dashboard: { hosts: [], tunnel: false },
     unrouted: [],
@@ -34,9 +34,9 @@ const web: ServerInput = {
   target: "root@203.0.113.7",
   reach: "ok",
   overview: overview({
-    sites: [
-      site("blog", { domains: ["blog.example.com"], redirects: ["www.blog.example.com"], main: "web", meta: { name: "blog", volumes: ["data"] } as never }),
-      site("worker", { status: "", services: [] }),
+    apps: [
+      app("blog", { domains: ["blog.example.com"], redirects: ["www.blog.example.com"], main: "web", meta: { name: "blog", volumes: ["data"] } as never }),
+      app("worker", { status: "", services: [] }),
     ],
     others: [{ name: "grafana", domains: ["grafana.example.com"], status: "Up 1 day", containers: ["grafana"] } as never],
     unrouted: [{ container: "redis", status: "Up 1 day", image: "redis:7", ports: [6379] }],
@@ -48,22 +48,22 @@ const ids = (g: ReturnType<typeof infraGraph>) => g.nodes.map((n) => n.id);
 const edge = (g: ReturnType<typeof infraGraph>, from: string, to: string) => g.edges.find((e) => e.from === from && e.to === to);
 
 describe("infraGraph", () => {
-  it("connects machine, server, Traefik, sites and their children", () => {
+  it("connects machine, server, Traefik, apps and their children", () => {
     const g = infraGraph([web], []);
     expect(edge(g, "machine", "server:web")).toMatchObject({ kind: "ssh", health: "up" });
     expect(edge(g, "server:web", "proxy:web")).toMatchObject({ kind: "proxy", health: "up" });
-    expect(edge(g, "proxy:web", "site:web:blog")).toMatchObject({ kind: "route", health: "up" });
+    expect(edge(g, "proxy:web", "app:web:blog")).toMatchObject({ kind: "route", health: "up" });
     // No domain: reachable through a tunnel only.
-    expect(edge(g, "proxy:web", "site:web:worker")?.kind).toBe("tunnel");
-    expect(edge(g, "site:web:blog", "service:web:blog:web")?.kind).toBe("runs");
-    expect(edge(g, "site:web:blog", "volume:web:blog:data")?.kind).toBe("mount");
-    expect(edge(g, "site:web:blog", "domain:web:blog.example.com")?.kind).toBe("serves");
-    // A redirect host points at the site it redirects to.
-    expect(edge(g, "domain:web:www.blog.example.com", "site:web:blog")?.kind).toBe("redirect");
+    expect(edge(g, "proxy:web", "app:web:worker")?.kind).toBe("tunnel");
+    expect(edge(g, "app:web:blog", "service:web:blog:web")?.kind).toBe("runs");
+    expect(edge(g, "app:web:blog", "volume:web:blog:data")?.kind).toBe("mount");
+    expect(edge(g, "app:web:blog", "domain:web:blog.example.com")?.kind).toBe("serves");
+    // A redirect host points at the app it redirects to.
+    expect(edge(g, "domain:web:www.blog.example.com", "app:web:blog")?.kind).toBe("redirect");
     expect(edge(g, "proxy:web", "external:web:grafana")?.kind).toBe("route");
     expect(edge(g, "server:web", "container:web:redis")?.kind).toBe("tunnel");
     expect(edge(g, "proxy:web", "redirect:web:old.example.com")?.kind).toBe("redirect");
-    expect(g.nodes.find((n) => n.id === "site:web:worker")?.health).toBe("down");
+    expect(g.nodes.find((n) => n.id === "app:web:worker")?.health).toBe("down");
     // Every edge joins two nodes that exist.
     const all = new Set(ids(g));
     for (const e of g.edges) expect(all.has(e.from) && all.has(e.to), e.id).toBe(true);
@@ -71,21 +71,21 @@ describe("infraGraph", () => {
 
   it("offers what is missing as ghost nodes", () => {
     const g = infraGraph([web, fresh], []);
-    expect(ids(g)).toContain("add:site:web");
+    expect(ids(g)).toContain("add:app:web");
     expect(ids(g)).toContain("add:domain:web:blog");
     expect(ids(g)).not.toContain("add:domain:web:worker");
     expect(ids(g)).toContain("add:server");
     const setup = g.nodes.find((n) => n.id === "add:setup:fresh");
     expect(setup).toMatchObject({ add: "setup", label: "Set up this server" });
     // Not set up: nothing to deploy to yet.
-    expect(ids(g)).not.toContain("add:site:fresh");
+    expect(ids(g)).not.toContain("add:app:fresh");
   });
 
   it("leaves out the layers turned off", () => {
     const g = infraGraph([web], [], { containers: false, volumes: false, domains: false, others: false, add: false });
     const kinds = new Set(g.nodes.map((n) => n.kind));
     for (const k of ["service", "volume", "domain", "external", "container", "add"]) expect(kinds.has(k as never), k).toBe(false);
-    expect(ids(g)).toContain("site:web:blog");
+    expect(ids(g)).toContain("app:web:blog");
   });
 
   it("gives each server its own band, without overlapping nodes", () => {
@@ -116,17 +116,17 @@ describe("infraGraph", () => {
     }
   });
 
-  it("puts local projects beside the site they deploy", () => {
+  it("puts local projects beside the app they deploy", () => {
     const p = (name: string, server: string): Remembered => ({ path: `/home/me/${name}`, name, server, domains: [], kind: "compose", at: "" }) as Remembered;
     const g = infraGraph([web], [p("blog", "web"), p("gone", "web"), p("elsewhere", "nope")]);
     const blog = g.nodes.find((n) => n.id === "project:/home/me/blog")!;
-    // Projects line up with what they deploy, in its order; "gone" points at the server's header above the site.
-    const site = g.nodes.find((n) => n.id === "site:web:blog")!;
+    // Projects line up with what they deploy, in its order; "gone" points at the server's header above the app.
+    const app = g.nodes.find((n) => n.id === "app:web:blog")!;
     const gone = g.nodes.find((n) => n.id === "project:/home/me/gone")!;
     expect(gone.y).toBe(STEP);
-    expect(blog.y).toBe(Math.max(gone.y + STEP, site.y));
-    expect(edge(g, "project:/home/me/blog", "site:web:blog")).toMatchObject({ kind: "deploys", health: "" });
-    // Its site is gone: it points at its server, as a warning.
+    expect(blog.y).toBe(Math.max(gone.y + STEP, app.y));
+    expect(edge(g, "project:/home/me/blog", "app:web:blog")).toMatchObject({ kind: "deploys", health: "" });
+    // Its app is gone: it points at its server, as a warning.
     expect(edge(g, "project:/home/me/gone", "server:web")).toMatchObject({ kind: "deploys", health: "warn" });
     // Its server is not registered: not drawn.
     expect(ids(g)).not.toContain("project:/home/me/elsewhere");
@@ -144,7 +144,7 @@ describe("infraGraph", () => {
     const g = infraGraph([web, fresh], [], { folded: ["web"] });
     expect(ids(g).filter((i) => i.includes(":web"))).toEqual(["server:web", "proxy:web"]);
     // The worker has no running container: the folded server shows it as down.
-    expect(g.nodes.find((n) => n.id === "server:web")).toMatchObject({ health: "down", sub: expect.stringContaining("2 sites") });
+    expect(g.nodes.find((n) => n.id === "server:web")).toMatchObject({ health: "down", sub: expect.stringContaining("2 apps") });
     expect(ids(g)).toContain("add:setup:fresh");
   });
 
@@ -157,11 +157,11 @@ describe("infraGraph", () => {
           { user: "bob", domains: [] },
         ],
       }),
-      tenantRows: [{ user: "alice", active: true, running: true, sites: 2 }],
+      tenantRows: [{ user: "alice", active: true, running: true, apps: 2 }],
     };
     const g = infraGraph([shared], []);
     expect(edge(g, "proxy:web", "tenant:web:alice")).toMatchObject({ kind: "passthrough", health: "up" });
-    expect(g.nodes.find((n) => n.id === "tenant:web:alice")).toMatchObject({ kind: "tenant", ref: "alice", sub: "tenant · 2 sites · running" });
+    expect(g.nodes.find((n) => n.id === "tenant:web:alice")).toMatchObject({ kind: "tenant", ref: "alice", sub: "tenant · 2 apps · running" });
     expect(edge(g, "tenant:web:alice", "domain:web:shop.a.example.com")?.kind).toBe("serves");
     // Not read yet: no dot.
     expect(g.nodes.find((n) => n.id === "tenant:web:bob")?.health).toBe("");
@@ -181,19 +181,19 @@ describe("infraGraph", () => {
     expect(edge(g, "machine", "server:down")?.health).toBe("down");
   });
 
-  it("links the same site on the servers of its group, and not on a server that left it", () => {
+  it("links the same app on the servers of its group, and not on a server that left it", () => {
     const on = (name: string, servers: string[]): ServerInput => ({
       name,
       target: name,
       reach: "ok",
-      overview: overview({ sites: [site("blog", { meta: { name: "blog", volumes: [], group: { servers } } as never })] }),
+      overview: overview({ apps: [app("blog", { meta: { name: "blog", volumes: [], group: { servers } } as never })] }),
     });
     const g = infraGraph([on("a", ["a", "b"]), on("b", ["a", "b"]), on("c", ["c"])], []);
-    expect(g.edges.filter((e) => e.kind === "group").map((e) => e.id)).toEqual(["group:site:a:blog>site:b:blog"]);
-    expect(g.nodes.find((n) => n.id === "site:a:blog")?.sub).toContain("group");
+    expect(g.edges.filter((e) => e.kind === "group").map((e) => e.id)).toEqual(["group:app:a:blog>app:b:blog"]);
+    expect(g.nodes.find((n) => n.id === "app:a:blog")?.sub).toContain("group");
   });
 
-  it("links a site's copies on the other servers to the service pinned to one of them", () => {
+  it("links an app's copies on the other servers to the service pinned to one of them", () => {
     const release = {
       id: "1",
       at: "",
@@ -207,8 +207,8 @@ describe("infraGraph", () => {
       target: name,
       reach: "ok",
       overview: overview({
-        sites: [
-          site("blog", {
+        apps: [
+          app("blog", {
             meta: { name: "blog", volumes: [], current: "1", releases: [release], group: { servers: ["a", "b"], self: name, ips: { a: "10.0.0.2" } } } as never,
             services: services.map((x) => ({ service: x, container: `blog-${x}-1`, status: "Up 2 hours" })),
           }),
@@ -216,26 +216,26 @@ describe("infraGraph", () => {
       }),
     });
     const g = infraGraph([on("a", ["web", "db"]), on("b", ["web"])], []);
-    expect(g.edges.filter((e) => e.kind === "pin").map((e) => e.id)).toEqual(["pin:site:b:blog>service:a:blog:db"]);
+    expect(g.edges.filter((e) => e.kind === "pin").map((e) => e.id)).toEqual(["pin:app:b:blog>service:a:blog:db"]);
   });
 
-  it("links an edge's Traefik to the site's copies it sends requests to; off ones grey", () => {
+  it("links an edge's Traefik to the app's copies it sends requests to; off ones grey", () => {
     const on = (name: string): ServerInput => ({
       name,
       target: name,
       reach: "ok",
-      overview: overview({ sites: [site("blog", { meta: { name: "blog", volumes: [], group: { servers: ["a", "b"] } } as never })] }),
+      overview: overview({ apps: [app("blog", { meta: { name: "blog", volumes: [], group: { servers: ["a", "b"] } } as never })] }),
     });
     const servers = [
       { name: "a", ip: "10.0.0.2", weight: 1 },
       { name: "b", ip: "10.0.0.3", weight: 1, off: true as const },
       { name: "gone", ip: "10.0.0.4", weight: 1 },
     ];
-    const e: ServerInput = { name: "e", target: "e", reach: "ok", overview: overview({ edges: [{ site: "blog", hosts: ["blog.test"], servers }] }) };
+    const e: ServerInput = { name: "e", target: "e", reach: "ok", overview: overview({ edges: [{ app: "blog", hosts: ["blog.test"], servers }] }) };
     const g = infraGraph([e, on("a"), on("b")], []);
     expect(g.edges.filter((x) => x.kind === "edge").map((x) => [x.id, x.health])).toEqual([
-      ["edge:proxy:e>site:a:blog", "up"],
-      ["edge:proxy:e>site:b:blog", ""],
+      ["edge:proxy:e>app:a:blog", "up"],
+      ["edge:proxy:e>app:b:blog", ""],
     ]);
   });
 });

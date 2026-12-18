@@ -74,13 +74,13 @@ export function HomeView() {
                 key={s.name}
                 type="button"
                 className="block text-left px-4.5 py-4 rounded-lg bg-panel border border-line shadow-xs w-full transition-[border-color,box-shadow,transform] hover:bg-panel hover:border-line-strong hover:shadow-lg hover:-translate-y-px"
-                onClick={() => go(s.name, "sites")}
+                onClick={() => go(s.name, "apps")}
               >
                 <div className="font-semibold text-[15px] flex items-center gap-1.5">
                   <ReachDot n={s.name} className="mr-0" />
                   {s.name}
                   {s.isDefault && <Star />}
-                  {s.saved?.tenant && <Badge title="A tenant login: its own Docker and sites, under the domains the admin gave it">tenant</Badge>}
+                  {s.saved?.tenant && <Badge title="A tenant login: its own Docker and apps, under the domains the admin gave it">tenant</Badge>}
                 </div>
                 <div className="text-faint text-sm mt-0.5 overflow-hidden text-ellipsis">{s.target}</div>
                 {!!tenants && <div className="text-dim text-xs mt-1">{plural(tenants, "tenant")}</div>}
@@ -128,7 +128,7 @@ export function HomeView() {
                     <b>{r.name}</b>{" "}
                     <span className="dim">
                       →{" "}
-                      <a href={`#/${encodeURIComponent(r.server)}`} title={`The sites on ${r.server}`}>
+                      <a href={`#/${encodeURIComponent(r.server)}`} title={`The apps on ${r.server}`}>
                         {r.server}
                       </a>
                       {r.domains[0] ? ` · ${r.domains[0]}` : " · tunnel only"}
@@ -175,7 +175,7 @@ export function HomeView() {
             <Kv
               pairs={[
                 ["Default server", def ? <a href={`#/${encodeURIComponent(def)}`}>{def}</a> : <span className="dim">none: commands need -s</span>],
-                ["New sites", d.tunnelOnly ? "no domain, tunnel only" : "get a domain"],
+                ["New apps", d.tunnelOnly ? "no domain, tunnel only" : "get a domain"],
                 ["Let's Encrypt e-mail", d.email ? <span className="mono">{d.email}</span> : <span className="dim">none</span>],
                 ["Releases kept", String(d.keep)],
                 ["Saved in", <span className="mono">{d.configFile}</span>],
@@ -206,10 +206,10 @@ export function HomeView() {
           {"\n"}
           lf ls{def ? "" : " -s <server>"}
           {"               "}
-          <span># sites, and what else Traefik routes</span>
+          <span># apps, and what else Traefik routes</span>
           {"\n"}
           lf logs blog -f{"          "}
-          <span># follow a site's logs</span>
+          <span># follow an app's logs</span>
           {"\n"}
           lf undo{"                  "}
           <span># revert the last change</span>

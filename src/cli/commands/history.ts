@@ -107,7 +107,7 @@ async function groupHistory(group: ServerRef[], n: number, json: boolean) {
   if (open) console.error(c.dim(`\nlf undo ${open[0].r.id} reverts that run on every server it went to; -s <server> works on one`));
 }
 
-/** The site's other servers, when this folder's .landfall.json runs it on a group that includes `name`. */
+/** The app's other servers, when this folder's .landfall.json runs it on a group that includes `name`. */
 const groupPeers = (name: string) => groupMember(name)?.servers.filter((x) => x !== name) ?? [];
 
 /** Run id → the other servers of the group that have it too: those runs went to the group. Unreachable ones count as none. */
@@ -186,7 +186,7 @@ export const historyUndo = defineCommand({
     all: { type: "boolean", desc: "everything landfall did that can be reverted" },
     force: {
       type: "boolean",
-      desc: "even if it leaves ufw on without an ssh rule, a later run changed the same site or file, or it removes a user that later runs need",
+      desc: "even if it leaves ufw on without an ssh rule, a later run changed the same app or file, or it removes a user that later runs need",
     },
   },
   async run([ref], o) {
@@ -195,7 +195,7 @@ export const historyUndo = defineCommand({
     const { name, server } = serverTarget(o);
     const peers = o.all ? [] : groupPeers(name);
     if (peers.length)
-      warn(`${name} shares a site with ${peers.join(", ")}: this reverts only on ${name} (drift; lf undo <run id> without -s reverts a group run everywhere)`);
+      warn(`${name} shares an app with ${peers.join(", ")}: this reverts only on ${name} (drift; lf undo <run id> without -s reverts a group run everywhere)`);
     const runs = await readJournal(server);
     let steps: Step[];
     let label: string;
@@ -212,7 +212,7 @@ export const historyUndo = defineCommand({
       if (!run) return ok(`nothing to undo on ${name}`);
       ({ steps } = run);
       label = `#${run.run.n} ${run.run.cmd} (${ago(run.run.time)})`;
-      // Undo puts whole files and sites back as they were: a later run on the same one would silently lose its
+      // Undo puts whole files and apps back as they were: a later run on the same one would silently lose its
       // changes, and undoing that one afterwards would bring this run's changes back.
       const clash = laterConflicts(runs, run.run.n, steps);
       if (clash.length && !o.force) {
@@ -230,7 +230,7 @@ export const historyUndo = defineCommand({
     for (const x of [...todo].reverse()) console.error(`  ${c.cyan("↺")} ${x.what}`);
     const stays = steps.filter((x) => !x.undo && !x.reverts);
     for (const x of stays) console.error(`  ${c.dim(`· ${x.what} stays (not reversible)`)}`);
-    // Removing the deploy user under its own sites: they would run on without an owner, and lf could not log in.
+    // Removing the deploy user under its own apps: they would run on without an owner, and lf could not log in.
     const needed = o.force ? [] : stillNeeded(runs, todo);
     if (needed.length) {
       const [{ user, runs: left }] = needed;

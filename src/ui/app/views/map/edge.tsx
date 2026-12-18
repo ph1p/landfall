@@ -20,7 +20,7 @@ export function Edge({ e, g, on, off }: { e: GraphEdge; g: Map<string, GraphNode
   const b = g.get(e.to);
   // What a server runs sits inside its box: the box says it, a line would only cross it.
   if (!a || !b || a.kind === "server") return null;
-  // The same site on two servers of a group: both sit in one column, so the link bows out to the left of it.
+  // The same app on two servers of a group: both sit in one column, so the link bows out to the left of it.
   if (e.kind === "group") {
     const x = PAD + a.x;
     const y1 = anchor(a);
@@ -41,7 +41,7 @@ export function Edge({ e, g, on, off }: { e: GraphEdge; g: Map<string, GraphNode
       </path>
     );
   }
-  // Left to right from a's right side to b's left side; a redirect host points back at its site.
+  // Left to right from a's right side to b's left side; a redirect host points back at its app.
   const back = b.x < a.x;
   const x1 = PAD + a.x + (back ? 0 : NODE_W);
   const x2 = PAD + b.x + (back ? NODE_W : 0);

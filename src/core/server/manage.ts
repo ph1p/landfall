@@ -1,13 +1,13 @@
 import type { Server } from "../lib/config";
-import { builtImage, projectName, SITE_LINES, readSiteLine } from "../site/meta";
+import { builtImage, projectName, APP_LINES, readAppLine } from "../app/meta";
 import { JOURNAL_USAGE, LOG_SIZES, parseSize, SUDO_PROBE, VOLUME_SIZES } from "./stats";
 import { canLogin, closeMux, runScript, shq } from "../ssh/ssh";
-import { JOURNAL, NETWORK, parseProxy, PRELUDE, PROXY_FILE, SITES } from "../ssh/templates";
+import { JOURNAL, NETWORK, parseProxy, PRELUDE, PROXY_FILE, APPS } from "../ssh/templates";
 import { JOURNAL_KEEP, journalSize, pruneSummary, removable, removableVolumes, type PruneImage, type PrunePlan, type PruneVolume } from "./reclaim";
 
 /**
  * What `lf prune` may remove. Kept: images any container uses (stopped ones too: `lf start` needs them),
- * images built for a site release (rollback runs them without rebuilding) and image IDs the journal
+ * images built for an app release (rollback runs them without rebuilding) and image IDs the journal
  * names (undo of `lf update` re-tags the image it replaced, which is dangling by then).
  */
 const PRUNE_PLAN = String.raw`
@@ -20,7 +20,7 @@ ids=$(docker ps -aq)
 { cat ${JOURNAL} 2>/dev/null || sudo -n cat ${JOURNAL} 2>/dev/null; } | awk -F'\t' '{ print $NF }' \
   | while IFS= read -r b; do [ -n "$b" ] && printf %s "$b" | base64 -d 2>/dev/null; echo; done \
   | grep -o 'sha256:[0-9a-f]\{64\}' | sort -u | sed 's/^/KEEP\t/'
-${SITE_LINES}
+${APP_LINES}
 docker system df --format 'DF\t{{.Type}}\t{{.Reclaimable}}' 2>/dev/null
 docker network ls -q --filter dangling=true --format 'NET\t{{.Name}}' 2>/dev/null
 printf 'PROXY\t%s\n' "$(cat ${PROXY_FILE} 2>/dev/null | tr '\n' ' ')"
@@ -30,8 +30,8 @@ printf 'PROXY\t%s\n' "$(cat ${PROXY_FILE} 2>/dev/null | tr '\n' ' ')"
 const VOLUMES_PLAN = String.raw`
 echo VOLUMES
 docker volume ls --filter dangling=true --format 'UNUSED{{"\t"}}{{.Name}}{{"\t"}}{{.Label "com.docker.compose.project"}}' 2>/dev/null
-# What lf sites rm leaves: a removed site's folder, holding only its backups.
-for d in ${SITES}/*/; do [ -e "$d/site.json" ] || [ ! -d "$d/backups" ] || printf 'LEFTOVER\t%s\t%s\n' "$(basename "$d")" "$(du -sk "$d" 2>/dev/null | cut -f1)"; done
+# What lf apps rm leaves: a removed app's folder, holding only its backups.
+for d in ${APPS}/*/; do [ -e "$d/app.json" ] || [ ! -d "$d/backups" ] || printf 'LEFTOVER\t%s\t%s\n' "$(basename "$d")" "$(du -sk "$d" 2>/dev/null | cut -f1)"; done
 `;
 
 /** What `lf prune --logs` empties; only measured then. */
@@ -59,7 +59,7 @@ export function parsePrunePlan(out: string, all = false): PrunePlan {
   const vols: PruneVolume[] = [];
   const volSize = new Map<string, number>();
   const nets: string[] = [];
-  const leftovers: { site: string; size: number }[] = [];
+  const leftovers: { app: string; size: number }[] = [];
   let proxyNet = NETWORK;
   for (const line of out.split("\n")) {
     const f = line.split("\t");
@@ -70,8 +70,8 @@ export function parsePrunePlan(out: string, all = false): PrunePlan {
       byId.set(f[1], img);
     } else if (f[0] === "USED" && f[1]) used.add(f[1]);
     else if (f[0] === "KEEP" && f[1]) undo.add(f[1]);
-    else if (f[0] === "SITE") {
-      const m = readSiteLine(line);
+    else if (f[0] === "APP") {
+      const m = readAppLine(line);
       if (m) {
         projects.add(projectName(m));
         for (const r of m.releases) for (const s of r.services) if (s.build) release.add(builtImage(m.name, s.name, r.id));
@@ -85,7 +85,7 @@ export function parsePrunePlan(out: string, all = false): PrunePlan {
     else if (f[0] === "PROXY") proxyNet = parseProxy(f[1] ?? "")?.network ?? NETWORK;
     else if (f[0] === "VOLUMES") plan.volumes = [];
     else if (f[0] === "UNUSED" && f[1]) vols.push({ name: f[1], ...(f[2] && { project: f[2] }), size: 0 });
-    else if (f[0] === "LEFTOVER" && f[1]) leftovers.push({ site: f[1], size: (+f[2] || 0) * 1024 });
+    else if (f[0] === "LEFTOVER" && f[1]) leftovers.push({ app: f[1], size: (+f[2] || 0) * 1024 });
     else if (f[0] === "VOL" && f[1]) volSize.set(f[1], parseSize(f[3] ?? ""));
   }
   // landfall's proxy network and the one ensure_network makes: deploys expect them, even while no container is on them.
@@ -93,7 +93,7 @@ export function parsePrunePlan(out: string, all = false): PrunePlan {
   if (plan.volumes) {
     for (const v of vols) {
       v.size = volSize.get(v.name) ?? 0;
-      if (v.project && projects.has(v.project)) v.keep = "site";
+      if (v.project && projects.has(v.project)) v.keep = "app";
       plan.volumes.push(v);
     }
     plan.volumes.sort((a, b) => b.size - a.size);
@@ -145,7 +145,7 @@ export async function prune(s: Server, plan: PrunePlan): Promise<{ failed: { wha
     tryRm(`docker builder prune -f${plan.all ? "a" : ""}`, "build cache", "-"),
     ...plan.networks.map((n) => rm("network", n)),
     ...vols.map((v) => rm("volume", v.name)),
-    ...(plan.leftovers ?? []).map((l) => tryRm(`rm -rf -- ${shq(`${SITES}/${l.site}`)}`, "backups", l.site)),
+    ...(plan.leftovers ?? []).map((l) => tryRm(`rm -rf -- ${shq(`${APPS}/${l.app}`)}`, "backups", l.app)),
     ...(plan.logs
       ? [
           // A tenant's rootless Docker keeps its logs in its own home.

@@ -57,17 +57,17 @@ describe("f2b_web_refresh after Traefik is recreated", () => {
     expect(records(scripts[1])[0]).toMatch(/traefik_up --remove-orphans"$/);
   });
 
-  test("lf update images: the proxy, not a site", async () => {
+  test("lf update images: the proxy, not an app", async () => {
     const base = { ref: "traefik:v3", image: "sha256:a", dir: "/opt/landfall/traefik" };
     await updateImages(server, [
       { ...base, name: "traefik", kind: "traefik", container: "traefik" } as any,
-      { ...base, ref: "nginx:1", name: "blog", kind: "site", container: "blog-web-1", service: "web", dir: "/opt/landfall/sites/blog" } as any,
+      { ...base, ref: "nginx:1", name: "blog", kind: "app", container: "blog-web-1", service: "web", dir: "/opt/landfall/apps/blog" } as any,
     ]);
     const s = scripts[0];
     parses(s);
-    const [proxy, site] = records(s);
+    const [proxy, app] = records(s);
     expect(proxy).toContain("f2b_web_refresh");
-    expect(site).not.toContain("f2b_web_refresh");
+    expect(app).not.toContain("f2b_web_refresh");
     expect(s).toContain("ensure_running 'traefik' && f2b_web_refresh || exit 1");
     expect(s).toContain("ensure_running 'blog-web-1' || exit 1");
   });

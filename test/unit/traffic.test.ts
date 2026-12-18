@@ -4,12 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { redirectsFile } from "../../src/core/traefik/redirects";
-import { analyze } from "../../src/core/site/analyze";
-import type { SiteMeta } from "../../src/core/site/meta";
+import { analyze } from "../../src/core/app/analyze";
+import type { AppMeta } from "../../src/core/app/meta";
 import { parseCertError, parseCerts, readCert } from "../../src/core/traefik/certs";
 import { covers } from "../../src/core/lib/domain-match";
 import { parseServiceTraffic, parseSince, parseTraffic, SERVICE_TRAFFIC, spanLabel, splitStats, TRAFFIC } from "../../src/core/traefik/traffic";
-import { mergeHosts, siteTraffic, upstreamsByIp } from "../../src/core/traefik/traffic-merge";
+import { mergeHosts, appTraffic, upstreamsByIp } from "../../src/core/traefik/traffic-merge";
 
 const now = new Date("2026-10-25T15:30:00Z");
 
@@ -29,15 +29,15 @@ const line = (o: { host: string; status: number; ms: number; path?: string; ip?:
   });
 
 /** The TRAFFIC script (or another) against a fake `docker` that prints these log lines. */
-function runTraffic(lines: string[], secs = 3600, site?: object, base = TRAFFIC(secs)) {
+function runTraffic(lines: string[], secs = 3600, app?: object, base = TRAFFIC(secs)) {
   const dir = fs.mkdtempSync(join(tmpdir(), "lf-traffic-"));
   fs.writeFileSync(join(dir, "log"), lines.join("\n") + "\n");
   const fake = `docker() { case "$1" in inspect) return 0 ;; logs) cat ${dir}/log ;; esac; }\n`;
   let script = base;
-  if (site) {
-    fs.mkdirSync(join(dir, "sites/app"), { recursive: true });
-    fs.writeFileSync(join(dir, "sites/app/site.json"), JSON.stringify(site, null, 2));
-    script = script.replace(/for f in \S+\/\*\/site\.json/, `for f in ${dir}/sites/*/site.json`);
+  if (app) {
+    fs.mkdirSync(join(dir, "apps/app"), { recursive: true });
+    fs.writeFileSync(join(dir, "apps/app/app.json"), JSON.stringify(app, null, 2));
+    script = script.replace(/for f in \S+\/\*\/app\.json/, `for f in ${dir}/apps/*/app.json`);
   }
   const r = spawnSync("bash", ["-c", fake + script]);
   expect(r.stderr.toString()).toBe("");
@@ -93,9 +93,9 @@ describe("traffic", () => {
     expect(t.total.requests).toBe(5);
     expect(t.total.classes).toEqual({ "2xx": 2, "3xx": 1, "4xx": 1, "5xx": 1 });
     expect(t.hosts.map((h) => h.host).sort()).toEqual(["app.test", "other.test", "www.app.test"]);
-    expect(t.sites).toHaveLength(1);
-    expect(t.sites[0]).toMatchObject({ site: "app", requests: 4, bytes: 300 });
-    const app = siteTraffic(t, "app")!;
+    expect(t.apps).toHaveLength(1);
+    expect(t.apps[0]).toMatchObject({ app: "app", requests: 4, bytes: 300 });
+    const app = appTraffic(t, "app")!;
     expect(app.paths[0]).toEqual({ path: "/a", count: 2, errors: 0 });
     expect(app.errors).toEqual(
       expect.arrayContaining([
@@ -111,8 +111,8 @@ describe("traffic", () => {
     // A minute per bucket over the hour, the requests in theirs.
     expect(app.series).toHaveLength(60);
     expect(app.series.find((s) => s.at === "2026-10-25T15:20")).toMatchObject({ "2xx": 1, "4xx": 1, "5xx": 1 });
-    expect(siteTraffic(t, "other.test")?.requests).toBe(1);
-    expect(siteTraffic(t, "nope")).toBeNull();
+    expect(appTraffic(t, "other.test")?.requests).toBe(1);
+    expect(appTraffic(t, "nope")).toBeNull();
   });
 
   test("a plain-text access log, no proxy, the own proxy", () => {
@@ -174,7 +174,7 @@ describe("split stats", () => {
   const svc = (service: string, status: number, ms: number, router = "blog-split@docker") =>
     JSON.stringify({ ...JSON.parse(line({ host: "blog.test", status, ms })), ServiceName: `${service}@docker`, RouterName: router });
 
-  test("per Traefik service of the site: status codes, response times, requests through the match router", () => {
+  test("per Traefik service of the app: status codes, response times, requests through the match router", () => {
     const out = runTraffic(
       [
         svc("blog_a", 200, 10),
@@ -210,7 +210,7 @@ describe("split stats", () => {
       "/x",
     );
     expect(a.errors).toEqual([]);
-    const meta: SiteMeta = {
+    const meta: AppMeta = {
       name: "blog",
       kind: "compose",
       domains: ["blog.test"],
@@ -289,7 +289,7 @@ describe("certs", () => {
     ]).toEqual([true, false, false, true]);
     const certs = parseCerts(
       [
-        `SITE\t{"name":"app","domains":["app.test","www.app.test","other.test"],"releases":[]}`,
+        `APP\t{"name":"app","domains":["app.test","www.app.test","other.test"],"releases":[]}`,
         `CERT\t/x/c.pem\t${b64}`,
         'LOG\t2026-10-25T15:00:00Z ERR x error="nope" domains=["other.test"]',
         `REDIRECTS\tabc\t${JSON.stringify(JSON.parse(redirectsFile([{ host: "old.test", to: "https://app.test", permanent: true, path: true }]).replace(/^#.*\n/, "")))}`,

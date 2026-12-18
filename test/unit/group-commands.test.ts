@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-// A site command on a group: run on each server in turn, revert on failure, refuse or pick the primary; lf sync's plan.
+// An app command on a group: run on each server in turn, revert on failure, refuse or pick the primary; lf sync's plan.
 const dir = mkdtempSync(join(tmpdir(), "lf-group-commands-"));
 process.env.LANDFALL_CONFIG_DIR = dir;
 process.env.LANDFALL_SSH_CONFIG = join(dir, "ssh_config");
@@ -65,8 +65,8 @@ describe("runOnGroup", () => {
     expect(ran).toEqual(["a", "b", "c"]);
   });
 
-  test("one server: runs as it is; a change asks site.json for a group the project does not name", async () => {
-    const { groupHint } = await import("../../src/core/site/site");
+  test("one server: runs as it is; a change asks app.json for a group the project does not name", async () => {
+    const { groupHint } = await import("../../src/core/app/app");
     const hint: boolean[] = [];
     const run = async (reads: boolean) => {
       const { cmd, ran } = fake("all", undefined, reads);
@@ -135,7 +135,7 @@ describe("runOnGroup", () => {
 
   test("every command that takes -s decides what a group does: a group mode, its own group handling, or one server", () => {
     // These read .landfall.json's servers or -s a,b themselves.
-    const own = ["check", "deploy", "edge add", "history", "logs", "sites info", "sync", "undo"];
+    const own = ["check", "deploy", "edge add", "history", "logs", "apps info", "sync", "undo"];
     // Server administration: one server at a time (-s <server>); in a group's folder they ask which one.
     const one = [
       "firewall allow",
@@ -210,7 +210,7 @@ describe("runOnGroup", () => {
 
   test("server-wide reads show a block per server of a group; stats --watch and --json read the primary", () => {
     const byName = (n: string) => commands.find((c) => c.name === n)!;
-    for (const n of ["stats", "disk", "traffic", "certs", "sites list"]) expect([n, byName(n).group]).toEqual([n, "read"]);
+    for (const n of ["stats", "disk", "traffic", "certs", "apps list"]) expect([n, byName(n).group]).toEqual([n, "read"]);
     expect(byName("stats").primaryWhen?.([], { watch: true })).toBe(true);
   });
 
@@ -238,7 +238,7 @@ describe("runOnGroup", () => {
   test("a read with groupRead reads the group as one; --json still reads the primary", async () => {
     const { cmd, ran } = fake("all", undefined, true);
     const seen: string[][] = [];
-    cmd.groupRead = async (site, group) => void seen.push([site, ...group.map((g) => g.name)]);
+    cmd.groupRead = async (app, group) => void seen.push([app, ...group.map((g) => g.name)]);
     await runOnGroup(cmd, ["blog"], { server: "a,b" }, []);
     expect([seen, ran]).toEqual([[["blog", "a", "b"]], []]);
     await runOnGroup(cmd, ["blog"], { server: "a,b", json: true }, []);
@@ -251,7 +251,7 @@ describe("runOnGroup", () => {
   });
 
   test("autoscale on a group: the rules once, each server's count and the sum; ? for a server that did not answer", () => {
-    const view = (replicas: number) => ({ site: "blog", services: [{ service: "web", min: 2, max: 8, cpu: 70, replicas }], log: [] });
+    const view = (replicas: number) => ({ app: "blog", services: [{ service: "web", min: 2, max: 8, cpu: 70, replicas }], log: [] });
     expect(autoscaleGroupRows([{ name: "a", view: view(3) }, { name: "b", view: view(5) }, { name: "c" }])).toEqual([
       ["web", "2", "8", "70%", "3", "5", "?", "8"],
     ]);
@@ -347,7 +347,7 @@ test("lf deploy -s <one server of the group> needs --partial", () => {
   expect(() => partOfGroup({ name: "blog", server: "a" }, "b", false)).not.toThrow();
 });
 
-test("site.json's group: the servers, and those that left it; one server ends it unless --partial", () => {
+test("app.json's group: the servers, and those that left it; one server ends it unless --partial", () => {
   expect(groupMeta(undefined, ["a", "b"], false)).toEqual({ servers: ["a", "b"] });
   expect(groupMeta({ servers: ["a", "b", "c"] }, ["a", "b"], false)).toEqual({ servers: ["a", "b"], left: ["c"] });
   // c comes back: it is in the group again, not left.

@@ -1,7 +1,7 @@
 import { defineCommand, paintStatus, serverOpt } from "../cmd";
 import { serverTarget } from "../target";
 import { checkInt } from "../../core/lib/config";
-import { isUp } from "../../core/site/status";
+import { isUp } from "../../core/app/status";
 import { bytes, duration, pct } from "../../core/lib/format";
 import { diskUsage, stats, type DiskUsage, type Stats } from "../../core/server/stats";
 import { ROOT } from "../../core/ssh/templates";
@@ -18,10 +18,10 @@ function bar(p: number) {
 
 const rate = (n: number) => `${bytes(n)}/s`;
 
-function printStats(name: string, s: Stats, site?: string) {
-  const ctrs = site ? s.containers.filter((x) => x.site === site || x.project === site) : s.containers;
-  if (site && !ctrs.length) fail(`no containers of "${site}" on ${name}. See \`lf ls\``);
-  if (!site) {
+function printStats(name: string, s: Stats, app?: string) {
+  const ctrs = app ? s.containers.filter((x) => x.app === app || x.project === app) : s.containers;
+  if (app && !ctrs.length) fail(`no containers of "${app}" on ${name}. See \`lf ls\``);
+  if (!app) {
     const memUsed = s.mem.total - s.mem.available;
     const swapUsed = s.mem.swapTotal - s.mem.swapFree;
     const rows: string[][] = [
@@ -60,9 +60,9 @@ function printStats(name: string, s: Stats, site?: string) {
   else if (ctrs.length) {
     console.log(`\n${c.bold("Containers")}`);
     table([
-      ["site", "container", "cpu", "memory", "net in/out since start", "restarts", "status"].map(c.dim),
+      ["app", "container", "cpu", "memory", "net in/out since start", "restarts", "status"].map(c.dim),
       ...ctrs.map((x) => [
-        x.site ?? c.dim(x.project || "-"),
+        x.app ?? c.dim(x.project || "-"),
         x.name,
         isUp(x.status) ? `${Math.round(x.cpu * 10) / 10}%` : "",
         isUp(x.status) ? `${bytes(x.mem)}${x.memLimit && x.memLimit < s.mem.total ? c.dim(` (limit ${bytes(x.memLimit)})`) : ""}` : "",
@@ -74,10 +74,10 @@ function printStats(name: string, s: Stats, site?: string) {
   }
 }
 
-async function loadStats([site]: string[], o: Record<string, any>) {
+async function loadStats([app]: string[], o: Record<string, any>) {
   const { name, server } = serverTarget(o);
   const s = await stats(server);
-  return () => (o.json ? printJson(s) : printStats(name, s, site));
+  return () => (o.json ? printJson(s) : printStats(name, s, app));
 }
 
 export const statsCmd = defineCommand({
@@ -85,8 +85,8 @@ export const statsCmd = defineCommand({
   tenant: true,
   group: "read",
   primaryWhen: (_, o) => !!o.watch,
-  args: "[site]",
-  summary: "Show live CPU, memory, disk, network, the busiest processes and each container's usage.\nWith a site, only its containers.",
+  args: "[app]",
+  summary: "Show live CPU, memory, disk, network, the busiest processes and each container's usage.\nWith an app, only its containers.",
   options: {
     server: serverOpt,
     watch: { type: "boolean", short: "w", desc: "refresh until Ctrl-C" },
@@ -97,14 +97,14 @@ export const statsCmd = defineCommand({
   async run(pos, o) {
     if (o.watch && o.json) fail("--watch and --json do not go together: run lf stats --json in a loop");
     if (!o.watch) return (await loadStats(pos, o))();
-    const [site] = pos;
+    const [app] = pos;
     const { name, server } = serverTarget(o);
     const every = checkInt(o.interval, "--interval", 1, 3600) * 1000;
     for (;;) {
       const s = await stats(server);
       // Home + clear: one frame per sample, not a scrolling log.
       if (process.stdout.isTTY) process.stdout.write("\x1b[H\x1b[2J");
-      printStats(name, s, site);
+      printStats(name, s, app);
       console.log(c.dim(`\n${new Date().toLocaleTimeString()} · every ${every / 1000}s · Ctrl-C to stop`));
       await new Promise((r) => setTimeout(r, every));
     }
@@ -128,9 +128,9 @@ function printDisk(name: string, d: DiskUsage) {
       ...d.dockerDf.map((x) => [x.type, String(x.count), String(x.active), bytes(x.size), x.reclaimable ? c.yellow(bytes(x.reclaimable)) : c.dim("0")]),
     ]);
   } else if (!d.docker) console.error(c.dim("\nno access to docker: images, volumes and logs not shown"));
-  if (d.sites.length) {
-    console.log(`\n${c.bold("Sites")} ${c.dim(`(${ROOT} ${bytes(d.landfall)})`)}`);
-    table([["site", "files", "releases"].map(c.dim), ...d.sites.map((x) => [x.name, bytes(x.size), `${x.releases} · ${bytes(x.releasesSize)}`])]);
+  if (d.apps.length) {
+    console.log(`\n${c.bold("Apps")} ${c.dim(`(${ROOT} ${bytes(d.landfall)})`)}`);
+    table([["app", "files", "releases"].map(c.dim), ...d.apps.map((x) => [x.name, bytes(x.size), `${x.releases} · ${bytes(x.releasesSize)}`])]);
   }
   const vols = d.volumes.filter((x) => x.size > 0).slice(0, 10);
   if (vols.length) {
@@ -159,7 +159,7 @@ export const diskCmd = defineCommand({
   name: "disk",
   group: "read",
   tenant: true,
-  summary: "Show where a server's disk space goes: filesystems, Docker images, volumes, build cache, sites and container logs.",
+  summary: "Show where a server's disk space goes: filesystems, Docker images, volumes, build cache, apps and container logs.",
   options: { server: serverOpt, json: { type: "boolean", desc: "machine-readable output" } },
   async load(_, o) {
     const { name, server } = serverTarget(o);

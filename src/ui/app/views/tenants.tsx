@@ -46,7 +46,7 @@ export function TenantsView({ n }: { n: string }) {
     const rm = () =>
       confirmDlg({
         title: `Remove tenant ${t.user} from ${n}?`,
-        text: "Its logins, Docker and routes stop, its open ports close. Its user, sites and volumes stay: Restore brings it back.",
+        text: "Its logins, Docker and routes stop, its open ports close. Its user, apps and volumes stay: Restore brings it back.",
         ok: "Remove tenant",
         danger: true,
         onOk: () => lf(n, ["tenant", "rm", t.user, "-y"]),
@@ -54,7 +54,7 @@ export function TenantsView({ n }: { n: string }) {
     const purge = () =>
       confirmDlg({
         title: `Delete tenant ${t.user} and all its data?`,
-        text: `The user goes, with its sites, volumes, images and everything under ${t.user}'s home. This cannot be undone.`,
+        text: `The user goes, with its apps, volumes, images and everything under ${t.user}'s home. This cannot be undone.`,
         ok: "Delete everything",
         danger: true,
         typeToConfirm: t.user,
@@ -63,7 +63,7 @@ export function TenantsView({ n }: { n: string }) {
     const stop = () =>
       confirmDlg({
         title: `Stop ${t.user}'s Docker?`,
-        text: "All its sites go offline until it starts again.",
+        text: "All its apps go offline until it starts again.",
         ok: "Stop",
         danger: true,
         onOk: () => lf(n, ["tenant", "stop", t.user, "-y"]),
@@ -79,7 +79,7 @@ export function TenantsView({ n }: { n: string }) {
             <div key={d}>{d}</div>
           ))}
         </td>
-        <td>{t.sites ?? dash}</td>
+        <td>{t.apps ?? dash}</td>
         <td className={HIDE}>{t.containers ?? dash}</td>
         <td className={HIDE}>{t.memory !== undefined ? bytes(t.memory) : dash}</td>
         {sized && <td className={HIDE}>{t.disk !== undefined ? bytes(t.disk) : dash}</td>}
@@ -113,7 +113,7 @@ export function TenantsView({ n }: { n: string }) {
         <CardHead>
           Tenants <Badge>{v.tenants.length}</Badge>{" "}
           <Sub>
-            users with their own rootless Docker, sites and Traefik, as <code>lf tenant ls</code>
+            users with their own rootless Docker, apps and Traefik, as <code>lf tenant ls</code>
           </Sub>
           <Actions>
             {v.tenants.length > 0 && (
@@ -149,7 +149,7 @@ export function TenantsView({ n }: { n: string }) {
               <>
                 <th>Tenant</th>
                 <th>Domains</th>
-                <th>Sites</th>
+                <th>Apps</th>
                 <th className={HIDE}>Containers</th>
                 <th className={HIDE}>Memory</th>
                 {sized && <th className={HIDE}>Disk</th>}
@@ -201,7 +201,7 @@ function NoTenants({ n, v }: { n: string; v: Tenants }) {
   ];
   return (
     <Empty title="Share this server">
-      <p>A tenant is a user who deploys its own sites with lf, under domains you give it. It cannot see your sites or the other tenants.</p>
+      <p>A tenant is a user who deploys its own apps with lf, under domains you give it. It cannot see your apps or the other tenants.</p>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-left text-md m-0 max-w-[58ch]">
         {facts.map(([k, x]) => (
           <div key={k} className="contents">
@@ -217,7 +217,7 @@ function NoTenants({ n, v }: { n: string; v: Tenants }) {
           </>
         ) : (
           <>
-            The first tenant moves the central Traefik to the host network: {n}'s sites are offline for a few seconds. {fw}.
+            The first tenant moves the central Traefik to the host network: {n}'s apps are offline for a few seconds. {fw}.
           </>
         )}
       </p>
@@ -236,8 +236,8 @@ function addDlg(n: string, v: Tenants) {
   dialog({
     title: `Add a tenant to ${n}`,
     text: [
-      "A user with its own rootless Docker, sites and Traefik. It deploys with lf like you do, only under the domains you give it.",
-      first ? `This is the first tenant: the central Traefik moves to the host network, and ${n}'s sites are offline for a few seconds.` : "",
+      "A user with its own rootless Docker, apps and Traefik. It deploys with lf like you do, only under the domains you give it.",
+      first ? `This is the first tenant: the central Traefik moves to the host network, and ${n}'s apps are offline for a few seconds.` : "",
     ]
       .filter(Boolean)
       .join("\n\n"),
@@ -424,7 +424,7 @@ function purgeAllDlg(n: string, v: Tenants) {
   confirmDlg({
     title: `Delete all tenants on ${n}?`,
     text: [
-      users.length ? `Deletes ${users.join(", ")} with their users, sites, volumes and images.` : "Deletes what is left of the tenants.",
+      users.length ? `Deletes ${users.join(", ")} with their users, apps, volumes and images.` : "Deletes what is left of the tenants.",
       v.on ? "Undoes what the first tenant changed: the central Traefik leaves the host network (a short outage)." : "",
       "Removes the packages the first tenant installed, unless other packages need them, and /opt/landfall/tenants. This cannot be undone.",
     ]

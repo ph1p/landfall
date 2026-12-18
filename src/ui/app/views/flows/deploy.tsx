@@ -3,7 +3,7 @@ import type { Browse } from "../../lib/types";
 import { run, rep, type Job, type JobAction } from "../../lib/jobs";
 import { toast } from "../../ui/toast";
 import { dialog } from "../../ui/dialog";
-import { DEPLOY_HOOKS } from "../../../../core/site/hook-names";
+import { DEPLOY_HOOKS } from "../../../../core/app/hook-names";
 import { hookChoice } from "../hooks";
 import { deployDialog } from "./deploy-dialog";
 
@@ -16,7 +16,7 @@ export function openAfter(j: Job): JobAction[] | undefined {
 
 export const browse = (path?: string) => http<Browse>(`/api/fs${path ? `?path=${encodeURIComponent(path)}` : ""}`);
 
-/** What a site's folder holds and how it builds: detected once per folder, for the site details. Call from an effect. */
+/** What an app's folder holds and how it builds: detected once per folder, for the app details. Call from an effect. */
 export function detected(path: string) {
   if (path in S.det) return;
   S.det[path] = null;
@@ -29,7 +29,7 @@ export function detected(path: string) {
 /** Redeploy a folder with its saved settings (.landfall.json), after saying exactly what runs. */
 export function redeploy(path: string, server: string, name: string, kind?: string, environment?: string) {
   const argv = ["deploy", "-y", ...sv(server), ...(environment ? ["-E", environment] : [])];
-  // The folder's hooks, when the site details read them already.
+  // The folder's hooks, when the app details read them already.
   const choice = hookChoice(S.det[path] ? S.det[path].hooks?.run : undefined, DEPLOY_HOOKS, "deploy");
   dialog({
     title: `Redeploy ${name} to ${server}?`,

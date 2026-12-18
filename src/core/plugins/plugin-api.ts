@@ -60,7 +60,7 @@ export interface PluginContext {
   /** Terminal colors; plain text when stdout is not a terminal. */
   color: Record<"bold" | "dim" | "red" | "green" | "yellow" | "blue" | "cyan", (s: string) => string>;
   /** Where landfall keeps things on the server. */
-  paths: { root: string; sites: string; traefik: string };
+  paths: { root: string; apps: string; traefik: string };
   /** Runs another lf command in this process, e.g. ["harden", "fail2ban"]. Same server unless argv says -s. */
   lf(argv: string[]): Promise<number>;
 }

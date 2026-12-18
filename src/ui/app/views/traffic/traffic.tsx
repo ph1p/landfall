@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import { svText, S, plural, render, sv } from "../../lib/store";
-import { ACCESS_LOG_HINT, accessLogIssue, logLimitText, siteTraffic } from "../../../../core/traefik/traffic-merge";
+import { ACCESS_LOG_HINT, accessLogIssue, logLimitText, appTraffic } from "../../../../core/traefik/traffic-merge";
 import { ms } from "../../../../core/lib/format";
 import type { Summary } from "../../lib/types";
 import { ensure, load } from "../../lib/api";
@@ -33,7 +33,7 @@ function List({ title, cols, rows }: { title: string; cols: [string, string?][];
   );
 }
 
-/** Traefik's access log: requests, errors, response times, by site and path. */
+/** Traefik's access log: requests, errors, response times, by app and path. */
 export function TrafficView({ n }: { n: string }) {
   useEffect(() => ensure("certs", n, "/certs"));
   const st = S.traffic[n];
@@ -96,15 +96,15 @@ export function TrafficView({ n }: { n: string }) {
         <CertsCard n={n} />
       </>
     );
-  // One site alone, from the hosts already read: the same numbers as lf traffic <site>.
+  // One app alone, from the hosts already read: the same numbers as lf traffic <app>.
   const focus = S.focus[n];
-  const show = (site?: string) => ((S.focus[n] = site), render());
+  const show = (app?: string) => ((S.focus[n] = app), render());
   const back = focus && (
-    <Btn cls="sm" title="every site again" on={() => show()}>
-      ← All sites
+    <Btn cls="sm" title="every app again" on={() => show()}>
+      ← All apps
     </Btn>
   );
-  const T = focus ? siteTraffic(t, focus) : t.total;
+  const T = focus ? appTraffic(t, focus) : t.total;
   // f2bWeb is never set for a tenant login: the jails watch the admin's Traefik.
   const ban = t.f2bWeb;
   const cmd = `lf traffic${focus ? ` ${focus}` : ""} --since ${S.since}${svText(n)}`;
@@ -122,9 +122,9 @@ export function TrafficView({ n }: { n: string }) {
     );
   const errs = T.classes["4xx"] + T.classes["5xx"];
   const pct = (v: number) => (T.requests ? Math.round((v / T.requests) * 1000) / 10 : 0);
-  const other = t.hosts.filter((h) => !h.site);
-  const row = (key: string, label: ReactNode, x: Summary, site: string) => (
-    <tr key={key} className="cursor-pointer hover:[&>td]:bg-hover" title={`lf traffic ${site}`} onClick={() => show(site)}>
+  const other = t.hosts.filter((h) => !h.app);
+  const row = (key: string, label: ReactNode, x: Summary, app: string) => (
+    <tr key={key} className="cursor-pointer hover:[&>td]:bg-hover" title={`lf traffic ${app}`} onClick={() => show(app)}>
       <td>{label}</td>
       <TrafficCells x={x} />
     </tr>
@@ -139,15 +139,15 @@ export function TrafficView({ n }: { n: string }) {
         <div className="flex items-center gap-2.5 mb-3.5">
           {back}
           <b>{focus}</b>
-          <span className="faint">{t.sites.find((x) => x.site === focus)?.hosts.join(" ") ?? ""}</span>
-          <GroupLink n={n} site={focus} />
+          <span className="faint">{t.apps.find((x) => x.app === focus)?.hosts.join(" ") ?? ""}</span>
+          <GroupLink n={n} app={focus} />
         </div>
       ) : null}
       {logNote}
       {spans}
       <Meters>
-        <Meter label="Requests" p={null} value={count(T.requests)} sub={`${focus ? focus : plural(t.sites.length, "site")} · ${size(T.bytes)} sent`} />
-        <Meter label="Server errors" p={null} value={count(T.classes["5xx"])} sub={`${pct(T.classes["5xx"])}% · 5xx: the site failed`} />
+        <Meter label="Requests" p={null} value={count(T.requests)} sub={`${focus ? focus : plural(t.apps.length, "app")} · ${size(T.bytes)} sent`} />
+        <Meter label="Server errors" p={null} value={count(T.classes["5xx"])} sub={`${pct(T.classes["5xx"])}% · 5xx: the app failed`} />
         <Meter label="Client errors" p={null} value={count(T.classes["4xx"])} sub={`${pct(T.classes["4xx"])}% · 4xx: not found, denied`} />
         <Meter
           label="Response time"
@@ -168,12 +168,12 @@ export function TrafficView({ n }: { n: string }) {
       {!focus && (
         <Card>
           <CardHead>
-            By site <Sub>click one for its paths, errors and clients</Sub>
+            By app <Sub>click one for its paths, errors and clients</Sub>
           </CardHead>
           <Table
             head={
               <>
-                <th>Site</th>
+                <th>App</th>
                 <th className={NUM}>Requests</th>
                 <th className={NUM}>4xx</th>
                 <th className={NUM}>5xx</th>
@@ -183,22 +183,22 @@ export function TrafficView({ n }: { n: string }) {
               </>
             }
           >
-            {t.sites.map((x) =>
+            {t.apps.map((x) =>
               row(
-                `s:${x.site}`,
+                `s:${x.app}`,
                 <>
-                  <b>{x.site}</b>
+                  <b>{x.app}</b>
                   <div className="faint">{x.hosts.join(" ")}</div>
                 </>,
                 x,
-                x.site,
+                x.app,
               ),
             )}
             {other.slice(0, 10).map((h) => row(`h:${h.host}`, <span className="mono dim">{h.host}</span>, h, h.host))}
           </Table>
           {other.length > 0 && (
             <Body className="faint pt-0">
-              Hosts without a site: bots asking for the server's IP or old domains{other.length > 10 ? `, ${other.length - 10} more` : ""}.
+              Hosts without an app: bots asking for the server's IP or old domains{other.length > 10 ? `, ${other.length - 10} more` : ""}.
             </Body>
           )}
         </Card>

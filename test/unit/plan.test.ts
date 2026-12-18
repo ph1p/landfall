@@ -41,9 +41,9 @@ describe("planDeploy", () => {
       compose: undefined,
       beside: { file: "docker-compose.yml", services: ["redis"] },
     });
-    // -f keeps the file as the whole site
+    // -f keeps the file as the whole app
     expect(planDeploy(cwd, undefined, { file: "docker-compose.yml" }, {})).toMatchObject({ kind: "compose", beside: undefined });
-    // without an app the file is the site
+    // without an app the file is the app
     expect(planDeploy(project({ "compose.yaml": redis }), undefined, {}, {})).toMatchObject({ kind: "compose" });
     // a routed service is an app of its own
     const web = "services:\n  web:\n    image: nginx\n    ports: ['8080:80']\n";

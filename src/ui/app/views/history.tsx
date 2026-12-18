@@ -34,7 +34,7 @@ export function HistoryView({ n }: { n: string }) {
               on={() =>
                 confirmDlg({
                   title: `Undo everything landfall did on ${n}?`,
-                  text: `${plural(total, "change")}, newest first. Sites, Traefik, the deploy user and landfall's firewall rules go away.`,
+                  text: `${plural(total, "change")}, newest first. Apps, Traefik, the deploy user and landfall's firewall rules go away.`,
                   ok: "Revert everything",
                   danger: true,
                   typeToConfirm: n,

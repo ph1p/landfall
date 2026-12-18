@@ -7,11 +7,11 @@ import { keygen } from "../ssh/login";
 import { runScript } from "../ssh/ssh";
 import { effectiveSsh } from "../ssh/sshconfig";
 import { fullSystem, KERNEL_PROC, KERNEL_SETTINGS, system, type SystemInfo } from "./system";
-import { EMPTY_PASSWORDS, OPEN_ENV_FILES, PRELUDE, SITES, SSHD_OPTIONS_CONF, SYSCTL_CONF } from "../ssh/templates";
+import { EMPTY_PASSWORDS, OPEN_ENV_FILES, PRELUDE, APPS, SSHD_OPTIONS_CONF, SYSCTL_CONF } from "../ssh/templates";
 import { HARDEN_SSH } from "./bootstrap";
 import { shq } from "../lib/quote";
 import { ini, lines, managed } from "../lib/confgen";
-import { bySeverity, type Severity } from "../site/file-rules";
+import { bySeverity, type Severity } from "../app/file-rules";
 import { plural } from "../lib/format";
 import { HARDEN_PARTS, hardenFlag, type HardenPart } from "./harden-parts";
 import { c, fail, interactive, report } from "../lib/term";
@@ -211,22 +211,22 @@ export function advise(i: SystemInfo, ctx: { name: string; loginUser: string }):
     out.push({
       id: "open-env",
       level: "warn",
-      title: `${f.length === 1 ? "A site's secrets are" : `${f.length} site secret files are`} readable by others`,
+      title: `${f.length === 1 ? "An app's secrets are" : `${f.length} app secret files are`} readable by others`,
       why: `${few(f, 3)}: any account or process on the server can read the passwords in them. landfall writes them readable by their owner only.`,
       fix: { label: "Make them private", argv: ["harden", "secrets", ...srv] },
     });
   }
-  const sites = Map.groupBy(s.releaseFiles ?? [], (f) => f.site);
-  for (const [site, files] of sites) {
+  const apps = Map.groupBy(s.releaseFiles ?? [], (f) => f.app);
+  for (const [app, files] of apps) {
     const top = files.toSorted(bySeverity);
     out.push({
-      id: `release-files:${site}`,
+      id: `release-files:${app}`,
       level: LEVEL_OF[top[0].severity],
-      title: `${site} has ${files.length === 1 ? "a file" : `${files.length} files`} it should not: ${top[0].path}${files.length > 1 ? " …" : ""}`,
+      title: `${app} has ${files.length === 1 ? "a file" : `${files.length} files`} it should not: ${top[0].path}${files.length > 1 ? " …" : ""}`,
       why: `${few(
         top.map((f) => `${f.path} (${f.why})`),
         4,
-      )}. They are in the live release, where the site can serve them. Leave them out with exclude in .landfall.json, check with lf exposure check, and deploy again.`,
+      )}. They are in the live release, where the app can serve them. Leave them out with exclude in .landfall.json, check with lf exposure check, and deploy again.`,
     });
   }
   if (s.reboot) {
@@ -347,7 +347,7 @@ if [ "$H_ACCOUNTS" = 1 ]; then
     record "locked the empty password of $u" "\$SUDO passwd -d $(printf %q "$u") >/dev/null"
   done
 fi
-if [ "$H_SECRETS" = 1 ] && [ -d ${SITES} ]; then
+if [ "$H_SECRETS" = 1 ] && [ -d ${APPS} ]; then
   while IFS= read -r f; do
     m=$($SUDO stat -c %a "$f")
     $SUDO chmod go-rwx "$f"

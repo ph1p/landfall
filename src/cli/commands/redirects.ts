@@ -7,7 +7,7 @@ import { OWN_PROXY } from "../../core/ssh/templates";
 import { c, confirmRemoval, dnsHint, dnsLabel, fail, httpsLabel, info, ok, printJson, warn } from "../../core/lib/term";
 import { redirectsView } from "../../core/views/views";
 import { oneOrMany } from "../../core/lib/format";
-import { claimDomains, lookupDns } from "../../core/site/claim";
+import { claimDomains, lookupDns } from "../../core/app/claim";
 import { overview } from "../../core/server/overview";
 
 const describe = (r: ServerRedirect) =>
@@ -18,8 +18,8 @@ export const redirectsList = defineCommand({
   tenant: true,
   summary: `List the server's redirects with their DNS and HTTPS state.
 
-A server redirect sends every request for a host elsewhere, with no site behind it
-(lf redirect add). Redirects of a site to its own domain are in lf domains.`,
+A server redirect sends every request for a host elsewhere, with no app behind it
+(lf redirect add). Redirects of an app to its own domain are in lf domains.`,
   options: { server: serverOpt, json: { type: "boolean", desc: "machine-readable output" } },
   async run(_, o) {
     const { name, server } = serverTarget(o);
@@ -36,7 +36,7 @@ export const redirectAdd = defineCommand({
   name: "redirect add",
   tenant: true,
   args: "<host> <url>",
-  summary: `Redirect a host to a URL, with no site behind it (undoable).
+  summary: `Redirect a host to a URL, with no app behind it (undoable).
 
 The request's path and query are appended: old.example.com/a?b=1 → <url>/a?b=1.
 A bare host name is a subdomain of the main domain. Adding a host again changes it.`,

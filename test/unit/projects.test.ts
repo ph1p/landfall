@@ -337,7 +337,7 @@ describe("folders and access", () => {
     expect(detectApp(d)).toMatchObject({ name: "Deno", tool: "Hono", start: "deno run -A main.ts", build: undefined });
     fs.writeFileSync(join(d, "deno.json"), JSON.stringify({ tasks: { start: "deno run -A main.ts" } }));
     expect(detectApp(d)).toMatchObject({ name: "Deno", tool: undefined, start: "deno task start" });
-    // Lume builds a site: static, built with its task
+    // Lume builds an app: static, built with its task
     fs.writeFileSync(join(d, "deno.json"), JSON.stringify({ imports: { "lume/": "https://deno.land/x/lume@v2/" }, tasks: { build: "deno task lume" } }));
     fs.writeFileSync(join(d, "_config.ts"), "import lume from 'lume/mod.ts';\nexport default lume();");
     expect(detectProject(d)).toMatchObject({ kind: "static", tool: "Lume", dir: "_site", build: "deno task build" });
@@ -357,12 +357,12 @@ describe("folders and access", () => {
     expect(flask).toMatchObject({ name: "Python", tool: "Flask", port: 8000, start: "gunicorn app:app --bind 0.0.0.0:$PORT" });
     expect(flask.file).toContain("FROM python:3.13-slim");
     expect(app({ "requirements.txt": "fastapi\n", "main.py": "app = FastAPI()\n" }).start).toMatch(/^uvicorn main:app /);
-    expect(app({ "requirements.txt": "django\n", "manage.py": "", "mysite/wsgi.py": "" }).start).toMatch(/^gunicorn mysite\.wsgi/);
+    expect(app({ "requirements.txt": "django\n", "manage.py": "", "myapp/wsgi.py": "" }).start).toMatch(/^gunicorn myapp\.wsgi/);
 
     const go = app({ "go.mod": "module x\n\ngo 1.23.4\n", "main.go": "package main\nfunc main() {}\n" });
     expect(go).toMatchObject({ name: "Go", port: 8080, start: "app" });
     expect(go.file).toContain("FROM golang:1.23");
-    // Hugo sites carry a go.mod too
+    // Hugo apps carry a go.mod too
     expect(app({ "go.mod": "module x\n", "hugo.toml": "" }).name).not.toBe("Go");
 
     const rust = app({ "Cargo.toml": '[package]\nname = "srv"\n', "src/main.rs": "fn main() {}" });
@@ -411,6 +411,6 @@ describe("folders and access", () => {
 
   test("upload paths stay inside", () => {
     expect(safeParts("../../etc//passwd")).toEqual(["etc", "passwd"]);
-    expect(safeParts("site\\a/./b.html")).toEqual(["site", "a", "b.html"]);
+    expect(safeParts("app\\a/./b.html")).toEqual(["app", "a", "b.html"]);
   });
 });

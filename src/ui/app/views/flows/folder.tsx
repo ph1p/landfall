@@ -18,33 +18,33 @@ const PICK = "inline text-accent cursor-pointer text-md font-normal";
 
 /**
  * Pick a folder on this machine: recent projects, a folder browser, or drop/choose files to upload.
- * site: an existing site the folder redeploys (one this machine does not remember a folder for).
+ * app: an existing app the folder redeploys (one this machine does not remember a folder for).
  */
-export async function folderDialog(path?: string, site?: Redeploy, server?: string) {
+export async function folderDialog(path?: string, app?: Redeploy, server?: string) {
   let b: Browse;
   try {
     b = await browse(path);
   } catch (e) {
     return toast(errorMessage(e));
   }
-  // Files dropped while it is open redeploy the site too.
-  openDialog(<FolderDialog b={b} site={site} server={server} />, "wide", site);
+  // Files dropped while it is open redeploy the app too.
+  openDialog(<FolderDialog b={b} app={app} server={server} />, "wide", app);
 }
 
-function FolderDialog({ b, site, server }: { b: Browse; site?: Redeploy; server?: string }) {
-  const recent = site ? [] : (S.state.projects ?? []).slice(0, 8);
+function FolderDialog({ b, app, server }: { b: Browse; app?: Redeploy; server?: string }) {
+  const recent = app ? [] : (S.state.projects ?? []).slice(0, 8);
   const parts = b.path.split("/").filter(Boolean);
-  const to = (p: string) => () => void folderDialog(p, site, server);
+  const to = (p: string) => () => void folderDialog(p, app, server);
   const crumb = "px-1.5! py-px!";
   return (
-    <form method="dialog" className={DFORM} onSubmit={(e) => (e.preventDefault(), deployDialog(b.detected, { site, server }))}>
+    <form method="dialog" className={DFORM} onSubmit={(e) => (e.preventDefault(), deployDialog(b.detected, { app, server }))}>
       <h2 id="dlg-title" className={DTITLE}>
-        {site ? `Redeploy ${site.name}` : "Deploy a folder"}
+        {app ? `Redeploy ${app.name}` : "Deploy a folder"}
       </h2>
-      {site && (
+      {app && (
         <div className={DTEXT}>
-          This machine does not know which folder {site.name} on {site.server} was deployed from. Pick it: this machine remembers it, so the next redeploy is
-          one click. Dropped files are not remembered.
+          This machine does not know which folder {app.name} on {app.server} was deployed from. Pick it: this machine remembers it, so the next redeploy is one
+          click. Dropped files are not remembered.
         </div>
       )}
       {recent.length > 0 && (
@@ -117,7 +117,7 @@ function FolderDialog({ b, site, server }: { b: Browse; site?: Redeploy; server?
               upload(
                 files.filter((f) => !skipped(f.webkitRelativePath)).map((f) => [f, f.webkitRelativePath || f.name]),
                 files[0]?.webkitRelativePath.split("/")[0],
-                site,
+                app,
               );
             }}
           />
@@ -131,7 +131,7 @@ function FolderDialog({ b, site, server }: { b: Browse; site?: Redeploy; server?
             accept=".zip,.tar,.tgz,.gz"
             onChange={(e) => {
               const f = e.target.files?.[0];
-              if (f) upload([[f, f.name]], f.name, site);
+              if (f) upload([[f, f.name]], f.name, app);
             }}
           />
         </label>{" "}
@@ -140,7 +140,7 @@ function FolderDialog({ b, site, server }: { b: Browse; site?: Redeploy; server?
           type="button"
           className={cx(PICK, "border-0 bg-transparent p-0 shadow-none")}
           title="Run an image from a registry or this machine's Docker (lf deploy --image)"
-          onClick={() => deployImage(site)}
+          onClick={() => deployImage(app)}
         >
           a Docker image
         </button>{" "}
@@ -149,7 +149,7 @@ function FolderDialog({ b, site, server }: { b: Browse; site?: Redeploy; server?
           type="button"
           className={cx(PICK, "border-0 bg-transparent p-0 shadow-none")}
           title="The server fetches a branch or tag itself (lf deploy --git)"
-          onClick={() => deployRepo(site && { name: site.name, server: site.server })}
+          onClick={() => deployRepo(app && { name: app.name, server: app.server })}
         >
           a git repository
         </button>

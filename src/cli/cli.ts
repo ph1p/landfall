@@ -97,7 +97,7 @@ function help(print: (text: string) => void = console.log) {
     ["Firewall", ["firewall status", "firewall enable", "firewall disable", "firewall allow", "firewall deny", "firewall update", "firewall rm"]],
     ["Network", ["network", "network add", "network rm"]],
     [
-      "Sites",
+      "Apps",
       [
         "init",
         "deploy",
@@ -108,8 +108,8 @@ function help(print: (text: string) => void = console.log) {
         "ci init",
         "ci rm",
         "autodeploy",
-        "sites list",
-        "sites info",
+        "apps list",
+        "apps info",
         "domains",
         "auth",
         "open",
@@ -130,7 +130,7 @@ function help(print: (text: string) => void = console.log) {
         "restart",
         "stop",
         "start",
-        "sites rm",
+        "apps rm",
         "adopt",
         "eject",
         "registries",
@@ -150,7 +150,7 @@ function help(print: (text: string) => void = console.log) {
   const rest = [...byName.keys()].filter((n) => !listed.has(n));
   if (rest.length) groups.push(["More", rest]);
   const lines = [
-    `${c.bold("landfall")} ${c.dim(VERSION)} — set up servers and deploy sites behind Traefik + HTTPS`,
+    `${c.bold("landfall")} ${c.dim(VERSION)} — set up servers and deploy apps behind Traefik + HTTPS`,
     "",
     `${c.bold("Usage:")} lf <command> [options]       ${c.dim("lf <command> --help for details")}`,
     `       lf ui                        ${c.dim("web dashboard in your browser")}`,
@@ -171,7 +171,7 @@ function help(print: (text: string) => void = console.log) {
     `  lf deploy ./dist -d example.com -s vps               ${c.dim("# publish a static site with HTTPS")}`,
     `  lf deploy                                            ${c.dim("# redeploy using ./.landfall.json")}`,
     `  lf deploy ./dist -y                                  ${c.dim("# no domain yet: serve at <name>.<ip>.sslip.io")}`,
-    `  lf auth my-site --user anna                          ${c.dim("# put a password in front of a site")}`,
+    `  lf auth my-app --user anna                          ${c.dim("# put a password in front of an app")}`,
     `  lf updates -s vps && lf update -s vps                ${c.dim("# pending OS/image updates, then apply them")}`,
     `  lf ls                                                ${c.dim("# what runs where")}`,
     `  lf history -s vps && lf undo -s vps                  ${c.dim("# what landfall changed, and revert the last of it")}`,

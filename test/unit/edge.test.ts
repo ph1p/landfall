@@ -184,11 +184,11 @@ test("a group deploy takes each server out of the edge while it switches, and pu
 });
 
 test("x-landfall.drain: the seconds the edge waits for a server's open requests", async () => {
-  const { analyze } = await import("../../src/core/site/analyze");
+  const { analyze } = await import("../../src/core/app/analyze");
   const svc = (drain: unknown, port = true) => ({ services: { web: { image: "w", "x-landfall": { ...(port && { port: 80 }), drain } } } });
   expect(analyze(svc(30), "/x").services[0].drain).toBe(30);
   expect(analyze(svc(301), "/x").errors.join()).toMatch(/0 to 300/);
-  expect(analyze(svc(30, false), "/x").errors.join()).toMatch(/drain applies to the service that serves the site's domains/);
+  expect(analyze(svc(30, false), "/x").errors.join()).toMatch(/drain applies to the service that serves the app's domains/);
   // The release the server switches to sets the wait.
   const m = meta();
   m.releases[0].services[0].drain = 0;
@@ -197,7 +197,7 @@ test("x-landfall.drain: the seconds the edge waits for a server's open requests"
   expect(slept.at(-1)).toBe(0);
 });
 
-test("a server's overview lists the sites it is the edge of", async () => {
+test("a server's overview lists the apps it is the edge of", async () => {
   const { overview } = await import("../../src/core/server/overview");
   reply.stdout = `READY\t1\nEDGE\t${edgeFile(state()).split("\n")[0]}\nEDGE\tnot landfall's\n`;
   const o = await overview({ host: "e.example" });

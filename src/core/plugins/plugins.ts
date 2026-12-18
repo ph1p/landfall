@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { configDir, resolveServer, writeAtomic, type Server } from "../lib/config";
 import { adminLogin } from "../ssh/privilege";
 import { runScript, shq } from "../ssh/ssh";
-import { PRELUDE, ROOT, SITES, TRAEFIK_DIR } from "../ssh/templates";
+import { PRELUDE, ROOT, APPS, TRAEFIK_DIR } from "../ssh/templates";
 import { paths } from "../ssh/paths";
 import { ask, c, confirm, confirmRisky, fail, info, ok, printJson, step, table, warn } from "../lib/term";
 import { printBlocks } from "./print";
@@ -267,7 +267,7 @@ export function pluginContext(plugin: string, on: string | undefined | null, run
     blocks: (blocks) => printBlocks(blocks),
     file: (f) => pluginFile(plugin, f),
     color: c,
-    paths: server ? (({ root, sites, traefik }) => ({ root, sites, traefik }))(paths(server)) : { root: ROOT, sites: SITES, traefik: TRAEFIK_DIR },
+    paths: server ? (({ root, apps, traefik }) => ({ root, apps, traefik }))(paths(server)) : { root: ROOT, apps: APPS, traefik: TRAEFIK_DIR },
     lf: (argv) => (runLf ? runLf(name !== undefined ? withServer(argv, name) : argv) : fail("lf() runs only in a command")),
   };
 }

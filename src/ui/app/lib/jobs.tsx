@@ -358,7 +358,7 @@ function appendOutput(out: HTMLElement, j: Job) {
   for (const l of j.lines.slice(shown - j.base)) {
     const div = document.createElement("div");
     const text = l.replace(ANSI, "") || " ";
-    // Addresses (a tunnel's localhost one, a deployed site) open in a new tab.
+    // Addresses (a tunnel's localhost one, a deployed app) open in a new tab.
     for (const [i, part] of text.split(/(https?:\/\/[^\s)]+)/).entries()) {
       if (!(i % 2)) div.append(part);
       else div.append(Object.assign(document.createElement("a"), { href: part, textContent: part, target: "_blank", rel: "noopener" }));

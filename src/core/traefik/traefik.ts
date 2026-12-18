@@ -25,7 +25,7 @@ import {
   PROXY_FILE,
   proxyFile,
   ROOT,
-  SITES,
+  APPS,
   TRAEFIK_DIR,
   type Proxy,
   OWN_TRAEFIK,
@@ -69,7 +69,7 @@ export const loginUser = (line: string) => line.slice(0, line.indexOf(":"));
 export const DEFAULT_USER = "admin";
 
 /**
- * An htpasswd line for a site login; asks for the password unless given. flag: the option that named the user, for errors;
+ * An htpasswd line for an app login; asks for the password unless given. flag: the option that named the user, for errors;
  * secret: the option that gives the password without a terminal, named when there is none to ask.
  */
 export async function newLogin(user: string, password?: string, flag = "user", secret = "password") {
@@ -273,9 +273,9 @@ ensure_running traefik`,
   }
 }
 
-/** Route landfall's sites through an existing Traefik: landfall writes PROXY_FILE and never touches that Traefik. */
+/** Route landfall's apps through an existing Traefik: landfall writes PROXY_FILE and never touches that Traefik. */
 export async function useProxy(server: Server, p: Proxy) {
-  step(`using traefik ${c.bold(p.container)} for lf sites`);
+  step(`using traefik ${c.bold(p.container)} for lf apps`);
   await runScript(
     server,
     `${PRELUDE}
@@ -283,32 +283,32 @@ docker network inspect ${shq(p.network)} >/dev/null 2>&1 || { echo ${shq(`docker
 [ -w ${ROOT} ] || $SUDO install -d -o "$(id -un)" ${ROOT}
 u=$(saved ${PROXY_FILE})
 ${writeFileCmd(PROXY_FILE, proxyFile(p))}
-record ${shq(`sites use traefik ${p.container}`)} "$u; f2b_web_refresh"
+record ${shq(`apps use traefik ${p.container}`)} "$u; f2b_web_refresh"
 f2b_web_refresh`,
   );
-  ok(`sites join network ${c.bold(p.network)} with entrypoint ${c.bold(p.entrypoint)} and resolver ${c.bold(p.resolver)}`);
-  info(c.dim(`redeploy existing sites to switch them over; delete ${PROXY_FILE} to let landfall run its own traefik again`));
+  ok(`apps join network ${c.bold(p.network)} with entrypoint ${c.bold(p.entrypoint)} and resolver ${c.bold(p.resolver)}`);
+  info(c.dim(`redeploy existing apps to switch them over; delete ${PROXY_FILE} to let landfall run its own traefik again`));
 }
 
-/** Who runs the Traefik for lf sites on the server, and the sites behind it. */
-export type TraefikState = { proxy?: string; compose?: "ours" | "foreign"; sites: string[] };
+/** Who runs the Traefik for lf apps on the server, and the apps behind it. */
+export type TraefikState = { proxy?: string; compose?: "ours" | "foreign"; apps: string[] };
 
 /** Prints `proxy <container>` for an adopted proxy, `compose ours|foreign` for a compose file in landfall's Traefik folder. */
 export const TRAEFIK_OWNER = `[ ! -f ${PROXY_FILE} ] || printf 'proxy\\t%s\\n' "$(sed -n 's/^container=//p' ${PROXY_FILE})"
 f=${TRAEFIK_DIR}/docker-compose.yml
 [ ! -f $f ] || { ${OWN_TRAEFIK} && echo compose ours || echo compose foreign; }`;
 
-/** Prints `proxy <container>` (another proxy is in use), `compose ours|foreign` (whose Traefik compose file) and `site <name>` lines. */
+/** Prints `proxy <container>` (another proxy is in use), `compose ours|foreign` (whose Traefik compose file) and `app <name>` lines. */
 export const TRAEFIK_STATE = `${TRAEFIK_OWNER}
-for d in ${SITES}/*/; do [ -d "$d" ] && printf 'site\\t%s\\n' "$(basename "$d")"; done; true`;
+for d in ${APPS}/*/; do [ -d "$d" ] && printf 'app\\t%s\\n' "$(basename "$d")"; done; true`;
 
 export function traefikStateOf(stdout: string): TraefikState {
-  const st: TraefikState = { sites: [] };
+  const st: TraefikState = { apps: [] };
   for (const line of stdout.split("\n")) {
     const [k, v] = line.split(/[\t ]/);
     if (k === "proxy") st.proxy = v || "?";
     if (k === "compose") st.compose = v as "ours" | "foreign";
-    if (k === "site") st.sites.push(v);
+    if (k === "app") st.apps.push(v);
   }
   return st;
 }
@@ -366,13 +366,13 @@ export interface TraefikRoute {
 export interface TraefikStatus {
   /** The proxy container (landfall's traefik, or yours after `lf traefik use`); null when there is none. */
   container: { name: string; image: string; status: string; networks: string[] } | null;
-  /** Sites go through a Traefik the server already had (PROXY_FILE). */
+  /** Apps go through a Traefik the server already had (PROXY_FILE). */
   own: boolean;
-  /** One per rule and container: sites often pair an http and an https router with the same rule. */
+  /** One per rule and container: apps often pair an http and an https router with the same rule. */
   routes: TraefikRoute[];
-  /** A Traefik landfall does not use yet that publishes 443: `lf traefik use <it>` routes sites through it. */
+  /** A Traefik landfall does not use yet that publishes 443: `lf traefik use <it>` routes apps through it. */
   foreign: string | null;
-  /** What port 443 answers for a hostname no site serves; the CLI adds it when there is a container. */
+  /** What port 443 answers for a hostname no app serves; the CLI adds it when there is a container. */
   unknownHosts?: UnknownHostsCheck;
 }
 

@@ -1,8 +1,8 @@
 import type { Server } from "../lib/config";
-import { SITE_LINES, projectName, readSiteLine } from "../site/meta";
+import { APP_LINES, projectName, readAppLine } from "../app/meta";
 import { journalSize } from "./reclaim";
 import { runScript } from "../ssh/ssh";
-import { ctrPs, KV, kvRecord, ROOT, SITES, TENANTS } from "../ssh/templates";
+import { ctrPs, KV, kvRecord, ROOT, APPS, TENANTS } from "../ssh/templates";
 
 /** Real filesystems, one line per device, and / whatever it is (overlay in a container, where /etc/hosts is a bind mount of the host's disk). */
 const DISKS = String.raw`df -Pk 2>/dev/null | awk 'NR > 1 && ($6 == "/" || $1 ~ /^\//) && $6 !~ /^\/(snap|boot|etc)(\/|$)/ && !seen[$1]++ { print "DISK\t" $6 "\t" $2 "\t" $3 "\t" $4 }'`;
@@ -54,15 +54,15 @@ if [ -n "$D" ]; then
   ${ctrPs()}
   ids=$(docker ps -aq)
   [ -z "$ids" ] || docker inspect -f 'RST{{"\t"}}{{.Name}}{{"\t"}}{{.RestartCount}}' $ids 2>/dev/null
-  ${SITE_LINES}
+  ${APP_LINES}
 fi
 exit 0
 `;
 
 export interface ContainerStats {
   name: string;
-  /** The site it belongs to, if landfall deployed it. */
-  site?: string;
+  /** The app it belongs to, if landfall deployed it. */
+  app?: string;
   project?: string;
   service?: string;
   image: string;
@@ -135,7 +135,7 @@ export function parseStats(out: string, now = new Date()): Stats {
   const stat = new Map<string, string[]>();
   const restarts = new Map<string, number>();
   const ctrs: string[][] = [];
-  const sites = new Map<string, string>();
+  const apps = new Map<string, string>();
   const sliceCpu: Map<string, number>[] = [new Map(), new Map()];
   const slices: string[][] = [];
   for (const line of out.split("\n")) {
@@ -151,9 +151,9 @@ export function parseStats(out: string, now = new Date()): Stats {
     else if (k === "STAT") stat.set(f[1], f);
     else if (k === "RST") restarts.set(f[1].replace(/^\//, ""), Number(f[2]) || 0);
     else if (k === "CTR") ctrs.push(f);
-    else if (k === "SITE") {
-      const meta = readSiteLine(line);
-      if (meta) sites.set(projectName(meta), meta.name);
+    else if (k === "APP") {
+      const meta = readAppLine(line);
+      if (meta) apps.set(projectName(meta), meta.name);
     }
   }
   const cpus = Number(v.cpus) || 1;
@@ -198,7 +198,7 @@ export function parseStats(out: string, now = new Date()): Stats {
         const [read, write] = pair(s[5]);
         return {
           name,
-          ...(sites.has(project) && { site: sites.get(project) }),
+          ...(apps.has(project) && { app: apps.get(project) }),
           ...(project && { project, service }),
           image,
           status,
@@ -211,7 +211,7 @@ export function parseStats(out: string, now = new Date()): Stats {
           restarts: restarts.get(name) ?? 0,
         };
       })
-      .sort((a, b) => (a.site ?? a.project ?? "~").localeCompare(b.site ?? b.project ?? "~") || a.name.localeCompare(b.name)),
+      .sort((a, b) => (a.app ?? a.project ?? "~").localeCompare(b.app ?? b.project ?? "~") || a.name.localeCompare(b.name)),
     ...(slices.length && {
       tenants: slices.map(([, uid, user, mem, memMax, cpuMax]): TenantStats => {
         const used = (sliceCpu[1].get(uid) ?? 0) - (sliceCpu[0].get(uid) ?? 0);
@@ -249,7 +249,7 @@ done'`;
 /** VOL name links size for every volume: docker system df -v has no --format for them. */
 export const VOLUME_SIZES = String.raw`docker system df -v 2>/dev/null | awk '/^VOLUME NAME/ { v = 1; next } v && NF == 0 { v = 0 } v && NF >= 3 { print "VOL\t" $1 "\t" $2 "\t" $NF }'`;
 
-/** Where the space goes: filesystems, docker's share, sites, volumes and container logs. */
+/** Where the space goes: filesystems, docker's share, apps, volumes and container logs. */
 export const DISK = String.raw`
 set +e
 ${SUDO_PROBE}
@@ -257,10 +257,10 @@ ${KV}
 kv root "$([ "$(id -u)" -eq 0 ] || [ -n "$S" ] && echo 1)"
 ${DISKS}
 kv landfall "$($S du -sk ${ROOT} 2>/dev/null | cut -f1)"
-for d in ${SITES}/*/; do
+for d in ${APPS}/*/; do
   [ -d "$d" ] || continue
   n=$(basename "$d")
-  printf 'SITE\t%s\t%s\t%s\t%s\n' "$n" "$($S du -sk "$d" 2>/dev/null | cut -f1)" "$($S du -sk "$d/releases" 2>/dev/null | cut -f1)" "$(ls -1 "$d/releases" 2>/dev/null | wc -l)"
+  printf 'APP\t%s\t%s\t%s\t%s\n' "$n" "$($S du -sk "$d" 2>/dev/null | cut -f1)" "$($S du -sk "$d/releases" 2>/dev/null | cut -f1)" "$(ls -1 "$d/releases" 2>/dev/null | wc -l)"
 done
 kv journald "${JOURNAL_USAGE}"
 if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
@@ -278,7 +278,7 @@ export interface DiskUsage {
   disks: Stats["disks"];
   /** Bytes of /opt/landfall. */
   landfall: number;
-  sites: { name: string; size: number; releases: number; releasesSize: number }[];
+  apps: { name: string; size: number; releases: number; releasesSize: number }[];
   /** Bytes the systemd journal takes, 0 when unknown. */
   journald: number;
   docker: boolean;
@@ -291,11 +291,11 @@ export interface DiskUsage {
 
 export function parseDisk(out: string): DiskUsage {
   const v = kvRecord(out);
-  const d: DiskUsage = { root: false, disks: [], landfall: 0, sites: [], journald: 0, docker: false, dockerDf: [], volumes: [], logs: [] };
+  const d: DiskUsage = { root: false, disks: [], landfall: 0, apps: [], journald: 0, docker: false, dockerDf: [], volumes: [], logs: [] };
   for (const line of out.split("\n")) {
     const f = line.split("\t");
     if (f[0] === "DISK") d.disks.push({ mount: f[1], total: +f[2] * 1024, used: +f[3] * 1024, available: +f[4] * 1024 });
-    else if (f[0] === "SITE") d.sites.push({ name: f[1], size: (+f[2] || 0) * 1024, releasesSize: (+f[3] || 0) * 1024, releases: +f[4] || 0 });
+    else if (f[0] === "APP") d.apps.push({ name: f[1], size: (+f[2] || 0) * 1024, releasesSize: (+f[3] || 0) * 1024, releases: +f[4] || 0 });
     else if (f[0] === "DF")
       d.dockerDf.push({ type: f[1], count: +f[2] || 0, active: +f[3] || 0, size: parseSize(f[4] ?? ""), reclaimable: parseSize((f[5] ?? "").split(" ")[0]) });
     else if (f[0] === "VOL") d.volumes.push({ name: f[1], links: +f[2] || 0, size: parseSize(f[3] ?? "") });
@@ -305,7 +305,7 @@ export function parseDisk(out: string): DiskUsage {
   d.docker = v.docker === "1";
   d.landfall = (+v.landfall || 0) * 1024;
   d.journald = journalSize(v.journald ?? "");
-  d.sites.sort((a, b) => b.size - a.size);
+  d.apps.sort((a, b) => b.size - a.size);
   d.volumes.sort((a, b) => b.size - a.size);
   d.logs.sort((a, b) => (b.size ?? -1) - (a.size ?? -1));
   return d;

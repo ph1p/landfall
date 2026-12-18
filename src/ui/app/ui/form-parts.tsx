@@ -3,7 +3,7 @@ import type { Field, FormValue, Group, Spec, Values } from "./dialog";
 import { cx } from "./kit";
 
 /**
- * Passwords here are for servers and sites, not for this page: a masked text field, so browsers
+ * Passwords here are for servers and apps, not for this page: a masked text field, so browsers
  * and password managers do not offer to save them. Browsers without text masking get a password field.
  */
 const MASK = CSS.supports("-webkit-text-security", "disc");

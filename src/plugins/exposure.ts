@@ -1,4 +1,4 @@
-// exposure: files and ports a site should not show the world. A built-in plugin.
+// exposure: files and ports an app should not show the world. A built-in plugin.
 // lf exposure check looks at what a deploy of this folder would upload, before it does (a predeploy hook can run it).
 // The server side (files already in releases) is part of lf security.
 import { definePlugin, type PluginContext } from "../core/plugins/plugin-api";

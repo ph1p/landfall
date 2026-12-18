@@ -14,12 +14,12 @@ vi.mock("../../src/core/ssh/ssh", async (orig) => ({
     return { code: 0, stdout: "", stderr: "" };
   },
 }));
-vi.mock("../../src/core/site/site", async (orig) => ({
-  ...(await orig<typeof import("../../src/core/site/site")>()),
-  requireSite: async (_s: unknown, name: string) => ({ meta: { name, releases: [], domains: [] }, env: "", proxy: {} }),
+vi.mock("../../src/core/app/app", async (orig) => ({
+  ...(await orig<typeof import("../../src/core/app/app")>()),
+  requireApp: async (_s: unknown, name: string) => ({ meta: { name, releases: [], domains: [] }, env: "", proxy: {} }),
 }));
-const { backupScript, scheduleBackups } = await import("../../src/core/site/volume-scripts");
-const { listScript, parseVolumes } = await import("../../src/core/site/volumes");
+const { backupScript, scheduleBackups } = await import("../../src/core/app/volume-scripts");
+const { listScript, parseVolumes } = await import("../../src/core/app/volumes");
 
 const server = { host: "example.com" } as any;
 let dir: string;
@@ -29,7 +29,7 @@ beforeEach(() => {
 });
 
 /**
- * Runs a captured script (or an undo line) with crontab, record, pidof, pkg_mgr and _put as stand-ins writing to `dir`, the site
+ * Runs a captured script (or an undo line) with crontab, record, pidof, pkg_mgr and _put as stand-ins writing to `dir`, the app
  * folder under it. crontab is a file first on PATH, never the machine's own.
  */
 function runHere(script: string) {
@@ -45,7 +45,7 @@ function runHere(script: string) {
     "pkg_mgr() { echo none; }",
     '_put() { cat > "$1"; chmod "$2" "$1"; }',
   ].join("\n");
-  const s = script.replace(PRELUDE, "").replaceAll("/opt/landfall/sites/", `${dir}/`);
+  const s = script.replace(PRELUDE, "").replaceAll("/opt/landfall/apps/", `${dir}/`);
   return execFileSync("bash", ["-c", `set -euo pipefail\n${stubs}\n${s}`], {
     input: "",
     encoding: "utf8",
@@ -197,8 +197,8 @@ describe("scheduled backups", () => {
 
 describe("lf volume rm", () => {
   test("backs the volume up, journals the way back, then deletes it and its folder", async () => {
-    const { deleteVolume } = await import("../../src/core/site/volume-scripts");
-    const v = { name: "blog_data", key: "data", mounts: [], dir: "/opt/landfall/sites/blog/volumes/data" };
+    const { deleteVolume } = await import("../../src/core/app/volume-scripts");
+    const v = { name: "blog_data", key: "data", mounts: [], dir: "/opt/landfall/apps/blog/volumes/data" };
     await deleteVolume(server, "blog", v, "blog");
     const script = scripts.find((s) => s.includes("docker volume rm"))!;
     execFileSync("bash", ["-n", "-c", script]);

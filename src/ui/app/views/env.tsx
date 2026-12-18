@@ -21,8 +21,8 @@ interface Row {
   added?: boolean;
 }
 
-export const envUrl = (n: string, site: string, reveal: boolean, secrets = false) =>
-  `/api/servers/${encodeURIComponent(n)}/${secrets ? "secrets" : "env"}?site=${encodeURIComponent(site)}${reveal ? "&reveal=1" : ""}`;
+export const envUrl = (n: string, app: string, reveal: boolean, secrets = false) =>
+  `/api/servers/${encodeURIComponent(n)}/${secrets ? "secrets" : "env"}?app=${encodeURIComponent(app)}${reveal ? "&reveal=1" : ""}`;
 
 function change(rows: Row[], secrets = false): EnvChange {
   // The CLI's own rules: secret names are file names in .secrets.
@@ -40,21 +40,21 @@ function change(rows: Row[], secrets = false): EnvChange {
 }
 
 /**
- * The site's .env as rows: values stay hidden (and off the page) until Show values fetches them.
+ * The app's .env as rows: values stay hidden (and off the page) until Show values fetches them.
  * secrets: its .secrets files instead, whose values never reach the page; a value typed replaces one.
- * No site: only new variables, for one not deployed yet.
+ * No app: only new variables, for one not deployed yet.
  */
-export function EnvTable({ n, site, onChange, secrets }: { n: string; site?: string; onChange: (c: EnvChange) => void; secrets?: boolean }) {
+export function EnvTable({ n, app, onChange, secrets }: { n: string; app?: string; onChange: (c: EnvChange) => void; secrets?: boolean }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [err, setErr] = useState("");
   const [shown, setShown] = useState(false);
   useEffect(() => {
-    if (!site) return setRows([]);
-    http<{ vars: Row[] }>(envUrl(n, site, false, secrets)).then(
+    if (!app) return setRows([]);
+    http<{ vars: Row[] }>(envUrl(n, app, false, secrets)).then(
       (d) => setRows(d.vars),
       (e) => setErr(errorMessage(e)),
     );
-  }, [n, site, secrets]);
+  }, [n, app, secrets]);
   const update = (next: Row[]) => {
     setRows(next);
     onChange(change(next, secrets));
@@ -63,7 +63,7 @@ export function EnvTable({ n, site, onChange, secrets }: { n: string; site?: str
   const reveal = () =>
     shown
       ? setShown(false)
-      : http<{ vars: { key: string; value: string }[] }>(envUrl(n, site!, true)).then(
+      : http<{ vars: { key: string; value: string }[] }>(envUrl(n, app!, true)).then(
           (d) => {
             const values = new Map(d.vars.map((v) => [v.key, v.value]));
             update(rows!.map((r) => (r.added ? r : { ...r, value: values.get(r.key) })));

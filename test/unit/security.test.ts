@@ -40,21 +40,21 @@ describe("security", () => {
         "SYSCTL\tnet.ipv4.tcp_syncookies\t1",
         "SYSCTL\tnet.ipv4.conf.all.accept_redirects\t1",
         "SYSCTL\tkernel.kptr_restrict\t2",
-        "OPENENV\t/opt/landfall/sites/blog/.env",
-        "REL\tblog\t/opt/landfall/sites/blog/releases/1",
-        "RF\td\t0\t/opt/landfall/sites/blog/releases/1/.git",
-        "RF\tf\t0\t/opt/landfall/sites/blog/releases/1/public/.DS_Store",
-        "RF\tf\t0\t/opt/landfall/sites/blog/releases/1/ca.pem",
-        "RF\tf\t1\t/opt/landfall/sites/blog/releases/1/key.pem",
-        "REL\tshop\t/opt/landfall/sites/shop/releases/2",
-        "RF\tf\t0\t/opt/landfall/sites/shop/releases/2/dump.sql",
+        "OPENENV\t/opt/landfall/apps/blog/.env",
+        "REL\tblog\t/opt/landfall/apps/blog/releases/1",
+        "RF\td\t0\t/opt/landfall/apps/blog/releases/1/.git",
+        "RF\tf\t0\t/opt/landfall/apps/blog/releases/1/public/.DS_Store",
+        "RF\tf\t0\t/opt/landfall/apps/blog/releases/1/ca.pem",
+        "RF\tf\t1\t/opt/landfall/apps/blog/releases/1/key.pem",
+        "REL\tshop\t/opt/landfall/apps/shop/releases/2",
+        "RF\tf\t0\t/opt/landfall/apps/shop/releases/2/dump.sql",
       ].join("\n"),
     );
     const s = i.security;
     expect([s.emptyPasswords, s.x11Forwarding, s.emptyPasswordUsers, s.uid0, s.securityUpdates]).toEqual([true, true, ["guest"], ["toor"], 3]);
     expect(s.kernel).toEqual({ "net.ipv4.tcp_syncookies": "1", "net.ipv4.conf.all.accept_redirects": "1", "kernel.kptr_restrict": "2" });
-    expect(s.openEnv).toEqual(["/opt/landfall/sites/blog/.env"]);
-    expect(s.releaseFiles?.map((f) => `${f.severity} ${f.site} ${f.path}`)).toEqual([
+    expect(s.openEnv).toEqual(["/opt/landfall/apps/blog/.env"]);
+    expect(s.releaseFiles?.map((f) => `${f.severity} ${f.app} ${f.path}`)).toEqual([
       "high blog .git/",
       "low blog public/.DS_Store",
       "high blog key.pem",

@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest";
 import { dockerPlatform, localBuilds } from "../../src/core/deploy/buildlocal";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "lf-build-"));
-const at = { site: "blog", id: "20260101120000", serverDir: "/opt/landfall/sites/blog/releases/20260101120000", localDir: "/work/blog", generated: {} };
+const at = { app: "blog", id: "20260101120000", serverDir: "/opt/landfall/apps/blog/releases/20260101120000", localDir: "/work/blog", generated: {} };
 
 describe("--build-local", () => {
   test("the server's uname -m is Docker's platform", () => {

@@ -26,7 +26,7 @@ export function ruby(f: Files, given?: string): Runtime | undefined {
     build: assets ? "SECRET_KEY_BASE_DUMMY=1 bundle exec rails assets:precompile" : undefined,
     secret: rails ? "RAILS_MASTER_KEY" : undefined,
     volumes: sqlite ? ["/app/storage"] : undefined,
-    note: rails ? "Rails needs its key: lf deploy -e RAILS_MASTER_KEY=$(cat config/master.key) (once, it stays in the site's .env)" : undefined,
+    note: rails ? "Rails needs its key: lf deploy -e RAILS_MASTER_KEY=$(cat config/master.key) (once, it stays in the app's .env)" : undefined,
     ignore: [".git", ".bundle", "vendor/bundle", "log", "tmp", "node_modules"],
     dockerfile: (o) =>
       dockerfile([

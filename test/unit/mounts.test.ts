@@ -1,11 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { parse } from "yaml";
-import { addVolumeMount, mountOf, removeVolumeMount } from "../../src/core/site/compose-edit";
+import { addVolumeMount, mountOf, removeVolumeMount } from "../../src/core/app/compose-edit";
 
 const COMPOSE = `# the shop
 services:
   web:
-    image: shop # the site
+    image: shop # the app
     volumes:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
   db:
@@ -28,7 +28,7 @@ describe("volume mounts in compose.yaml", () => {
     const { compose, key } = addVolumeMount(COMPOSE, "db", "/var/lib/postgresql/data", "db");
     expect(key).toBe("db");
     expect(compose).toContain("# the shop");
-    expect(compose).toContain("image: shop # the site");
+    expect(compose).toContain("image: shop # the app");
     expect(compose).toContain("  db:\n    image: postgres:17\n    volumes:\n      - db:/var/lib/postgresql/data\n");
     expect(compose).toContain("volumes:\n  other: {}\n  db: {}\n");
     // Next to what the service already mounts; the name defaults to the path's folders.

@@ -15,7 +15,7 @@ export function elixir(f: Files, given?: string): Runtime | undefined {
     port: 4000,
     build: phoenix && /"assets\.deploy"/.test(mix) ? "mix assets.deploy" : undefined,
     secret: phoenix ? "SECRET_KEY_BASE" : undefined,
-    note: phoenix ? "Phoenix needs SECRET_KEY_BASE: lf deploy -e SECRET_KEY_BASE=$(mix phx.gen.secret) (once, it stays in the site's .env)" : undefined,
+    note: phoenix ? "Phoenix needs SECRET_KEY_BASE: lf deploy -e SECRET_KEY_BASE=$(mix phx.gen.secret) (once, it stays in the app's .env)" : undefined,
     ignore: [".git", "_build", "deps", ".elixir_ls"],
     dockerfile: (o) =>
       dockerfile([

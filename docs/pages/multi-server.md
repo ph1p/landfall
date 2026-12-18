@@ -1,6 +1,6 @@
 # Several servers
 
-A site can run on more than one server.
+An app can run on more than one server.
 landfall deploys it to every server of a group, reads the group as one, and undoes a group deploy on every server.
 
 Everything here is opt-in.
@@ -8,27 +8,27 @@ A `.landfall.json` without `servers` works exactly as before.
 
 ## When you need it
 
-One server is enough for most sites.
-Several servers keep a site up when one fails, and let you restart one server while the others serve.
+One server is enough for most apps.
+Several servers keep an app up when one fails, and let you restart one server while the others serve.
 They cost more: you run more servers, and state (databases, uploads, sessions) has to live somewhere they all reach.
 
 ## Words used here
 
 | word | meaning |
 |---|---|
-| **group** | the servers a site runs on: `servers` in `.landfall.json`. The order counts. |
+| **group** | the servers an app runs on: `servers` in `.landfall.json`. The order counts. |
 | **primary** | the first server of the group. The others are compared with it. Hooks that must run once will run there. |
-| **drift** | the servers of a group differ: another release, another scale, another `.env`, or no site at all. |
+| **drift** | the servers of a group differ: another release, another scale, another `.env`, or no app at all. |
 
 ```yuhwa
 direction: down
-legend: .local this machine | .server a server of the group | ..> lf sites info checks for drift against the primary
+legend: .local this machine | .server a server of the group | ..> lf apps info checks for drift against the primary
 
 .local [purple]
 .server [blue]
 
-project "my-site" .local [sub: ".landfall.json: \"servers\": [\"vps1\", \"vps2\", \"vps3\"]"]
-group blog "my-site's group" [blue, dashed] {
+project "my-app" .local [sub: ".landfall.json: \"servers\": [\"vps1\", \"vps2\", \"vps3\"]"]
+group blog "my-app's group" [blue, dashed] {
   vps1 "vps1" .server [sub: "primary"]
   vps2 "vps2" .server
   vps3 "vps3" .server
@@ -54,7 +54,7 @@ List the servers in `.landfall.json` instead of `server`:
 - Each name must be a server landfall knows (`lf server add`).
 - A name may appear once. `server` and `servers` together are refused.
 - An environment can set its own `server` or `servers`. Either one replaces the project's.
-- `lf deploy`, `lf history`, `lf undo` and the site commands work on the whole group. See [Change a group](#change-a-group).
+- `lf deploy`, `lf history`, `lf undo` and the app commands work on the whole group. See [Change a group](#change-a-group).
 
 ## Pages
 
@@ -73,9 +73,9 @@ Run them in the project folder, or name the servers with `-s a,b`.
 
 ```sh
 # release, state and replicas on each server, and what differs
-lf sites info blog
-# the same as JSON (a GroupSiteView)
-lf sites info blog -s vps1,vps2 --json
+lf apps info blog
+# the same as JSON (a GroupAppView)
+lf apps info blog -s vps1,vps2 --json
 # the logs of every server, each line after its server's name
 lf logs blog -n 50
 # an HTTPS request to each server by its address, not by DNS
@@ -89,7 +89,7 @@ lf check blog
 
 ## Change a group
 
-The site commands run on every server of the group, one after the other.
+The app commands run on every server of the group, one after the other.
 Run them in the project folder, or name the servers with `-s a,b`.
 
 ```sh
@@ -104,21 +104,21 @@ lf rollback blog
 | how | commands |
 |---|---|
 | every server; a failure puts the others back | `env`, `secret`, `domains`, `auth`, `scale`, `weight`, `autoscale`, `rollback` |
-| every server; a failure stops | `restart`, `stop`, `start`, `release rm`, `sites rm` |
+| every server; a failure stops | `restart`, `stop`, `start`, `release rm`, `apps rm` |
 | every server at once, a block per server | `ls`, `stats`, `disk`, `traffic`, `certs` |
 | the primary only | `tunnel`, `open`, `eject`, `volumes`, `volume …` |
 | refused | `adopt`, `autodeploy` |
 
 - One command is one run on every server. `lf undo <run id>` reverts it on each one.
 - When a server fails, the change goes back on the servers before it and on the failed one. The error names the servers not tried.
-- `restart`, `stop`, `sites rm` and the others in that row leave the servers before a failed one as they are. They stop at the failed server and name the servers already done.
-- `sites rm`, `release rm` and `domains` ask once before they remove something. Every server is read first, and nothing changes until you answer. A server with nothing to remove is not asked.
+- `restart`, `stop`, `apps rm` and the others in that row leave the servers before a failed one as they are. They stop at the failed server and name the servers already done.
+- `apps rm`, `release rm` and `domains` ask once before they remove something. Every server is read first, and nothing changes until you answer. A server with nothing to remove is not asked.
 - `lf autoscale blog` without rules reads every server: the rules, each server's count and the total.
 - `ls`, `stats`, `disk`, `traffic` and `certs`: a server that does not answer gets its error in its block. The others still show, and the command exits 1.
 - `--json`, `--pull` and `lf stats --watch` read the primary. Pass `-s <server>` to read another.
 - Values read from stdin (`--dotenv -`, `--password-stdin`) are read once and go to every server.
 - `-s <one server>` changes that server only. landfall warns that the group drifts.
-- Without the project's `.landfall.json`, a change on one server reads the server's `site.json`. If the site runs on several servers, landfall warns and names them.
+- Without the project's `.landfall.json`, a change on one server reads the server's `app.json`. If the app runs on several servers, landfall warns and names them.
 - Server commands (`firewall`, `users`, `keys`, `traefik`, `harden`, `update` and the like) work on one server. In a group's folder, they ask for it: pass `-s <server>`.
 
 ## History and undo
@@ -144,9 +144,9 @@ lf undo 4 -s vps2
 
 ## Limits
 
-- Site commands change one server after the other. For a moment, the servers differ.
+- App commands change one server after the other. For a moment, the servers differ.
 - `lf sync` does not revert the servers it already changed when one fails. It names them.
 - Without an edge, every server serves the domains. Your DNS or load balancer decides which server a visitor reaches.
-- The edge is one server. If it fails, the site is down: it is the single point of failure in front of the group.
+- The edge is one server. If it fails, the app is down: it is the single point of failure in front of the group.
 - No groups for tenant logins.
 - Volumes are not shared between servers.

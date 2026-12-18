@@ -63,7 +63,7 @@ export function repoId(g: GitUrl): string {
   return g.host ? `${slug(g.host)}-${slug(g.path)}` : `local-${slug(g.path)}`;
 }
 
-/** The repository's name, for a site that has none: shop. */
+/** The repository's name, for an app that has none: shop. */
 export const repoName = (g: GitUrl) => g.path.split("/").pop()!;
 
 export const repoDir = (g: GitUrl) => `${ROOT}/repos/${repoId(g)}`;

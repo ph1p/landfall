@@ -11,7 +11,7 @@ import { effectiveSsh } from "../ssh/sshconfig";
 import { PRELUDE } from "../ssh/templates";
 
 /**
- * How the proxy answers HTTPS for a hostname no site serves: it refuses the handshake (`sniStrict`), sends Traefik's
+ * How the proxy answers HTTPS for a hostname no app serves: it refuses the handshake (`sniStrict`), sends Traefik's
  * self-signed default certificate (browsers warn), sends another certificate, or could not be reached from here.
  */
 export type UnknownHosts = "refused" | "default-cert" | "cert" | "unreachable";
@@ -50,7 +50,7 @@ export function checkUnknownHosts(addr: string, o: { port?: number; timeout?: nu
 export const unknownHostsOf = (server: Server) => checkUnknownHosts(effectiveSsh(server).hostname);
 
 /** What to tell someone whose Traefik sends its default certificate. */
-export const DEFAULT_CERT_HINT = `hostnames no site serves get traefik's self-signed default certificate, so browsers show a certificate warning`;
+export const DEFAULT_CERT_HINT = `hostnames no app serves get traefik's self-signed default certificate, so browsers show a certificate warning`;
 
 /** Where `lf traefik strict-tls on` mounts a new file provider folder in your own Traefik. */
 export const PROVIDER_DIR = "/etc/traefik/dynamic";

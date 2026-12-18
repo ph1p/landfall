@@ -22,7 +22,7 @@ export function EnvCard({ path, e, next, refs, url }: { path: string; e: EnvRefs
   const tagRule = isTagRule(e.rule);
   const newer = (e.behind ?? 0) > 0;
   const compare = g?.sha && e.newest && compareUrl(url, g.sha, e.newest.sha);
-  const deployable = !!e.site;
+  const deployable = !!e.app;
   // The newest a rule allows: --tag latest for tags, the branch head for branches; without a rule, the working tree.
   const latest: string[] | undefined = !e.rule ? [] : tagRule ? ["--tag", "latest"] : e.newest ? ["--ref", e.newest.name] : undefined;
   const block = next && promoteBlock(e, next, refs);
@@ -32,14 +32,14 @@ export function EnvCard({ path, e, next, refs, url }: { path: string; e: EnvRefs
     <Card className="mt-0!">
       <CardHead>
         {envLabel(e.env)}
-        {e.site && (
+        {e.app && (
           <Sub>
-            {e.site}
+            {e.app}
             {e.server && <> on {where(e, ", ")}</>}
             {e.servers && e.server && (
               <>
                 {" "}
-                <GroupLink n={e.server} site={e.site}>
+                <GroupLink n={e.server} app={e.app}>
                   <Badge title={`Deploys go to ${e.servers.join(", ")}; what runs is ${e.server}'s, the primary`}>group</Badge>
                 </GroupLink>
               </>
@@ -65,8 +65,8 @@ export function EnvCard({ path, e, next, refs, url }: { path: string; e: EnvRefs
             <Badge kind="bad">unreachable</Badge>
             <div className="text-sm text-dim mt-1 wrap-anywhere">{e.error}</div>
           </div>
-        ) : !e.site ? (
-          <div className="text-sm dim">No site name for this environment in .landfall.json yet: deploy it once.</div>
+        ) : !e.app ? (
+          <div className="text-sm dim">No app name for this environment in .landfall.json yet: deploy it once.</div>
         ) : e.running === null || e.running === undefined ? (
           <div className="text-sm dim">Nothing deployed yet.</div>
         ) : (
@@ -139,7 +139,7 @@ export function EnvCard({ path, e, next, refs, url }: { path: string; e: EnvRefs
               disabled={noAuto}
               title={
                 noAuto
-                  ? "A site on several servers does not autodeploy: each would deploy on its own and the group would drift"
+                  ? "An app on several servers does not autodeploy: each would deploy on its own and the group would drift"
                   : `${["lf autodeploy", ...envArgs(e.env)].join(" ")} ${e.auto ? "--off" : "--every …: the server deploys new commits on its own"}`
               }
               on={() => autoDialog(path, e)}
@@ -196,7 +196,7 @@ function deployRefDialog(path: string, e: EnvRefs) {
   const refs = S.git[path]?.data?.refs ?? [];
   dialog({
     title: `Deploy to ${envLabel(e.env)}`,
-    text: `${e.site}${e.server ? ` on ${where(e, ", ")}` : ""}. ${hasRule(e.rule) ? `Deploys ${e.ruleText}.` : "Any branch or tag."}`,
+    text: `${e.app}${e.server ? ` on ${where(e, ", ")}` : ""}. ${hasRule(e.rule) ? `Deploys ${e.ruleText}.` : "Any branch or tag."}`,
     fields: [refField(refs, e.rule)],
     ok: "Deploy",
     onOk: (v: Values) => {

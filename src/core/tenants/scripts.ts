@@ -1,7 +1,7 @@
 // The scripts that change tenants: add, domains, limits, rights, stop/start, off and purge. Each returns a Job for asRoot.
 import { ini, lines, managed, MANAGED_MARK } from "../lib/confgen";
 import { shq } from "../lib/quote";
-import { NETWORK, PRELUDE, USER_PUT, ROOT, SITES, TENANTS, TENANTS_STATE as STATE_FILE, TRAEFIK_DIR } from "../ssh/templates";
+import { NETWORK, PRELUDE, USER_PUT, ROOT, APPS, TENANTS, TENANTS_STATE as STATE_FILE, TRAEFIK_DIR } from "../ssh/templates";
 import { TUNNEL_AUTH_FILE, TUNNEL_AUTH_SH, TUNNEL_LOCKED, TUNNEL_PASSWORD } from "../traefik/compose";
 import { cleanRights, rightsText, type Rights } from "./policy";
 import { checkLimits, routeYaml, tenantJson, type Job, type Limits, type TenantFile, type TenantsState } from "./tenants";
@@ -119,7 +119,7 @@ for d in $DOMAINS; do
   done
   h=$(printf '%s' "$d" | sed 's/^[*]//; s/[.]/[.]/g')
   case "$d" in \*.*) re="$bt[^$bt.]+$h$bt" ;; *) re="$bt$h$bt" ;; esac
-  [ -d ${SITES} ] && grep -rqsE "$re" ${SITES} && { log "$d reaches a domain of a site of the admin under ${SITES}"; exit 1; }
+  [ -d ${APPS} ] && grep -rqsE "$re" ${APPS} && { log "$d reaches a domain of an app of the admin under ${APPS}"; exit 1; }
 done
 true
 `;
@@ -249,7 +249,7 @@ next_sub() { awk -F: 'BEGIN { m = 100000 } NF == 3 && $2 + $3 > m { m = $2 + $3 
 grep -q "^$U:" /etc/subuid || { s=$(next_sub /etc/subuid); usermod --add-subuids "$s-$((s + 65535))" "$U"; }
 grep -q "^$U:" /etc/subgid || { s=$(next_sub /etc/subgid); usermod --add-subgids "$s-$((s + 65535))" "$U"; }
 runuser -u "$U" -- sh -c 'umask 077; mkdir -p "$1/.ssh"; grep -qxF "$2" "$1/.ssh/authorized_keys" 2>/dev/null || printf "%s\n" "$2" >> "$1/.ssh/authorized_keys"' sh "$H" "$KEY"
-for d in docker sites traefik traefik/letsencrypt traefik/dynamic; do install -d -o "$U" -g "$U" -m 0700 "$TROOT/$d"; done
+for d in docker apps traefik traefik/letsencrypt traefik/dynamic; do install -d -o "$U" -g "$U" -m 0700 "$TROOT/$d"; done
 loginctl enable-linger "$U"
 user_up "$U"
 runuser -u "$U" -- sh -c 'umask 077; c=$1/.config; mkdir -p "$c/docker" "$c/systemd/user/docker.service.d"

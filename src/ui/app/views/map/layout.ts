@@ -37,7 +37,7 @@ export const ICON: Record<NodeKind, LucideIcon> = {
   project: FolderGit2,
   server: Server,
   proxy: Waypoints,
-  site: Package,
+  app: Package,
   external: Box,
   container: Container,
   service: Container,
@@ -53,7 +53,7 @@ export const TINT: Partial<Record<NodeKind, string>> = {
   project: "text-dim",
   server: "text-accent",
   proxy: "text-accent",
-  site: "text-accent",
+  app: "text-accent",
   tenant: "text-accent",
   domain: "text-ok",
 };
@@ -61,7 +61,7 @@ export const TINT: Partial<Record<NodeKind, string>> = {
 export const STROKE: Record<Health, string> = { up: "var(--ok)", warn: "var(--warn)", down: "var(--bad)", "": "var(--line-strong)" };
 
 export const DASHED = new Set(["tunnel", "deploys", "redirect", "pin"]);
-/** An edge server balancing to a group's copies of a site. */
+/** An edge server balancing to a group's copies of an app. */
 export const EDGE_DASH = "8 3 2 3";
 
 export const LAYERS: [Exclude<keyof GraphOptions, "folded">, string][] = [

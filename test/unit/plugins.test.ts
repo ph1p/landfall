@@ -57,7 +57,7 @@ function fakeCtx(reply = "") {
     blocks: () => {},
     file: () => "",
     color: new Proxy({}, { get: () => (s: string) => s }),
-    paths: { root: "/opt/landfall", sites: "/opt/landfall/sites", traefik: "/opt/landfall/traefik" },
+    paths: { root: "/opt/landfall", apps: "/opt/landfall/apps", traefik: "/opt/landfall/traefik" },
     lf: async () => 0,
   } as unknown as PluginContext;
   return { ctx, calls };
@@ -76,12 +76,12 @@ beforeEach(() => fs.rmSync(core.PLUGIN_DIR, { recursive: true, force: true }));
 
 describe("withServer and pluginFiles", () => {
   test("ctx.lf adds -s unless the argv names a server, and puts it before --", () => {
-    expect(core.withServer(["sites"], "web")).toEqual(["sites", "-s", "web"]);
+    expect(core.withServer(["apps"], "web")).toEqual(["apps", "-s", "web"]);
     for (const a of [
-      ["sites", "-s", "db"],
-      ["sites", "-sdb"],
-      ["sites", "--server", "db"],
-      ["sites", "--server=db"],
+      ["apps", "-s", "db"],
+      ["apps", "-sdb"],
+      ["apps", "--server", "db"],
+      ["apps", "--server=db"],
     ])
       expect(core.withServer(a, "web")).toEqual(a);
     expect(core.withServer(["exec", "app", "--", "ls", "-s"], "web")).toEqual(["exec", "app", "-s", "web", "--", "ls", "-s"]);
@@ -476,14 +476,14 @@ ${fn} 3>&1 >/dev/null 2>&1`;
 });
 
 describe("trivy files", () => {
-  test("the scan script parses and quotes the sites", () => {
-    const s = trivy.filesScript("/opt/landfall/sites", ["blog", "it's"], shq);
+  test("the scan script parses and quotes the apps", () => {
+    const s = trivy.filesScript("/opt/landfall/apps", ["blog", "it's"], shq);
     parses(s);
     expect(s).toContain(shq("blog it's"));
     expect(s).toContain("--skip-files '**/.env'");
   });
 
-  test("parses findings per site, most severe first, and failed scans", () => {
+  test("parses findings per app, most severe first, and failed scans", () => {
     const report = {
       Results: [
         {
@@ -498,14 +498,14 @@ describe("trivy files", () => {
     };
     const out = ["SCAN\tblog", JSON.stringify(report), "SCAN\tshop", "", "ERR\tno space left", "SCAN\tbad", "{not json"].join("\n");
     const r = trivy.parseFiles(out);
-    expect(r.sites).toEqual(["blog", "shop", "bad"]);
+    expect(r.apps).toEqual(["blog", "shop", "bad"]);
     expect(r.findings).toEqual([
-      { site: "blog", file: "config.js", line: 7, kind: "secret", id: "aws-key", severity: "CRITICAL", title: "AWS key" },
-      { site: "blog", file: "Dockerfile", line: 3, kind: "misconfig", id: "AVD-DS-0002", severity: "HIGH", title: "root user" },
+      { app: "blog", file: "config.js", line: 7, kind: "secret", id: "aws-key", severity: "CRITICAL", title: "AWS key" },
+      { app: "blog", file: "Dockerfile", line: 3, kind: "misconfig", id: "AVD-DS-0002", severity: "HIGH", title: "root user" },
     ]);
     expect(r.errors).toEqual([
-      { site: "shop", error: "no space left" },
-      { site: "bad", error: "Trivy's output did not parse" },
+      { app: "shop", error: "no space left" },
+      { app: "bad", error: "Trivy's output did not parse" },
     ]);
   });
 });
@@ -515,7 +515,7 @@ describe("pluginContext", () => {
     const ctx = core.pluginContext("test", null);
     expect(ctx.name).toBe("");
     expect(ctx.server).toBeUndefined();
-    expect(ctx.paths).toEqual({ root: "/opt/landfall", sites: "/opt/landfall/sites", traefik: "/opt/landfall/traefik" });
+    expect(ctx.paths).toEqual({ root: "/opt/landfall", apps: "/opt/landfall/apps", traefik: "/opt/landfall/traefik" });
     const out = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
     ctx.print("a", "b");
     expect(out).toHaveBeenCalledWith("a\nb\n");

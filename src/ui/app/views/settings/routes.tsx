@@ -24,7 +24,7 @@ export function RoutesCard({ n, useDlg }: { n: string; useDlg: (name: string) =>
                 <b className={MONO}>{t!.foreign}</b> is a Traefik on port 443 that landfall does not use.{" "}
                 {!isTenant(n) && (
                   <Btn cls="sm" on={() => useDlg(t!.foreign!)}>
-                    Route sites through it
+                    Route apps through it
                   </Btn>
                 )}
               </Note>
@@ -39,7 +39,7 @@ export function RoutesCard({ n, useDlg }: { n: string; useDlg: (name: string) =>
                 on={() =>
                   run(["traefik", "setup", ...sv(n)], {
                     server: n,
-                    after: ifOk(() => (load(n, "traefik", true), load(n, "sites", true), fetchInto("proxy", n, "/traefik"))),
+                    after: ifOk(() => (load(n, "traefik", true), load(n, "apps", true), fetchInto("proxy", n, "/traefik"))),
                   })
                 }
               >

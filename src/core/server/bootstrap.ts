@@ -1,7 +1,8 @@
 // The scripts that set a server up: bootstrap, the read-only probe before it, sshd hardening, the compose plugin.
 import {
   ROOT,
-  SITES,
+  APPS,
+  OLD_APPS,
   TENANTS_STATE,
   TRAEFIK_DIR,
   NETWORK,
@@ -77,28 +78,28 @@ const SERVER_README = `This server is run by landfall (https://www.npmjs.com/pac
 Everything here works without it: it is plain Docker Compose.
 
 ${TRAEFIK_DIR}/          Traefik: docker-compose.yml, letsencrypt/ (certificates), dynamic/ (file provider)
-${SITES}/<site>/        one Compose project per site
-  .env                    the site's environment (lf env), mode 600
-  site.json               landfall's notes: domains, releases
+${APPS}/<app>/        one Compose project per app
+  .env                    the app's environment (lf env), mode 600
+  app.json               landfall's notes: domains, releases
   current -> releases/<id>   the live release
-  releases/<id>/compose.yaml           the site's compose file as deployed, with its project name and built images
+  releases/<id>/compose.yaml           the app's compose file as deployed, with its project name and built images
   releases/<id>/compose.override.yaml  landfall's: Traefik labels, proxy network, project name
 ${JOURNAL}           every change landfall made, with the shell that undoes it
 ${STAMP_FILE}        the newest landfall that changed this server, and the upgrades applied (lf server upgrade)
 
-Run a site by hand:
-  cd ${SITES}/<site>/current && docker compose ps     (logs, restart, up -d, down …)
+Run an app by hand:
+  cd ${APPS}/<app>/current && docker compose ps     (logs, restart, up -d, down …)
 Roll back by hand:
-  cd ${SITES}/<site> && ln -sfn releases/<id> current && cd -P current && docker compose up -d
+  cd ${APPS}/<app> && ln -sfn releases/<id> current && cd -P current && docker compose up -d
 
 Named volumes (databases, uploads) belong to the project, not the release: they survive
-deploys and rollbacks. "lf sites rm" keeps them; "lf sites rm --volumes" deletes them.
+deploys and rollbacks. "lf apps rm" keeps them; "lf apps rm --volumes" deletes them.
 
-Groups: a site can run on several servers ("servers" in the project's .landfall.json). Each
-server has its own copy of everything above; site.json's "group" names the servers and those
+Groups: an app can run on several servers ("servers" in the project's .landfall.json). Each
+server has its own copy of everything above; app.json's "group" names the servers and those
 that left. The first one is the primary: hooks that run once run there, the others are compared
 with it. A change made here by hand (another release, docker compose up --scale) makes this
-server differ from the others: "lf sites info" shows it as drift, "lf sync" brings it back.
+server differ from the others: "lf apps info" shows it as drift, "lf sync" brings it back.
 `;
 
 /**
@@ -106,9 +107,10 @@ server differ from the others: "lf sites info" shows it as drift, "lf sync" brin
  * Env: PUBKEY DEPLOY_USER SSH_PORT HARDEN FIREWALL
  */
 export const BOOTSTRAP = String.raw`
-# A fresh server (no sites dir yet) needs no migration: its first journaled change stamps the latest level.
-new_sites=$([ -d ${SITES} ] || echo 1)
-[ -z "$new_sites" ] || _stamp_fresh=$LANDFALL_MIGRATION
+# A fresh server (no apps dir yet) needs no migration: its first journaled change stamps the latest level.
+# ${OLD_APPS} is where landfall before 1.0 kept apps: that server is not fresh, migration 1 moves them.
+new_apps=$([ -d ${APPS} ] || [ -d ${OLD_APPS} ] || echo 1)
+[ -z "$new_apps" ] || _stamp_fresh=$LANDFALL_MIGRATION
 ${COMPOSE_INSTALL}
 if ! can_root; then
   echo "setup needs root or sudo for $(id -un) (try: lf setup <name> --user root, or -K for the sudo password)" >&2
@@ -180,14 +182,14 @@ fi
 
 log "preparing ${ROOT}"
 new_traefik=$([ -d ${TRAEFIK_DIR} ] || echo 1)
-$SUDO install -d -o "$OWNER" -g "$OWNER" ${ROOT} ${SITES} ${TRAEFIK_DIR}
+$SUDO install -d -o "$OWNER" -g "$OWNER" ${ROOT} ${APPS} ${TRAEFIK_DIR}
 $SUDO chown "$OWNER:$OWNER" ${JOURNAL} 2>/dev/null || true
 _put ${ROOT}/README <<'LANDFALL_README'
 ${SERVER_README}LANDFALL_README
 # install -d set 0755 on the dirs: with tenants on, close them again.
 $SUDO bash -c "$(declare -f tenants_private); tenants_private" || true
 # ${ROOT} itself stays: it holds the journal. Each dir is only removed if setup created it.
-[ -z "$new_sites" ] || record "created ${SITES}" "_as ${ROOT} rmdir ${SITES}"
+[ -z "$new_apps" ] || record "created ${APPS}" "_as ${ROOT} rmdir ${APPS}"
 [ -z "$new_traefik" ] || record "created ${TRAEFIK_DIR}" "_as ${ROOT} rm -rf ${TRAEFIK_DIR}"
 
 DOCKER="$SUDO docker" ensure_network ${NETWORK}
@@ -241,8 +243,8 @@ if [ -n "$DEPLOY_USER" ] && id "$DEPLOY_USER" >/dev/null 2>&1; then
 else
   kv user 0
 fi
-kv root_dir "$(yn test -d ${SITES})"
-kv sites "$(ls ${SITES} 2>/dev/null | wc -l | tr -d ' ')"
+kv root_dir "$(yn test -d ${APPS})"
+kv apps "$(ls ${APPS} 2>/dev/null | wc -l | tr -d ' ')"
 kv network "$(yn S docker network inspect ${NETWORK})"
 kv proxy "$(grep -v '^#' ${PROXY_FILE} 2>/dev/null | tr '\n' ' ')"
 kv ufw "$(ufw_state)"
@@ -263,7 +265,7 @@ kv publish_80 "$(S docker ps --filter publish=80 --format '{{.Names}}' 2>/dev/nu
 ' ' ')"
 kv publish_443 "$(S docker ps --filter publish=443 --format '{{.Names}}' 2>/dev/null | tr '
 ' ' ')"
-# A traefik someone else runs on 443: its flags tell how to route sites through it.
+# A traefik someone else runs on 443: its flags tell how to route apps through it.
 for n in $(S docker ps --filter publish=443 --format '{{.Names}}' 2>/dev/null); do
   S docker inspect -f 'foreign_proxy={{.Name}}|{{.Config.Image}}|{{range $k, $v := .NetworkSettings.Networks}}{{$k}},{{end}}|{{join .Args " "}}' "$n" 2>/dev/null
 done

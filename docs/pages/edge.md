@@ -1,9 +1,9 @@
 # An edge in front
 
 An edge is one more landfall server in front of the group.
-Its Traefik holds the site's domains, gets their certificates and sends each request to a server of the group.
+Its Traefik holds the app's domains, gets their certificates and sends each request to a server of the group.
 DNS points at the edge only.
-When a server fails its health check, the edge stops sending it requests, so the site stays up.
+When a server fails its health check, the edge stops sending it requests, so the app stays up.
 
 ```yuhwa
 direction: right
@@ -35,7 +35,7 @@ other -> vps2: 403 [red, dotted]
 2. **Each server's private address.** `lf setup` finds it for a new server and remembers it.
    Set it by hand where setup found none or the wrong one.
 3. **The servers trust the edge.** `lf traefik behind` makes their Traefik accept plain HTTP from the edge.
-4. **The site serves plain HTTP behind the edge.** Mark its main service `tls: lb` and deploy.
+4. **The app serves plain HTTP behind the edge.** Mark its main service `tls: lb` and deploy.
 5. **Put the edge in front.** `lf edge add`, then point the domains' DNS at the edge.
 
 ```sh
@@ -79,7 +79,7 @@ How setup finds the private address:
 - Traefik keeps no time of the last check. `lf edge` shows whether each server is up now and how often it is checked.
 - A sticky service stays sticky: the edge sets its own cookie, `<name>-edge`.
 - Run `lf edge add` again after a change of domains or health check, or to add a server. Weights and servers you turned off stay.
-- The edge's file is `/opt/landfall/traefik/dynamic/edge-<site>.yml`. Its first line holds the state as JSON.
+- The edge's file is `/opt/landfall/traefik/dynamic/edge-<app>.yml`. Its first line holds the state as JSON.
 
 ```sh
 # each server's weight, state and health
@@ -95,8 +95,8 @@ lf edge rm blog
 ```
 
 - A weight is a number: a server with 2 gets twice the requests of one with 1 (the default).
-- Turning off the last server that is on needs `--force`. The site would answer 503.
-- After `lf edge rm`, the servers still serve the site to the edge only. Remove `x-landfall.tls: lb`, deploy, then point DNS at the servers.
+- Turning off the last server that is on needs `--force`. The app would answer 503.
+- After `lf edge rm`, the servers still serve the app to the edge only. Remove `x-landfall.tls: lb`, deploy, then point DNS at the servers.
 - `lf undo` reverts each change.
 - The edge's access log names the server that answered each request. `lf traffic -s <edge> --json` lists them per host as `upstreams`. The web UI's Edge card shows each server's requests per minute, averaged over the Traffic range, and its 4xx and 5xx.
 

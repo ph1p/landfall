@@ -1,4 +1,4 @@
-import { SITES } from "./layout";
+import { APPS } from "./layout";
 
 /** Sets PRETTY_NAME, ID and VERSION_ID; needs kv(). Prints platform for systems that install their own way. */
 export const OS_RELEASE = `PRETTY_NAME=unknown; ID=; VERSION_ID=; ID_LIKE=; . /etc/os-release 2>/dev/null
@@ -36,8 +36,8 @@ export const PKG_MGR = String.raw`pkg_mgr() { for m in apt-get dnf yum apk zyppe
 
 /** Shell: users whose password field is empty (anyone could log in as them where passwords work). Needs root. */
 export const EMPTY_PASSWORDS = String.raw`awk -F: '$2 == "" {print $1}' /etc/shadow`;
-/** Shell: site env files the group or others can read; landfall writes them 600. Needs root. */
-export const OPEN_ENV_FILES = String.raw`find ${SITES} -maxdepth 2 -type f -name '.env*' \( -perm -004 -o -perm -040 \)`;
+/** Shell: app env files the group or others can read; landfall writes them 600. Needs root. */
+export const OPEN_ENV_FILES = String.raw`find ${APPS} -maxdepth 2 -type f -name '.env*' \( -perm -004 -o -perm -040 \)`;
 
 /**
  * Read-only security checks shared by setup's probe, lf system and lf harden. Needs $SUDO (empty as

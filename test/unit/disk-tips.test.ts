@@ -11,7 +11,7 @@ function usage(over: Partial<DiskUsage> = {}): DiskUsage {
     root: true,
     disks: [{ mount: "/", total: 40 * GB, used: 10 * GB, available: 30 * GB }],
     landfall: 0,
-    sites: [],
+    apps: [],
     journald: 0,
     docker: true,
     dockerDf: [],
@@ -39,7 +39,7 @@ describe("diskTips", () => {
           { name: "used", links: 1, size: 5 * GB },
         ],
         logs: [{ container: "a", size: 150 * MB }, { container: "b" }],
-        sites: [{ name: "web", size: 900 * MB, releases: 5, releasesSize: 500 * MB }],
+        apps: [{ name: "web", size: 900 * MB, releases: 5, releasesSize: 500 * MB }],
       }),
     );
     expect(tips[0].lf).toBeUndefined();
@@ -54,11 +54,11 @@ describe("diskTips", () => {
     expect(tips.find((t) => t.lf?.[0] === "release")?.frees).toBe(300 * MB);
   });
 
-  it("skips small wins and sites with few releases", () => {
+  it("skips small wins and apps with few releases", () => {
     const tips = diskTips(
       usage({
         dockerDf: [{ type: "Images", count: 2, active: 1, size: 300 * MB, reclaimable: 100 * MB }],
-        sites: [{ name: "web", size: 2 * GB, releases: 2, releasesSize: 1 * GB }],
+        apps: [{ name: "web", size: 2 * GB, releases: 2, releasesSize: 1 * GB }],
         journald: 200 * MB,
       }),
     );

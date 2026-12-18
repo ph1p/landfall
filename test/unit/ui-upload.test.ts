@@ -43,14 +43,14 @@ describe("multipart", () => {
       const { body, type } = await form(
         [
           ["file", new File([tricky], "a.txt")],
-          ["path", "site/a.txt"],
+          ["path", "app/a.txt"],
           ["file", new File([""], "empty")],
-          ["path", "site/ü b.txt"],
+          ["path", "app/ü b.txt"],
         ],
         size,
       );
       const got = await receiveMultipart(body, type, (i) => join(dir, String(i)));
-      expect(got.fields.get("path")).toEqual(["site/a.txt", "site/ü b.txt"]);
+      expect(got.fields.get("path")).toEqual(["app/a.txt", "app/ü b.txt"]);
       expect(got.files.map((f) => [f.name, f.filename, f.size])).toEqual([
         ["file", "a.txt", tricky.length],
         ["file", "empty", 0],
@@ -143,29 +143,29 @@ describe("upload", () => {
 describe("unpack", () => {
   const archive = (name: string, make: (dir: string, out: string) => void) => {
     const src = tmp();
-    fs.mkdirSync(join(src, "site"));
-    fs.writeFileSync(join(src, "site", "index.html"), "hi");
+    fs.mkdirSync(join(src, "app"));
+    fs.writeFileSync(join(src, "app", "index.html"), "hi");
     const out = join(tmp(), name);
     make(src, out);
     return out;
   };
-  const tar = (src: string, out: string) => spawnSync("tar", ["-cf", out, "-C", src, "site"], { stdio: "ignore" });
+  const tar = (src: string, out: string) => spawnSync("tar", ["-cf", out, "-C", src, "app"], { stdio: "ignore" });
   const run = (file: string, max?: number) => unpack(tmp(), [{ filename: file.split("/").pop()!, path: file }], [""], max);
 
   test("unpacks a tar into its top folder", () => {
-    const up = run(archive("site.tar", tar));
+    const up = run(archive("app.tar", tar));
     expect(up).toMatchObject({ files: 1 });
     expect(fs.readFileSync(join(up.path, "index.html"), "utf8")).toBe("hi");
   });
 
   test("falls back to tar for a .zip that unzip cannot read", () => {
-    const up = run(archive("site.zip", tar));
+    const up = run(archive("app.zip", tar));
     expect(fs.readFileSync(join(up.path, "index.html"), "utf8")).toBe("hi");
   });
 
   test("refuses archives with links", () => {
     const file = archive("links.tar", (src, out) => {
-      fs.symlinkSync("/etc/passwd", join(src, "site", "passwd"));
+      fs.symlinkSync("/etc/passwd", join(src, "app", "passwd"));
       tar(src, out);
     });
     expect(() => run(file)).toThrow("contains symlinks or hard links");
@@ -174,7 +174,7 @@ describe("unpack", () => {
   test("refuses an archive that unpacks to more than the limit", () => {
     const big = () =>
       archive("big.tar", (src, out) => {
-        fs.writeFileSync(join(src, "site", "zeros"), Buffer.alloc(4096));
+        fs.writeFileSync(join(src, "app", "zeros"), Buffer.alloc(4096));
         tar(src, out);
       });
     expect(() => run(big(), 1000)).toThrow("unpacks to more than 1000 B");

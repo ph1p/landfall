@@ -4,38 +4,38 @@ import { basename, join, relative, resolve, sep } from "node:path";
 import { defineCommand, serverOpt } from "../cmd";
 import { checkInt, expandHome, type Server, writeAtomic } from "../../core/lib/config";
 import { loadProject, PROJECT_FILE, projectGroup, saveProject } from "../../core/lib/project";
-import { GROUP_VOLUME_FIX } from "../../core/site/compose-config";
-import { addVolumeMount, CONTAINER_PATH, removeVolumeMount, volumeName } from "../../core/site/compose-edit";
+import { GROUP_VOLUME_FIX } from "../../core/app/compose-config";
+import { addVolumeMount, CONTAINER_PATH, removeVolumeMount, volumeName } from "../../core/app/compose-edit";
 import { bytes } from "../../core/server/facts";
 import { plural } from "../../core/lib/format";
-import { siteDir } from "../../core/site/site";
+import { appDir } from "../../core/app/app";
 import { bsdtarFlags, journal, runScript, shq, sshPipe } from "../../core/ssh/ssh";
 import { PRELUDE } from "../../core/ssh/templates";
 import { ago, c, confirm, confirmOverwrite, confirmRemoval, fail, info, interactive, ok, step, table, warn, printJson } from "../../core/lib/term";
 import { seedFolders, type Entry } from "../../core/deploy/ignore";
 import { detectProject } from "../../core/deploy/projects";
 import { onStop } from "../../core/lib/job";
-import { backupName, backupsOf, backupTo, pickVolume, pruneBefore, tarIn, tarOut, volumes, whileStopped, type Volume } from "../../core/site/volumes";
-import { deleteVolume, scheduleBackups } from "../../core/site/volume-scripts";
-import { siteTarget } from "../target";
+import { backupName, backupsOf, backupTo, pickVolume, pruneBefore, tarIn, tarOut, volumes, whileStopped, type Volume } from "../../core/app/volumes";
+import { deleteVolume, scheduleBackups } from "../../core/app/volume-scripts";
+import { appTarget } from "../target";
 
 /**
- * Site and the arguments after it. The site name is optional inside a project folder: then a first argument
- * that names one of the project's volumes (or backups) is the volume. More than `max` arguments: the first is the site.
+ * App and the arguments after it. The app name is optional inside a project folder: then a first argument
+ * that names one of the project's volumes (or backups) is the volume. More than `max` arguments: the first is the app.
  */
 async function locate(pos: string[], max: number, server?: string) {
   const project = loadProject(process.cwd())?.name;
   const rest = [...pos];
   let n = rest.length > max || !project ? rest.shift() : undefined;
   if (!n && project && rest.length) {
-    const t = siteTarget(undefined, server);
-    const found = await volumes(t.server, t.site);
+    const t = appTarget(undefined, server);
+    const found = await volumes(t.server, t.app);
     const own = found.volumes.some((v) => v.key === rest[0] || v.name === rest[0]) || found.backups.some((b) => b.file === rest[0]);
     if (own) return { ...t, rest, found };
     n = rest.shift();
   }
-  const t = siteTarget(n, server);
-  return { ...t, rest, found: await volumes(t.server, t.site) };
+  const t = appTarget(n, server);
+  return { ...t, rest, found: await volumes(t.server, t.app) };
 }
 
 const runs = (line: string) => info(c.dim(`runs: ${line}`));
@@ -45,13 +45,13 @@ export const volumeList = defineCommand({
   group: "primary",
   tenant: true,
   args: "[name]",
-  summary: `List a site's Docker volumes: size, the services that mount them, their backups.`,
+  summary: `List an app's Docker volumes: size, the services that mount them, their backups.`,
   options: { server: serverOpt, json: { type: "boolean", desc: "machine-readable output" } },
   async run([n], o) {
-    const { site, server } = siteTarget(n, o.server);
-    const { volumes: vols, backups, schedule, lastRun } = await volumes(server, site, true);
+    const { app, server } = appTarget(n, o.server);
+    const { volumes: vols, backups, schedule, lastRun } = await volumes(server, app, true);
     if (o.json) return printJson({ volumes: vols, backups, schedule, lastRun });
-    if (!vols.length) return info(`${site} has no volumes`);
+    if (!vols.length) return info(`${app} has no volumes`);
     table([
       ["VOLUME", "SIZE", "MOUNTED BY", "BACKUPS"].map((h) => c.dim(h)),
       ...vols.map((v) => {
@@ -64,17 +64,17 @@ export const volumeList = defineCommand({
         ];
       }),
     ]);
-    // Deployed before sites kept them in their folder: the next deploy moves them there.
+    // Deployed before apps kept them in their folder: the next deploy moves them there.
     const inDocker = vols.filter((v) => !v.dir).map((v) => v.key);
-    if (vols.length > inDocker.length) console.log(c.dim(`\nfiles in ${siteDir(site)}/volumes/<volume>`));
+    if (vols.length > inDocker.length) console.log(c.dim(`\nfiles in ${appDir(app)}/volumes/<volume>`));
     if (inDocker.length) console.log(c.dim(`${vols.length > inDocker.length ? "" : "\n"}in Docker's own storage: ${inDocker.join(", ")}`));
-    // Where the files live, the schedule and its last run are facts about the site: stdout, as the table.
+    // Where the files live, the schedule and its last run are facts about the app: stdout, as the table.
     console.log(c.dim(`\nscheduled backups: ${schedule ?? "none (lf volume backup --schedule daily)"}`));
     if (lastRun?.failed.length)
-      warn(`the last scheduled backup (${ago(lastRun.time)}) failed for ${lastRun.failed.join(", ")}: see ${siteDir(site)}/backups/backup.log`);
+      warn(`the last scheduled backup (${ago(lastRun.time)}) failed for ${lastRun.failed.join(", ")}: see ${appDir(app)}/backups/backup.log`);
     else if (lastRun) console.log(c.dim(`last run ${ago(lastRun.time)}: ok`));
     if (backups.length) {
-      console.log(`\n${c.dim(`backups in ${siteDir(site)}/backups:`)}`);
+      console.log(`\n${c.dim(`backups in ${appDir(app)}/backups:`)}`);
       table(backups.map((b) => [b.file, bytes(b.size), c.dim(ago(b.time))]));
     }
   },
@@ -87,7 +87,7 @@ export const volumeBackup = defineCommand({
   group: "primary",
   tenant: true,
   args: "[name] [volume]",
-  summary: `Save a volume (default: all of the site's) as a .tar.gz in /opt/landfall/sites/<name>/backups.
+  summary: `Save a volume (default: all of the app's) as a .tar.gz in /opt/landfall/apps/<name>/backups.
 The services keep running; a database using it (postgres, mysql, mongo, redis…) is paused while it is
 copied, so its files hold still: a copy like after a power cut, which it recovers from.
 
@@ -106,20 +106,20 @@ the target accepts (lf says when it does not yet).`,
     offsite: { type: "string", desc: "with --schedule: also mirror the backups to [user@]host:path (rsync over ssh)" },
   },
   async run(pos, o) {
-    const { site, server, rest, found } = await locate(pos, 1, o.server);
+    const { app, server, rest, found } = await locate(pos, 1, o.server);
     if (o.schedule !== undefined) {
-      if (rest[0]) fail("--schedule backs up every volume of the site: leave out the volume");
-      return scheduleBackups(server, site, o.schedule, checkInt(o.keep ?? KEEP_BACKUPS, "--keep", 1, 1000), o.offsite);
+      if (rest[0]) fail("--schedule backs up every volume of the app: leave out the volume");
+      return scheduleBackups(server, app, o.schedule, checkInt(o.keep ?? KEEP_BACKUPS, "--keep", 1, 1000), o.offsite);
     }
     if (o.keep !== undefined || o.offsite !== undefined) fail("--keep and --offsite go with --schedule");
-    const vols = rest[0] ? [pickVolume(found.volumes, rest[0], site)] : found.volumes;
-    if (!vols.length) fail(`${site} has no volumes`);
+    const vols = rest[0] ? [pickVolume(found.volumes, rest[0], app)] : found.volumes;
+    if (!vols.length) fail(`${app} has no volumes`);
     for (const v of vols) {
       const file = `backups/${backupName(v.key)}`;
-      step(`backup ${v.key} of ${site}`);
+      step(`backup ${v.key} of ${app}`);
       runs(`${tarOut(v.name)} > ${file}`);
-      await runScript(server, `cd ${shq(siteDir(site))} && mkdir -p backups\n${backupTo(v.name, shq(file))}`);
-      ok(`${siteDir(site)}/${file}`);
+      await runScript(server, `cd ${shq(appDir(app))} && mkdir -p backups\n${backupTo(v.name, shq(file))}`);
+      ok(`${appDir(app)}/${file}`);
     }
   },
 });
@@ -129,25 +129,25 @@ export const volumeBackupRemove = defineCommand({
   group: "primary",
   tenant: true,
   args: "[name] <backup...>",
-  summary: `Delete backups from the site's backups folder (lf volumes lists them). Cannot be undone.`,
+  summary: `Delete backups from the app's backups folder (lf volumes lists them). Cannot be undone.`,
   options: { server: serverOpt },
   async run(pos, o) {
-    const { site, server, rest, found } = await locate(pos, Infinity, o.server);
+    const { app, server, rest, found } = await locate(pos, Infinity, o.server);
     if (!rest.length) fail("usage: lf volume backup rm [name] <backup...>");
     const files = rest.map(
-      (f) => found.backups.find((b) => b.file === f || b.file === `${f}.tar.gz`)?.file ?? fail(`${site} has no backup ${f} (lf volumes ${site})`),
+      (f) => found.backups.find((b) => b.file === f || b.file === `${f}.tar.gz`)?.file ?? fail(`${app} has no backup ${f} (lf volumes ${app})`),
     );
-    await confirmRemoval(`Delete ${files.length === 1 ? files[0] : `${files.length} backups`} of ${site}? This cannot be undone.`);
+    await confirmRemoval(`Delete ${files.length === 1 ? files[0] : `${files.length} backups`} of ${app}? This cannot be undone.`);
     for (const f of files) step(`delete ${f}`);
     // Names come from the listing (backups/ only, no slashes): nothing outside the folder can match.
     await runScript(
       server,
       `${PRELUDE}
-cd ${shq(`${siteDir(site)}/backups`)}
+cd ${shq(`${appDir(app)}/backups`)}
 rm -f -- ${files.map(shq).join(" ")}
-record ${shq(`deleted backup${files.length > 1 ? "s" : ""} ${files.join(", ")} of ${site}`)}`,
+record ${shq(`deleted backup${files.length > 1 ? "s" : ""} ${files.join(", ")} of ${app}`)}`,
     );
-    ok(`deleted ${plural(files.length, "backup")} of ${site}`);
+    ok(`deleted ${plural(files.length, "backup")} of ${app}`);
   },
 });
 
@@ -165,23 +165,23 @@ Reads the live volume (read-only, the services keep running), or one of its back
     backup: { type: "string", short: "b", desc: "a backup's file name (see `lf volumes`); latest = the newest" },
   },
   async run(pos, o) {
-    const { site, server, rest, found } = await locate(pos, 1, o.server);
-    const v = pickVolume(found.volumes, rest[0], site);
+    const { app, server, rest, found } = await locate(pos, 1, o.server);
+    const v = pickVolume(found.volumes, rest[0], app);
     let remote = tarOut(v.name);
     if (o.backup) {
       const own = backupsOf(found.backups, v.key);
       const b = o.backup === "latest" ? own[0] : found.backups.find((x) => x.file === o.backup || x.file === `${o.backup}.tar.gz`);
-      if (!b) fail(o.backup === "latest" ? `${v.key} of ${site} has no backups` : `no backup ${o.backup} (lf volumes ${site})`);
-      remote = `cat ${shq(`${siteDir(site)}/backups/${b!.file}`)}`;
+      if (!b) fail(o.backup === "latest" ? `${v.key} of ${app} has no backups` : `no backup ${o.backup} (lf volumes ${app})`);
+      remote = `cat ${shq(`${appDir(app)}/backups/${b!.file}`)}`;
     }
     runs(remote);
     if (o.into) {
       const into = expandHome(o.into);
       fs.mkdirSync(into, { recursive: true });
       await sshPipe(server, remote, ["tar", "-xzf", "-", "-C", resolve(into)], "down");
-      return ok(`${v.key} of ${site} unpacked into ${o.into}`);
+      return ok(`${v.key} of ${app} unpacked into ${o.into}`);
     }
-    const file = expandHome(o.output ?? `${site}-${backupName(v.key)}`);
+    const file = expandHome(o.output ?? `${app}-${backupName(v.key)}`);
     await confirmOverwrite(file, "pick another file with -o");
     // Under another name until it is whole: a cut-off download must not pass for a backup.
     const part = `${file}.part`;
@@ -193,16 +193,16 @@ Reads the live volume (read-only, the services keep running), or one of its back
       off();
       fs.rmSync(part, { force: true });
     }
-    ok(`${v.key} of ${site} saved to ${file} (${bytes(fs.statSync(file).size)})`);
+    ok(`${v.key} of ${app} saved to ${file} (${bytes(fs.statSync(file).size)})`);
   },
 });
 
 /** Shared by push and restore: back up, journal the way back, then replace. */
-async function replace(server: Server, site: string, v: Volume, source: string, o: { own: boolean; verb: string; what: string }) {
+async function replace(server: Server, app: string, v: Volume, source: string, o: { own: boolean; verb: string; what: string }) {
   const { own, what } = o;
-  const dir = siteDir(site);
+  const dir = appDir(app);
   const before = `${dir}/backups/${backupName(v.key, new Date(), `before-${o.verb}`)}`;
-  // `lf sites rm --volumes` takes the volume and the backup: skip, as `docker run -v` would create an empty volume.
+  // `lf apps rm --volumes` takes the volume and the backup: skip, as `docker run -v` would create an empty volume.
   const gone = shq(`${v.name} was removed since, nothing to put back`);
   const undo = `if [ -f ${shq(before)} ] && docker volume inspect ${shq(v.name)} >/dev/null 2>&1; then\n${whileStopped(v.name, [`${tarIn(v.name)} < ${shq(before)}`])}\nelse log ${gone}; fi`;
   runs(`${tarIn(v.name, own)} < ${source}`);
@@ -239,45 +239,45 @@ Files get the owner of the volume's root folder.`,
     if (pos.length < 2) fail("lf volume push [name] <volume> <folder|file.tar.gz>");
     // ~ too: the UI passes the path as typed, with no shell to expand it.
     const src = expandHome(pos.at(-1)!);
-    const { site, server, rest, found } = await locate(pos.slice(0, -1), 1, o.server);
+    const { app, server, rest, found } = await locate(pos.slice(0, -1), 1, o.server);
     if (!rest[0]) fail("which volume? lf volume push [name] <volume> <folder|file.tar.gz>");
-    const v = pickVolume(found.volumes, rest[0], site);
+    const v = pickVolume(found.volumes, rest[0], app);
     if (!fs.existsSync(src)) fail(`not found: ${src}`);
     const folder = fs.statSync(src).isDirectory();
     if (!folder && !/\.(tar\.gz|tgz)$/.test(src)) fail(`${src}: pass a folder or a .tar.gz`);
-    if (!(await confirm(`Replace the contents of ${v.key} of ${site} with ${src}?${stops(v)}`, false))) fail("cancelled");
-    await pushVolume(server, site, v, src, folder);
+    if (!(await confirm(`Replace the contents of ${v.key} of ${app} with ${src}?${stops(v)}`, false))) fail("cancelled");
+    await pushVolume(server, app, v, src, folder);
   },
 });
 
 /** Upload a folder or .tar.gz and replace the volume's contents with it (backed up first, lf undo). */
-async function pushVolume(server: Server, site: string, v: Volume, src: string, folder: boolean) {
-  const upload = `${siteDir(site)}/backups/.upload-${journal.run}.tar.gz`;
+async function pushVolume(server: Server, app: string, v: Volume, src: string, folder: boolean) {
+  const upload = `${appDir(app)}/backups/.upload-${journal.run}.tar.gz`;
   step(`upload ${src}`);
   const local = folder ? ["tar", ...(await bsdtarFlags()), "-czf", "-", "-C", src, "."] : { file: src };
   const drop = () => runScript(server, `rm -f ${shq(upload)}`);
   const off = onStop(drop);
   try {
-    await sshPipe(server, `mkdir -p ${shq(`${siteDir(site)}/backups`)} && cat > ${shq(upload)}`, local, "up");
-    step(`replace ${v.key} of ${site}`);
-    await replace(server, site, v, upload, { own: true, verb: "push", what: `push ${v.key} of ${site}` });
+    await sshPipe(server, `mkdir -p ${shq(`${appDir(app)}/backups`)} && cat > ${shq(upload)}`, local, "up");
+    step(`replace ${v.key} of ${app}`);
+    await replace(server, app, v, upload, { own: true, verb: "push", what: `push ${v.key} of ${app}` });
   } finally {
     off();
     await drop().catch(() => warn(`could not remove ${upload} on the server: delete it by hand`));
   }
-  ok(`${v.key} of ${site} replaced with ${src}`);
+  ok(`${v.key} of ${app} replaced with ${src}`);
 }
 
 /** After a deploy: fill each empty volume from its local folder (fill: without asking), else say how. */
-export async function offerSeed(server: Server, site: string, dir: string, uploaded: Entry[], fill = false) {
+export async function offerSeed(server: Server, app: string, dir: string, uploaded: Entry[], fill = false) {
   const folders = seedFolders(dir, uploaded);
   if (!folders.length) return;
-  const found = await volumes(server, site, false, true);
+  const found = await volumes(server, app, false, true);
   for (const v of found.volumes.filter((x) => x.empty && folders.includes(x.key))) {
     const src = `./${relative(process.cwd(), join(dir, v.key)).split(sep).join("/")}`;
-    const cmd = `lf volume push ${site} ${v.key} ${src}`;
+    const cmd = `lf volume push ${app} ${v.key} ${src}`;
     if (fill || (interactive() && (await confirm(`Volume ${v.key} is empty, and ${src} is left out of the upload. Fill the volume with it?${stops(v)}`, true))))
-      await pushVolume(server, site, v, src, true);
+      await pushVolume(server, app, v, src, true);
     else info(`volume ${v.key} is empty; ${src} was not uploaded: fill it with ${c.cyan(cmd)}, or deploy with --fill-volumes`);
   }
 }
@@ -291,29 +291,29 @@ export const volumeRestore = defineCommand({
 Backs the current contents up first and journals it (lf undo reverts the restore).`,
   options: { server: serverOpt },
   async run(pos, o) {
-    const { site, server, rest, found } = await locate(pos, 2, o.server);
+    const { app, server, rest, found } = await locate(pos, 2, o.server);
     // `lf volume restore blog content-2026….tar.gz`: a backup's name says its volume.
     const byFile = rest.length === 1 ? found.backups.find((b) => b.file === rest[0]) : undefined;
     const of = byFile && found.volumes.find((x) => backupsOf([byFile], x.key).length);
-    if (byFile && !of) fail(`${byFile.file} belongs to none of the volumes of ${site}`);
-    const v = of || pickVolume(found.volumes, rest[0], site);
+    if (byFile && !of) fail(`${byFile.file} belongs to none of the volumes of ${app}`);
+    const v = of || pickVolume(found.volumes, rest[0], app);
     const own = backupsOf(found.backups, v.key);
     const name = byFile?.file ?? rest[1];
     const b = name ? own.find((x) => x.file === name || x.file === `${name}.tar.gz`) : own[0];
-    if (!b) fail(name ? `${v.key} of ${site} has no backup ${name} (lf volumes ${site})` : `${v.key} of ${site} has no backups`);
-    if (!(await confirm(`Replace the contents of ${v.key} of ${site} with ${b!.file} (${ago(b!.time)})?${stops(v)}`, false))) fail("cancelled");
-    step(`restore ${v.key} of ${site} from ${b!.file}`);
-    await replace(server, site, v, `${siteDir(site)}/backups/${b!.file}`, { own: false, verb: "restore", what: `restore ${v.key} of ${site} from ${b!.file}` });
-    ok(`${v.key} of ${site} restored from ${b!.file}`);
+    if (!b) fail(name ? `${v.key} of ${app} has no backup ${name} (lf volumes ${app})` : `${v.key} of ${app} has no backups`);
+    if (!(await confirm(`Replace the contents of ${v.key} of ${app} with ${b!.file} (${ago(b!.time)})?${stops(v)}`, false))) fail("cancelled");
+    step(`restore ${v.key} of ${app} from ${b!.file}`);
+    await replace(server, app, v, `${appDir(app)}/backups/${b!.file}`, { own: false, verb: "restore", what: `restore ${v.key} of ${app} from ${b!.file}` });
+    ok(`${v.key} of ${app} restored from ${b!.file}`);
   },
 });
 
-/** The project in this folder, which `lf volume add/rm` edit (none without a .landfall.json): it must deploy `site`, if one is named. */
-function here(site: string | undefined) {
+/** The project in this folder, which `lf volume add/rm` edit (none without a .landfall.json): it must deploy `app`, if one is named. */
+function here(app: string | undefined) {
   const cwd = process.cwd();
   if (!loadProject(cwd)) return undefined;
   const d = detectProject(cwd);
-  if (site && site !== d.name) fail(`this folder deploys ${d.name}, not ${site}: run it in the folder that deploys ${site}`);
+  if (app && app !== d.name) fail(`this folder deploys ${d.name}, not ${app}: run it in the folder that deploys ${app}`);
   return d;
 }
 
@@ -336,7 +336,7 @@ an app, Dockerfile or image keeps the path in .landfall.json. Redeploy to apply.
   },
   async run(pos, o) {
     if (!pos.length || pos.length > 2) fail("lf volume add [name] [service:]<path>");
-    const d = here(pos.length > 1 ? pos[0] : undefined) ?? fail(`no ${PROJECT_FILE} here: run it in the folder that deploys the site (deploy it once first)`);
+    const d = here(pos.length > 1 ? pos[0] : undefined) ?? fail(`no ${PROJECT_FILE} here: run it in the folder that deploys the app (deploy it once first)`);
     const spec = pos.at(-1)!;
     const m = /^([\w.-]+):(.*)$/.exec(spec);
     const path = m ? m[2] : spec;
@@ -379,7 +379,7 @@ export const volumeRemove = defineCommand({
   args: "[name] <volume>",
   summary: `Stop keeping a volume: take its mounts out of this folder's compose.yaml (or .landfall.json).
 Its data stays on the server, listed as unused, until --data deletes it. --data needs a volume no
-container uses (redeploy first), backs it up to the site's backups folder and journals it: lf undo
+container uses (redeploy first), backs it up to the app's backups folder and journals it: lf undo
 brings it back.
 
   lf volume rm content            unmount it; lf deploy applies that
@@ -392,29 +392,29 @@ brings it back.
   async run(pos, o) {
     if (!pos.length || pos.length > 2) fail("lf volume rm [name] <volume>");
     const key = pos.at(-1)!;
-    const site = pos.length > 1 ? pos[0] : undefined;
-    // --data alone works anywhere: a folder that deploys another site only skips the unmount.
-    const d = o.data ? here(undefined) : here(site);
-    const edited = !!d && (!site || site === d.name) && unmount(d, key, o.service);
+    const app = pos.length > 1 ? pos[0] : undefined;
+    // --data alone works anywhere: a folder that deploys another app only skips the unmount.
+    const d = o.data ? here(undefined) : here(app);
+    const edited = !!d && (!app || app === d.name) && unmount(d, key, o.service);
     if (!edited && !o.data)
       fail(
         d
           ? `this folder's project does not mount ${key}`
-          : `no ${PROJECT_FILE} here: run it in the folder that deploys the site, or pass --data to delete an unused volume's data`,
+          : `no ${PROJECT_FILE} here: run it in the folder that deploys the app, or pass --data to delete an unused volume's data`,
       );
     if (!o.data) return redeployHint(c.dim(`; the data stays on the server (lf volume rm ${key} --data deletes it)`));
     if (o.service) fail("--data deletes the whole volume: leave out --service");
-    const t = siteTarget(site, o.server);
-    const found = await volumes(t.server, t.site);
-    const v = pickVolume(found.volumes, key, t.site);
+    const t = appTarget(app, o.server);
+    const found = await volumes(t.server, t.app);
+    const v = pickVolume(found.volumes, key, t.app);
     const users = [...new Set(v.mounts.map((x) => x.service))];
     if (users.length) {
       const why = `${v.key} is still used by ${users.join(", ")} on the server`;
       if (edited) return redeployHint(`, then delete its data: ${c.cyan(`lf volume rm ${key} --data`)} (${why})`);
       fail(`${why}: remove it from the compose file and redeploy first`);
     }
-    if (!(await confirm(`Delete volume ${v.key} of ${t.site} and its data? A backup is kept, lf undo brings it back.`, false))) fail("cancelled");
-    await deleteVolume(t.server, t.site, v, found.project);
+    if (!(await confirm(`Delete volume ${v.key} of ${t.app} and its data? A backup is kept, lf undo brings it back.`, false))) fail("cancelled");
+    await deleteVolume(t.server, t.app, v, found.project);
   },
 });
 

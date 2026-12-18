@@ -2,7 +2,7 @@
 
 `…` marks the varying part of a message.
 
-A site that does not load: check from the outside in.
+An app that does not load: check from the outside in.
 
 ```yuhwa
 direction: right
@@ -12,14 +12,14 @@ legend: .ask check this | .fix then fix this
 .fix [red]
 .ok [blue, shape: pill]
 
-start "Site does not load" .ok
+start "App does not load" .ok
 dns "DNS points at the server?" .ask [sub: "lf domains"]
 https "HTTPS answers?" .ask [sub: "lf domains"]
-app "Site healthy?" .ask [sub: "lf check <site>"]
+app "App healthy?" .ask [sub: "lf check <app>"]
 
 fixdns "Fix the A/AAAA record" .fix
 fixcert "Certificate, ports 80/443" .fix [sub: "lf certs, lf traefik logs, lf firewall"]
-fixapp "Container, port, env" .fix [sub: "lf logs, lf sites info"]
+fixapp "Container, port, env" .fix [sub: "lf logs, lf apps info"]
 
 start -> dns
 dns -> https: yes
@@ -46,13 +46,13 @@ Every other error is in the table below.
 | a group deploy refuses a named volume or a bind mount | Each server keeps its own data. Move it off the servers, or mark a cache volume `local` ([What a group deploy refuses](group-deploy.md#what-a-group-deploy-refuses)) |
 | a group deploy stops because one server does not answer | Nothing was deployed. `lf deploy --partial` deploys to the servers that answer ([Deploy to part of a group](group-deploy.md#deploy-to-part-of-a-group)) |
 | `lf sync` refuses a server with a newer release | Name that server first, as the primary: `lf sync -s vps2,vps1` ([Sync and drift](group-sync.md)) |
-| TLS handshake fails | No site serves the domain (`lf domains --add …`), or its certificate is not issued yet: `lf traefik logs` |
+| TLS handshake fails | No app serves the domain (`lf domains --add …`), or its certificate is not issued yet: `lf traefik logs` |
 | `… was edited by hand` (traefik setup) | Move your change to `dynamic/` or flags, or `lf traefik setup --force` |
-| site container keeps restarting | `lf logs`; check `--port` / `x-landfall.port` and env |
+| app container keeps restarting | `lf logs`; check `--port` / `x-landfall.port` and env |
 | `… publishes 5432 on the server, past Traefik and the firewall` | `lf init` moves `ports:` to `compose.override.yaml`, or allow it: `x-landfall: { publish: true }` |
 | `lf traffic` shows scanners, fail2ban does not ban them | fail2ban watches ssh only. `lf fail2ban web on` adds jails for Traefik's access log |
 | `fail2ban's web jails still read the old log of traefik` | Traefik was recreated without root. `lf fail2ban web on` |
-| `sites need docker compose 2.24 or newer` | `lf update --compose` |
+| `apps need docker compose 2.24 or newer` | `lf update --compose` |
 | `required variable … is missing` / `compose.yaml needs …` | Set it on the server: `lf env KEY=…` or `lf deploy -e KEY=…` |
 | `… blocks ssh port 22 … (--force to do it anyway)` | `lf firewall allow 22/tcp` first, or force if you have another way in |
 | `… Pass -y to confirm (no terminal to ask)` | Add `-y` |

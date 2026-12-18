@@ -6,11 +6,11 @@ import { fail } from "../core/lib/term";
 /** The server of -s, else the one in ./.landfall.json, else the default server. */
 export const serverTarget = (o: { server?: string }) => projectServer(o.server);
 
-/** Site + server from args, falling back to ./.landfall.json. */
-export function siteTarget(name: string | undefined, server: string | undefined) {
-  const site = name ?? loadProject(process.cwd())?.name;
-  if (!site) fail("which site? pass a name or run inside a folder with .landfall.json");
-  return { site: site!, ...projectServer(server) };
+/** App + server from args, falling back to ./.landfall.json. */
+export function appTarget(name: string | undefined, server: string | undefined) {
+  const app = name ?? loadProject(process.cwd())?.name;
+  if (!app) fail("which app? pass a name or run inside a folder with .landfall.json");
+  return { app: app!, ...projectServer(server) };
 }
 
 /** The names in `-s a,b`, trimmed; a list of several must name registered servers, each once. */
@@ -30,24 +30,24 @@ export function groupTarget(server: string | undefined): ServerRef[] | undefined
   return names.map((n) => resolveServer(n));
 }
 
-/** The project's site and group when it runs on several servers and `server` names one of them: a change there drifts. */
+/** The project's app and group when it runs on several servers and `server` names one of them: a change there drifts. */
 export function groupMember(
   server: string | undefined,
   project: Partial<ProjectConfig> | undefined = loadProject(process.cwd()),
-): { site: string; servers: string[] } | undefined {
+): { app: string; servers: string[] } | undefined {
   const servers = projectGroup(project);
   if (!server || servers.length < 2) return undefined;
   const one = serverList(server);
-  return one.length === 1 && servers.includes(one[0]) ? { site: project?.name ?? "this site", servers } : undefined;
+  return one.length === 1 && servers.includes(one[0]) ? { app: project?.name ?? "this app", servers } : undefined;
 }
 
 /**
- * Site + servers for the commands that read a group: `-s a,b`, else the servers in ./.landfall.json, else the one
- * server siteTarget would pick. `group` is true when there are several.
+ * App + servers for the commands that read a group: `-s a,b`, else the servers in ./.landfall.json, else the one
+ * server appTarget would pick. `group` is true when there are several.
  */
-export function siteTargets(name: string | undefined, server: string | undefined) {
-  const site = name ?? loadProject(process.cwd())?.name;
-  if (!site) fail("which site? pass a name or run inside a folder with .landfall.json");
+export function appTargets(name: string | undefined, server: string | undefined) {
+  const app = name ?? loadProject(process.cwd())?.name;
+  if (!app) fail("which app? pass a name or run inside a folder with .landfall.json");
   const group = groupTarget(server);
-  return { site: site!, servers: group ?? [projectServer(server && serverList(server)[0])], group: !!group };
+  return { app: app!, servers: group ?? [projectServer(server && serverList(server)[0])], group: !!group };
 }

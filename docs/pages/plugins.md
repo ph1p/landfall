@@ -59,7 +59,7 @@ lf analytics disable blog         # stop collecting; --purge also deletes the da
 lf analytics uninstall            # remove the collector and its data from the server; --keep-data keeps the data
 ```
 
-- Off until you enable it for a site. No cookie and no stored IP address by default.
+- Off until you enable it for an app. No cookie and no stored IP address by default.
 - The web UI section *Analytics* (under Monitoring) shows charts for 7, 30 or 90 days, with buttons to enable, disable, add funnels and uninstall.
 
 [Analytics](analytics.md) explains everything: the script tag, events, funnels, cookie modes and the EU.
@@ -67,7 +67,7 @@ lf analytics uninstall            # remove the collector and its data from the s
 ### exposure
 
 Finds what a deploy should not show the internet: files that do not belong on a web server, and open ports.
-`lf security` checks the same files in the sites already on the server.
+`lf security` checks the same files in the apps already on the server.
 
 ```sh
 lf exposure check                 # check this project before a deploy; exits 1 on a high or medium finding
@@ -172,7 +172,7 @@ That needs root or passwordless sudo; without it the command warns.
 `lf fail2ban web` then says the jails read an old log. Run `lf fail2ban web on` to fix it.
 After you recreate Traefik by hand, run `lf services restart fail2ban`.
 
-`lf traffic <site>` shows each client's 4xx answers beside its requests: who is close to a ban.
+`lf traffic <app>` shows each client's 4xx answers beside its requests: who is close to a ban.
 In the web UI, the fail2ban panel turns the web jails on, changes their settings, and removes them (`lf fail2ban web off`).
 Its jails table removes one web jail: the flood jail alone (`lf fail2ban web on` without `--flood`), or both.
 With the web jails on, the Traffic tab of the web UI has a Ban button per client.
@@ -183,8 +183,8 @@ Tenants get no Ban button: the jails watch the central Traefik, and banning need
 ```sh
 lf trivy                          # what Trivy keeps on the server, what the last scans found
 lf trivy images                   # scan running images, keep a summary (lf scan lists every vulnerability)
-lf trivy files                    # scan sites' current releases for secrets and misconfigurations
-lf trivy files blog               # only some sites
+lf trivy files                    # scan apps' current releases for secrets and misconfigurations
+lf trivy files blog               # only some apps
 lf trivy rm                       # remove Trivy's image and databases from the server
 ```
 
@@ -312,7 +312,7 @@ A plugin whose command or alias is already an `lf` command is skipped as a whole
 |---|---|
 | `name` | `""` makes `lf <plugin>`, else `lf <plugin> <name>`; lowercase letters, digits, dashes |
 | `summary` | one sentence, for `--help` |
-| `args` | optional, for `--help`, e.g. `"<ip>"` or `"[site...]"` |
+| `args` | optional, for `--help`, e.g. `"<ip>"` or `"[app...]"` |
 | `options` | `{ <name>: { type: "string" \| "boolean", desc, short?, default?, multiple? } }` |
 | `local` | `true`: no `-s` and no server; `ctx.name` is `""`, `ctx.server` is undefined |
 | `tenant` | `true`: a [tenant](tenants.md) login may run it too; otherwise only the server's admin may |
@@ -334,7 +334,7 @@ A plugin whose command or alias is already an `lf` command is skipped as a whole
 | `ctx.shq(value)` | quotes a value for the shell |
 | `ctx.plugin` | the plugin's name |
 | `ctx.name`, `ctx.server` | the server as `-s` named it (or the default server), and its ssh settings |
-| `ctx.paths.root`, `.sites`, `.traefik` | `/opt/landfall`, its `sites` folder and landfall's Traefik folder; for a tenant login, the same under `/opt/landfall/tenants/<user>` |
+| `ctx.paths.root`, `.apps`, `.traefik` | `/opt/landfall`, its `apps` folder and landfall's Traefik folder; for a tenant login, the same under `/opt/landfall/tenants/<user>` |
 | `ctx.log.step/ok/info/warn(msg)` | progress on stderr |
 | `ctx.fail(msg)` | stops with `error: <msg>` and exit code 1 |
 | `ctx.confirm(question, default?)` | asks yes/no; `-y` answers yes; fails without a terminal |

@@ -32,7 +32,7 @@ export function python(f: Files, given?: string): Runtime | undefined {
     else if ((dep("channels") || dep("uvicorn")) && f.has(`${mod.replace(/\./g, "/")}/asgi.py`)) [server, start] = ["uvicorn", asgi(`${mod}.asgi:application`)];
     else [server, start] = ["gunicorn", `gunicorn ${mod}.wsgi --bind 0.0.0.0:$PORT`];
     if (/\bSTATIC_ROOT\b/.test(settings)) build = "python manage.py collectstatic --noinput";
-    note = "Django serves only the hosts in ALLOWED_HOSTS: add the site's domains to it";
+    note = "Django serves only the hosts in ALLOWED_HOSTS: add the app's domains to it";
   } else {
     const fw = (["FastAPI", "Starlette", "Litestar", "Flask", "Quart", "Sanic"] as const).find((n) => dep(n.toLowerCase()));
     const target = fw && app(new RegExp(fw));

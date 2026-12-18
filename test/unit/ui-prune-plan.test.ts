@@ -19,9 +19,9 @@ const plan = (): PrunePlan => ({
   volumes: [
     { name: "small", size: 0 },
     { name: "big", size: 0 },
-    { name: "owned", size: 0, keep: "site" },
+    { name: "owned", size: 0, keep: "app" },
   ],
-  leftovers: [{ site: "old", size: 3 * M }],
+  leftovers: [{ app: "old", size: 3 * M }],
 });
 const disk = {
   root: true,
@@ -40,14 +40,14 @@ test("the Clean up dialog's plan: what goes, what stays, what each box frees", (
   expect(got.images.map((i) => i.id)).toEqual(["a"]);
   expect(got.tagged.map((i) => i.id)).toEqual(["b"]);
   expect(got.keep).toBe("2 for rollback, 1 in use");
-  // Volumes take the disk view's sizes, biggest first; one a site owns stays.
+  // Volumes take the disk view's sizes, biggest first; one an app owns stays.
   expect(p.volumes!.map((v) => [v.name, v.size])).toEqual([
     ["owned", 50 * M],
     ["big", 7 * M],
     ["small", 1 * M],
   ]);
   expect(got.volumes.map((v) => v.name)).toEqual(["big", "small"]);
-  expect(got.leftovers).toEqual([{ site: "old", size: 3 * M }]);
+  expect(got.leftovers).toEqual([{ app: "old", size: 3 * M }]);
   expect(got.logs).toEqual({ root: true, size: 2 * M, journal: 300 * M });
   // Image a and the build cache; each box adds its part.
   expect(got.most({})).toBe(15 * M);

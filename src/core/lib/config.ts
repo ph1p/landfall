@@ -29,11 +29,11 @@ export interface Server {
   /** landfall's traefik writes the access log lf traffic reads; on unless false. */
   accessLog?: boolean;
   /**
-   * Main domains. The first is the primary: sites default to <site>.<primary>, and a bare
+   * Main domains. The first is the primary: apps default to <app>.<primary>, and a bare
    * name like `blog` means blog.<primary>. The others are listed and DNS-checked too.
    */
   domains?: string[];
-  /** New sites get no domain unless one is given: reached with `lf tunnel` only. Unset: landfall's default. */
+  /** New apps get no domain unless one is given: reached with `lf tunnel` only. Unset: landfall's default. */
   tunnelOnly?: boolean;
   /** The sudo user that bootstrapped the server when root couldn't log in: re-runs and admin tasks use it. */
   admin?: string;
@@ -67,7 +67,7 @@ export interface Tenant {
 
 /** landfall's defaults for every server (`lf config`); a server's own setting wins. */
 export interface Defaults {
-  /** New sites get no domain unless one is given. */
+  /** New apps get no domain unless one is given. */
   tunnelOnly?: boolean;
   /** Let's Encrypt contact for servers that set none. */
   email?: string;
@@ -94,7 +94,7 @@ export interface Config {
 
 export const DEFAULT_KEEP = 5;
 export const defaults = (): Defaults => loadConfig().defaults ?? {};
-/** Whether new sites on s get no domain: its own setting, else landfall's default. */
+/** Whether new apps on s get no domain: its own setting, else landfall's default. */
 export const isTunnelOnly = (s: Server) => s.tunnelOnly ?? defaults().tunnelOnly ?? false;
 
 /** $LANDFALL_<name>. */

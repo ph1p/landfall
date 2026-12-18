@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { statusKind } from "../core/site/status";
+import { statusKind } from "../core/app/status";
 import { askSecret, c, confirmRemoval, fail, secretEnv, secretSources } from "../core/lib/term";
 import type { ServerRef } from "../core/lib/config";
 
@@ -14,15 +14,15 @@ type OptSpec = {
 };
 
 export interface Command<O extends Record<string, OptSpec> = Record<string, OptSpec>> {
-  /** e.g. "sites logs" */
+  /** e.g. "apps logs" */
   name: string;
   args?: string;
   summary: string;
   options?: O;
-  /** A tenant login may run it: it touches only the tenant's own sites, Docker and files. Admin logins only otherwise. */
+  /** A tenant login may run it: it touches only the tenant's own apps, Docker and files. Admin logins only otherwise. */
   tenant?: boolean;
   /**
-   * On a site that runs on several servers (.landfall.json's servers, or -s a,b): "all" runs it on each server in turn
+   * On an app that runs on several servers (.landfall.json's servers, or -s a,b): "all" runs it on each server in turn
    * under one run id and reverts what it changed when one fails; "each" does the same without reverting; "primary" runs
    * it on the first server only; "read" reads every server at once with `load` and prints a block per server, in
    * order (a server that does not answer gets its error). A `refuse` text refuses it. Without `group`, the command
@@ -32,7 +32,7 @@ export interface Command<O extends Record<string, OptSpec> = Record<string, OptS
   /** This call only reads (no change asked for): on a group it changes nothing, so nothing to revert and no drift. */
   reads?: (pos: string[], opts: Record<string, any>) => boolean;
   /** A read on a group as one: instead of one output per server (not with --json, which reads the primary). */
-  groupRead?: (site: string, group: ServerRef[], opts: Record<string, any>) => Promise<void>;
+  groupRead?: (app: string, group: ServerRef[], opts: Record<string, any>) => Promise<void>;
   /** A change on a group: what it comes to on `servers` servers, added to the closing line (scale: 3 per server, 6 in all). */
   groupDone?: (pos: string[], servers: number) => string | undefined;
   /**
@@ -69,7 +69,7 @@ export function runWith(cmd: Command, pos: string[], o: Record<string, unknown>)
   return cmd.run(pos, { ...defaults, ...o }, []);
 }
 
-/** A site command's positionals: names (the site), and KEY=VALUE assignments. */
+/** An app command's positionals: names (the app), and KEY=VALUE assignments. */
 export function splitAssignments(pos: string[]): { names: string[]; pairs: string[] } {
   const names: string[] = [];
   const pairs: string[] = [];
@@ -120,7 +120,7 @@ export const secretOpts = <N extends string>(name: N, what: string, asked: strin
 export const GLOBAL_OPTS: Record<string, OptSpec> = {
   help: { type: "boolean", short: "h", desc: "show this help" },
   yes: { type: "boolean", short: "y", desc: "assume yes / defaults for prompts" },
-  environment: { type: "string", short: "E", desc: "an environment of .landfall.json (staging…), deployed as its own site; or LANDFALL_ENV" },
+  environment: { type: "string", short: "E", desc: "an environment of .landfall.json (staging…), deployed as its own app; or LANDFALL_ENV" },
   "ask-sudo": { type: "boolean", short: "K", desc: "ask once for the login's sudo password (or $LANDFALL_SUDO_PASSWORD); kept in memory only" },
 };
 

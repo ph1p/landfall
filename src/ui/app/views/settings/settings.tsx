@@ -29,37 +29,37 @@ export function SettingsView({ n }: { n: string }) {
   const addDomain = () =>
     promptDlg(
       `Add a main domain to ${n}`,
-      `${x.domains.length ? "The first main domain stays the primary." : "The first main domain is the primary: new sites get <site>.<domain>, and a bare name like blog means blog.<domain>."}\nPoint <domain> and *.<domain> (A records) at the server once.`,
+      `${x.domains.length ? "The first main domain stays the primary." : "The first main domain is the primary: new apps get <app>.<domain>, and a bare name like blog means blog.<domain>."}\nPoint <domain> and *.<domain> (A records) at the server once.`,
       { label: "Domain", placeholder: "example.com", type: "text", value: "" },
       (d) => {
         if (d) run(["server", "domain", n, "--add", d], reload);
       },
       "Add",
     );
-  const sites = S.overview[n]?.data?.sites ?? [];
+  const apps = S.overview[n]?.data?.apps ?? [];
   const external = (d: string): string | undefined => S.overview[n]?.data?.others?.find((e) => e.domains.includes(d))?.name;
-  const servedBy = (d: string): string | undefined => sites.find((s) => s.domains.includes(d))?.meta.name;
+  const servedBy = (d: string): string | undefined => apps.find((s) => s.domains.includes(d))?.meta.name;
   const serve = (d: string) => {
     const cur = servedBy(d);
-    // Only sites whose domains landfall sets; the others name theirs in compose.yaml.
-    const pick = sites.filter((s) => s.main && s.meta.name !== cur);
-    if (!pick.length) return void toast(cur ? `${cur} is the only site on ${n}` : `No sites on ${n} yet: deploy one with @ as its domain`);
+    // Only apps whose domains landfall sets; the others name theirs in compose.yaml.
+    const pick = apps.filter((s) => s.main && s.meta.name !== cur);
+    if (!pick.length) return void toast(cur ? `${cur} is the only app on ${n}` : `No apps on ${n} yet: deploy one with @ as its domain`);
     dialog({
-      title: `Serve a site on ${d}`,
+      title: `Serve an app on ${d}`,
       text: cur
-        ? `${cur} serves ${d} now; it moves to the site you pick, which keeps its other domains.`
-        : `The site keeps its other domains. ${d} needs an A record pointing at the server.`,
+        ? `${cur} serves ${d} now; it moves to the app you pick, which keeps its other domains.`
+        : `The app keeps its other domains. ${d} needs an A record pointing at the server.`,
       fields: [
         {
-          name: "site",
-          label: "Site",
+          name: "app",
+          label: "App",
           type: "select",
           options: pick.map((s) => ({ value: s.meta.name, label: `${s.meta.name} (${s.domains.join(", ")})` })),
           value: pick[0].meta.name,
         },
       ],
       ok: "Serve it",
-      onOk: (v) => run(["domains", v.site, ...sv(n), "--add", d, "-y"], { server: n, after: ifOk(() => (load(n, "settings", true), load(n, "sites", true))) }),
+      onOk: (v) => run(["domains", v.app, ...sv(n), "--add", d, "-y"], { server: n, after: ifOk(() => (load(n, "settings", true), load(n, "apps", true))) }),
     });
   };
   const paths = S.state.paths;
@@ -141,7 +141,7 @@ export function SettingsView({ n }: { n: string }) {
                       </>
                     )}
                     <div className="dim">
-                      sites: <DnsRow d={x.dns[i].wildcard} />
+                      apps: <DnsRow d={x.dns[i].wildcard} />
                     </div>
                     <div className="faint">
                       {servedBy(d) ? (
@@ -153,13 +153,13 @@ export function SettingsView({ n }: { n: string }) {
                           served by <b>{external(d)}</b> (not landfall)
                         </>
                       ) : (
-                        "no site serves it"
+                        "no app serves it"
                       )}
                     </div>
                   </div>
                   <Actions className="flex-none">
                     <Btn cls="sm" on={() => serve(d)}>
-                      {servedBy(d) ? "Serve another site" : "Serve a site"}
+                      {servedBy(d) ? "Serve another app" : "Serve an app"}
                     </Btn>
                     <MenuBtn
                       title={`More for ${d}`}
@@ -172,7 +172,7 @@ export function SettingsView({ n }: { n: string }) {
                           run: () =>
                             confirmDlg({
                               title: `Remove ${d} from ${n}?`,
-                              text: "New sites stop getting names under it. Sites keep their domains.",
+                              text: "New apps stop getting names under it. Apps keep their domains.",
                               ok: "Remove it",
                               danger: true,
                               onOk: () => run(["server", "domain", n, "--rm", d, "-y"], reload),
@@ -184,7 +184,7 @@ export function SettingsView({ n }: { n: string }) {
                 </div>
               ))}
               <p className={cx("faint", P)}>
-                New sites get <span className={MONO}>&lt;site&gt;.{primary}</span>; a bare name like <span className={MONO}>blog</span> means{" "}
+                New apps get <span className={MONO}>&lt;app&gt;.{primary}</span>; a bare name like <span className={MONO}>blog</span> means{" "}
                 <span className={MONO}>blog.{primary}</span>, and <span className={MONO}>@</span> means <span className={MONO}>{primary}</span> itself.
               </p>
               {records.length > 0 && (
@@ -200,15 +200,15 @@ export function SettingsView({ n }: { n: string }) {
             </>
           ) : (
             <p className={cx("dim", P)}>
-              No main domain set in landfall. New sites get a free <span className={MONO}>&lt;site&gt;.&lt;ip&gt;.sslip.io</span> address until you set one.
+              No main domain set in landfall. New apps get a free <span className={MONO}>&lt;app&gt;.&lt;ip&gt;.sslip.io</span> address until you set one.
             </p>
           )}
           <div className={DROW}>
             <div className="flex-[1_1_260px] min-w-0">
-              New sites:{" "}
+              New apps:{" "}
               {tunnel ? (
                 <>
-                  <b>no domain</b> <span className="dim">· tunnel only until you give one (Edit on the site, or deploy with a domain)</span>
+                  <b>no domain</b> <span className="dim">· tunnel only until you give one (Edit on the app, or deploy with a domain)</span>
                 </>
               ) : (
                 <>
@@ -230,7 +230,7 @@ export function SettingsView({ n }: { n: string }) {
           </div>
           {x.suggest.length > 0 && (
             <Note>
-              {x.domains.length ? "Other domains" : "Domains"} your sites on this server already use:{" "}
+              {x.domains.length ? "Other domains" : "Domains"} your apps on this server already use:{" "}
               {x.suggest.map((g) => (
                 <span key={g.domain}>
                   <b>{g.domain}</b> <span className="faint">({g.hosts})</span>{" "}
@@ -253,9 +253,9 @@ export function SettingsView({ n }: { n: string }) {
           <Kv
             pairs={[
               [
-                "sites",
+                "apps",
                 <>
-                  <span className={MONO}>{paths.sites}/&lt;site&gt;/</span> <span className="dim">one folder per site: releases, compose file, .env</span>
+                  <span className={MONO}>{paths.apps}/&lt;app&gt;/</span> <span className="dim">one folder per app: releases, compose file, .env</span>
                 </>,
               ],
               ["traefik", <span className={MONO}>{paths.traefik}/</span>],

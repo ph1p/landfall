@@ -32,7 +32,7 @@ import { engineNotes, newerTag, parsePkgList, parseRef, withTag } from "../../sr
 import { cmpVersion } from "../../src/core/lib/version";
 import { CLOUD, PRELUDE } from "../../src/core/ssh/templates";
 import { BOOTSTRAP, PROBE } from "../../src/core/server/bootstrap";
-import { statusKind } from "../../src/core/site/status";
+import { statusKind } from "../../src/core/app/status";
 
 const tmp = () => fs.mkdtempSync(join(tmpdir(), "landfall-test-"));
 
@@ -273,7 +273,7 @@ describe("server inventory", () => {
       "compose=2.35.1",
       "root_dir=1",
       "network=1",
-      "sites=2",
+      "apps=2",
       "user=1",
       "user_docker=1",
       "user_key=1",
@@ -397,15 +397,15 @@ describe("journal", () => {
     expect(findRun(runs, "1.2").steps.map((s) => s.what)).toEqual(["installed docker"]);
   });
 
-  test("flags later runs that touched the same site", () => {
+  test("flags later runs that touched the same app", () => {
     const runs = parseJournal(
       [
-        line("a", "do", "deployed blog", b64("rm -rf /opt/landfall/sites/blog/releases/1")),
-        line("b", "do", "deployed shop", b64("rm -rf /opt/landfall/sites/shop/releases/1")),
-        line("c", "do", "redeployed blog", b64("ln -sfn x /opt/landfall/sites/blog/current")),
+        line("a", "do", "deployed blog", b64("rm -rf /opt/landfall/apps/blog/releases/1")),
+        line("b", "do", "deployed shop", b64("rm -rf /opt/landfall/apps/shop/releases/1")),
+        line("c", "do", "redeployed blog", b64("ln -sfn x /opt/landfall/apps/blog/current")),
       ].join("\n"),
     );
-    expect(laterConflicts(runs, 1, runs[0].steps).map((x) => [x.run.n, x.subject])).toEqual([[3, "/opt/landfall/sites/blog"]]);
+    expect(laterConflicts(runs, 1, runs[0].steps).map((x) => [x.run.n, x.subject])).toEqual([[3, "/opt/landfall/apps/blog"]]);
     expect(laterConflicts(runs, 2, runs[1].steps)).toEqual([]);
   });
 
@@ -417,7 +417,7 @@ describe("journal", () => {
         by("root", "a", "created user deploy", "user_del deploy"),
         by("root", "a", "hardened sshd", "restore_file x /etc/ssh/sshd_config.d/00-landfall.conf"),
         by("deploy", "a", "installed traefik", "rm -rf /opt/landfall/traefik"),
-        by("deploy", "b", "deployed blog", "rm -rf /opt/landfall/sites/blog/releases/1"),
+        by("deploy", "b", "deployed blog", "rm -rf /opt/landfall/apps/blog/releases/1"),
         by("root", "c", "ufw allow 7000", "ufw delete allow 7000"),
       ].join("\n"),
     );
@@ -570,7 +570,7 @@ describe("server stats", () => {
       "STAT\tweb\t1.50%\t3.254MiB / 1.914GiB\t682B / 84B\t20.5kB / 8.19kB\t3",
       "CTR\tweb\tUp 1 second\tblog\tweb\tnginx:alpine",
       "RST\t/web\t2",
-      'SITE\t{"name":"blog","domains":[],"releases":[]}',
+      'APP\t{"name":"blog","domains":[],"releases":[]}',
     ].join("\n");
     const s = parseStats(out, new Date(0));
     expect(s).toMatchObject({ uptime: 101, cpus: 2, load: [0.37, 0.16, 0.07], docker: true });
@@ -582,7 +582,7 @@ describe("server stats", () => {
     // 2 ticks of 1000 on 2 cores, 100% = one core.
     expect(s.procs).toEqual([{ pid: 357, name: "containerd", cpu: 0.4, rss: 8992 * 4096 }]);
     expect(s.containers).toEqual([
-      expect.objectContaining({ name: "web", site: "blog", project: "blog", service: "web", cpu: 1.5, net: { rx: 682, tx: 84 }, pids: 3, restarts: 2 }),
+      expect.objectContaining({ name: "web", app: "blog", project: "blog", service: "web", cpu: 1.5, net: { rx: 682, tx: 84 }, pids: 3, restarts: 2 }),
     ]);
   });
   test("tenants' slices", () => {
@@ -610,11 +610,11 @@ describe("server stats", () => {
   });
   test("disk usage", () => {
     const d = parseDisk(
-      "root=1\nDISK\t/\t100\t40\t60\nlandfall=24\nSITE\tblog\t16\t8\t1\njournald=1048576\ndocker=1\n" +
+      "root=1\nDISK\t/\t100\t40\t60\nlandfall=24\nAPP\tblog\t16\t8\t1\njournald=1048576\ndocker=1\n" +
         "DF\tImages\t3\t1\t1.2GB\t800MB (66%)\nDF\tBuild Cache\t0\t0\t0B\t0B\nVOL\tdata\t0\t12MB\nLOG\tweb\t4\n",
     );
     expect(d).toMatchObject({ root: true, docker: true, landfall: 24 * 1024, journald: 1048576 });
-    expect(d.sites).toEqual([{ name: "blog", size: 16 * 1024, releasesSize: 8 * 1024, releases: 1 }]);
+    expect(d.apps).toEqual([{ name: "blog", size: 16 * 1024, releasesSize: 8 * 1024, releases: 1 }]);
     expect(d.dockerDf[0]).toEqual({ type: "Images", count: 3, active: 1, size: 1.2e9, reclaimable: 8e8 });
     expect(d.volumes).toEqual([{ name: "data", links: 0, size: 12e6 }]);
     expect(d.logs).toEqual([{ container: "web", size: 4096 }]);
@@ -704,7 +704,7 @@ describe("versions", () => {
 
 describe("prune", () => {
   const id = (c: string) => `sha256:${c.repeat(64)}`;
-  const site = {
+  const app = {
     name: "blog",
     domains: [],
     releases: [
@@ -727,7 +727,7 @@ describe("prune", () => {
     `IMG\t${id("f")}\tredis\tlatest\t40MB\t2026-01-01`,
     `USED\t${id("e")}`,
     `KEEP\t${id("d")}`,
-    `SITE\t${JSON.stringify(site)}`,
+    `APP\t${JSON.stringify(app)}`,
     "DF\tImages\t1.2GB (40%)",
     "DF\tBuild Cache\t300MB (100%)",
   ].join("\n");
@@ -768,7 +768,7 @@ describe("prune", () => {
     expect(parsePrunePlan(`${out}\nNET\tweb\nPROXY\t`).networks).toEqual([]);
   });
 
-  test("volumes for --volumes: ones of existing sites stay", () => {
+  test("volumes for --volumes: ones of existing apps stay", () => {
     expect(parsePrunePlan(out).volumes).toBeUndefined();
     const anon = "f".repeat(64);
     const p = parsePrunePlan(
@@ -776,7 +776,7 @@ describe("prune", () => {
     );
     expect(p.volumes).toEqual([
       { name: "gone_db", project: "gone", size: 2e9 },
-      { name: "blog_data", project: "blog", size: 1e9, keep: "site" },
+      { name: "blog_data", project: "blog", size: 1e9, keep: "app" },
       { name: anon, size: 0 },
     ]);
     expect(removableVolumes(p).map((v) => v.name)).toEqual(["gone_db", anon]);
@@ -785,11 +785,11 @@ describe("prune", () => {
     expect(parsePrunePlan(`${out}\nVOLUMES`).volumes).toEqual([]);
   });
 
-  test("the backups of removed sites go with --volumes", () => {
+  test("the backups of removed apps go with --volumes", () => {
     const p = parsePrunePlan(`${out}\nVOLUMES\nLEFTOVER\tgone\t2048`);
-    expect(p.leftovers).toEqual([{ site: "gone", size: 2048 * 1024 }]);
+    expect(p.leftovers).toEqual([{ app: "gone", size: 2048 * 1024 }]);
     expect(reclaimable(p) - reclaimable({ ...p, leftovers: undefined })).toBe(2048 * 1024);
-    expect(pruneSummary(p)).toBe(`${removable(p).length} images and the build cache, the backups of 1 removed sites`);
+    expect(pruneSummary(p)).toBe(`${removable(p).length} images and the build cache, the backups of 1 removed apps`);
     expect(pruneSummary(p, [{ what: "backups" }])).toBe(`${removable(p).length} images and the build cache`);
   });
 

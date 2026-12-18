@@ -7,7 +7,7 @@ import { defineCommand, envSecret, parse } from "../../src/cli/cmd";
 import { checkEmail, checkLoginName } from "../../src/core/lib/config";
 import { secretEnv } from "../../src/core/lib/job";
 import { decodeJobInput, encodeJobInput } from "../../src/core/lib/job-input";
-import { dotenvLines, parseEnvPairs } from "../../src/core/site/dotenv";
+import { dotenvLines, parseEnvPairs } from "../../src/core/app/dotenv";
 import { shq, writeFileCmd } from "../../src/core/ssh/ssh";
 import { PRELUDE } from "../../src/core/ssh/templates";
 import { askSecret, confirmOverwrite, dnsHint, secretSources } from "../../src/core/lib/term";
@@ -46,7 +46,7 @@ describe("shell quoting", () => {
 
 describe("secrets stay off the command line", () => {
   test("web jobs carry the whole original vector, not a lossy dotenv conversion", () => {
-    const args = ["sites", "secret", "blog", "KEY=  synthetic  \r\n", "--dotenv=.env", "KEY=last"];
+    const args = ["apps", "secret", "blog", "KEY=  synthetic  \r\n", "--dotenv=.env", "KEY=last"];
     expect(decodeJobInput(encodeJobInput(args)).argv).toEqual(args);
   });
 

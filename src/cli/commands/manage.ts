@@ -38,11 +38,11 @@ function printPlan(name: string, p: PrunePlan) {
       table([["volume", "size"].map(c.dim), ...vols.map((v) => [shortName(v.name), v.size ? bytes(v.size) : c.dim("?")])]);
     } else console.log("no unused volumes");
     if (p.leftovers?.length) {
-      console.log(`backups of ${p.leftovers.length} removed sites, ${c.bold("gone for good")}:`);
-      table([["site", "size"].map(c.dim), ...p.leftovers.map((l) => [l.site, bytes(l.size)])]);
+      console.log(`backups of ${p.leftovers.length} removed apps, ${c.bold("gone for good")}:`);
+      table([["app", "size"].map(c.dim), ...p.leftovers.map((l) => [l.app, bytes(l.size)])]);
     }
-    const site = p.volumes.length - vols.length;
-    if (site) keep.push([site, `volumes of existing sites (lf volume rm --data deletes one)`]);
+    const app = p.volumes.length - vols.length;
+    if (app) keep.push([app, `volumes of existing apps (lf volume rm --data deletes one)`]);
   }
   if (keep.length) console.log(c.dim(`kept: ${keep.map(([n, w]) => `${n} ${w}`).join(", ")}`));
 }
@@ -51,8 +51,8 @@ export const pruneCmd = defineCommand({
   name: "prune",
   tenant: true,
   summary:
-    "Free disk space: remove unused Docker images, the build cache and unused networks; with --logs also container logs and the systemd journal, with --volumes unused volumes and the backups of removed sites.\n" +
-    "Keeps images any container uses (stopped ones too), images of site releases (for rollback) and the ones undo needs. Containers stay.",
+    "Free disk space: remove unused Docker images, the build cache and unused networks; with --logs also container logs and the systemd journal, with --volumes unused volumes and the backups of removed apps.\n" +
+    "Keeps images any container uses (stopped ones too), images of app releases (for rollback) and the ones undo needs. Containers stay.",
   options: {
     server: serverOpt,
     all: { type: "boolean", desc: "also remove unused tagged images (pulled again when needed) and all build cache" },
@@ -60,7 +60,7 @@ export const pruneCmd = defineCommand({
       type: "boolean",
       desc: `also empty every container's logs and shrink the systemd journal to ${JOURNAL_KEEP} (needs root; a tenant empties its own logs)`,
     },
-    volumes: { type: "boolean", desc: "also delete volumes no container mounts and no existing site owns, and the backups lf sites rm kept (gone for good)" },
+    volumes: { type: "boolean", desc: "also delete volumes no container mounts and no existing app owns, and the backups lf apps rm kept (gone for good)" },
     "dry-run": { type: "boolean", desc: "only show what would go" },
     json: { type: "boolean", desc: "machine-readable output" },
   },
@@ -100,7 +100,7 @@ export const rebootCmd = defineCommand({
     const { name, server } = serverTarget(o);
     const timeout = checkInt(o.timeout, "--timeout", 30, 3600);
     const admin = await adminLogin(server, "rebooting");
-    if (!(await confirm(`Reboot ${name}? Its sites are offline for a minute or two.`, false))) return;
+    if (!(await confirm(`Reboot ${name}? Its apps are offline for a minute or two.`, false))) return;
     const r = await reboot(admin, {
       timeout,
       onWait: (p) => step(p === "down" ? `rebooting ${name}` : p === "ssh" ? "waiting for ssh" : "waiting for containers"),

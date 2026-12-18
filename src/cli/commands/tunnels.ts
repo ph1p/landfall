@@ -1,24 +1,24 @@
 import { defineCommand, serverOpt } from "../cmd";
-import { siteTarget } from "../target";
+import { appTarget } from "../target";
 import { checkInt, type Server } from "../../core/lib/config";
-import { currentRelease, projectName } from "../../core/site/meta";
-import { routed, siteMain } from "../../core/site/routing";
-import { SERVICE_PORT } from "../../core/site/analyze";
-import { noSite, readSite } from "../../core/site/site";
+import { currentRelease, projectName } from "../../core/app/meta";
+import { routed, appMain } from "../../core/app/routing";
+import { SERVICE_PORT } from "../../core/app/analyze";
+import { noApp, readApp } from "../../core/app/app";
 import { ago, c, fail, info, table, printJson } from "../../core/lib/term";
 import { ctrAddress, type Ctr, findContainer, openTunnel, openTunnels, portScheme } from "../../core/ssh/tunnel";
 
-export const sitesTunnel = defineCommand({
+export const appsTunnel = defineCommand({
   name: "tunnel",
   group: "primary",
   tenant: true,
   args: "[name] [service|private]",
-  summary: `Open a site on localhost through an SSH tunnel, straight to its container.
+  summary: `Open an app on localhost through an SSH tunnel, straight to its container.
 A name from x-landfall.private (lf tunnel blog admin) opens that port.
 
 Nothing changes on the server: no port is published and its domains stay as they are,
-so it also works for a site with no domain. Traefik is bypassed: no HTTPS and no login.
-Works for any Compose project or container on the server too, not only landfall's sites.
+so it also works for an app with no domain. Traefik is bypassed: no HTTPS and no login.
+Works for any Compose project or container on the server too, not only landfall's apps.
 The tunnel stays open until Ctrl-C.`,
   options: {
     server: serverOpt,
@@ -27,22 +27,22 @@ The tunnel stays open until Ctrl-C.`,
     lan: { type: "boolean", desc: "listen on this machine's network too: open it from a phone on the same Wi-Fi" },
   },
   async run([n, svc], o) {
-    const { site, server } = siteTarget(n, o.server);
-    const { meta, proxy } = await readSite(server, site);
-    if (!meta) return foreignTunnel(server, site, svc, proxy.network, o);
+    const { app, server } = appTarget(n, o.server);
+    const { meta, proxy } = await readApp(server, app);
+    if (!meta) return foreignTunnel(server, app, svc, proxy.network, o);
     const release = currentRelease(meta);
     // A service by name, else a port named in x-landfall.private: lf tunnel blog admin.
     const named = svc ? release?.services.find((x) => x.name === svc) : undefined;
     const hidden = svc && !named ? release?.services.find((x) => x.private?.[svc] !== undefined) : undefined;
-    const service = named ?? hidden ?? (svc ? undefined : (siteMain(meta) ?? release?.services.find(routed)));
+    const service = named ?? hidden ?? (svc ? undefined : (appMain(meta) ?? release?.services.find(routed)));
     if (svc && release && !service) {
       const names = release.services.flatMap((x) => [x.name, ...Object.keys(x.private ?? {})]);
-      fail(`${site} has no service or private port ${svc} (${names.join(", ")})`);
+      fail(`${app} has no service or private port ${svc} (${names.join(", ")})`);
     }
     const name = service?.name ?? svc;
-    if (!name) fail(`which service of ${site}? lf tunnel ${site} <service>`);
+    if (!name) fail(`which service of ${app}? lf tunnel ${app} <service>`);
     const ctr = await findContainer(server, [`label=com.docker.compose.project=${projectName(meta)}`, `label=com.docker.compose.service=${name}`]);
-    if (!ctr) fail(`${name} of ${site} is not running (lf start ${site})`);
+    if (!ctr) fail(`${name} of ${app} is not running (lf start ${app})`);
     // A service that is only reached privately (x-landfall: { private: { admin: 3000 } }) opens the private port
     // named like it, else its first one; with its path, if it names one.
     const key = hidden
@@ -59,7 +59,7 @@ The tunnel stays open until Ctrl-C.`,
       path,
       local: o.local,
       lan: o.lan,
-      what: `${site}${svc ? ` (${svc})` : ""}`,
+      what: `${app}${svc ? ` (${svc})` : ""}`,
     });
   },
 });
@@ -74,7 +74,7 @@ export const tunnelsList = defineCommand({
   async run(_, o) {
     const ts = openTunnels();
     if (o.json) return void printJson(ts);
-    if (!ts.length) return info("no tunnels open: lf tunnel <site> opens one");
+    if (!ts.length) return info("no tunnels open: lf tunnel <app> opens one");
     table([["url", "what", "server", "open", "pid"].map(c.dim), ...ts.map((t) => [c.cyan(t.url), t.what, t.server, ago(t.at), String(t.pid)])]);
   },
 });
@@ -86,8 +86,8 @@ async function foreignTunnel(server: Server, name: string, svc: string | undefin
     (await findContainer(server, [...project, "label=traefik.enable=true"])) ??
     (await findContainer(server, project)) ??
     (svc ? undefined : await findContainer(server, [`name=^/?${name}$`]));
-  // Not a Compose project or container either: most likely a mistyped site.
-  if (!ctr && !(await findContainer(server, [`label=com.docker.compose.project=${name}`]))) await noSite(server, name);
+  // Not a Compose project or container either: most likely a mistyped app.
+  if (!ctr && !(await findContainer(server, [`label=com.docker.compose.project=${name}`]))) await noApp(server, name);
   if (!ctr) fail(`${name} on ${server.host} has no running container${svc ? ` for ${svc}` : ""}`);
   const service = ctr!.labels["com.docker.compose.service"];
   await tunnelTo(server, ctr!, network, o.port, { local: o.local, lan: o.lan, what: `${name}${service && service !== name ? ` (${service})` : ""}` });

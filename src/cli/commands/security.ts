@@ -12,7 +12,7 @@ const partLines = (l: HardenPart[]) => l.map((p) => `  ${p.padEnd(12)} ${HARDEN_
 export const securityCmd = defineCommand({
   name: "security",
   summary:
-    "Check a server's security (ssh, accounts, firewall, fail2ban, kernel settings, time sync, updates, site secrets, files in releases) and say how to fix what is open.",
+    "Check a server's security (ssh, accounts, firewall, fail2ban, kernel settings, time sync, updates, app secrets, files in releases) and say how to fix what is open.",
   options: { server: serverOpt, json: { type: "boolean", desc: "machine-readable output" } },
   async run(_, o) {
     const { name, server } = serverTarget(o);
@@ -48,7 +48,7 @@ export const securityCmd = defineCommand({
       ],
       [c.dim("kernel"), known(s.kernel, () => (kernelLoose ? c.yellow("loose") : "ok"))],
       [c.dim("time sync"), known(i.ntp, (on) => (on ? "on" : c.yellow("off")))],
-      [c.dim("site secrets"), known(s.openEnv, (l) => (l.length ? c.yellow(`${l.length} readable by others`) : "private"))],
+      [c.dim("app secrets"), known(s.openEnv, (l) => (l.length ? c.yellow(`${l.length} readable by others`) : "private"))],
       [c.dim("release files"), known(s.releaseFiles, (l) => (l.length ? c.yellow(`${l.length} to leave out`) : "ok"))],
     ]);
     report({ advice });

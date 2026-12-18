@@ -54,7 +54,7 @@ export function Nav() {
     const r = S.reach[s.name];
     const on = s.name === S.sel;
     return [
-      <button key={s.name} type="button" className={cx(SRV, on && SRV_ON)} onClick={() => go(s.name, on ? S.tab : "sites")}>
+      <button key={s.name} type="button" className={cx(SRV, on && SRV_ON)} onClick={() => go(s.name, on ? S.tab : "apps")}>
         <ReachDot n={s.name} className="m-0" />
         <div className={cx("col-start-2 font-[550] flex items-center gap-1.5", r?.state === "down" && !on && "text-dim")}>
           {s.name}
@@ -146,7 +146,7 @@ export function Nav() {
           className={cx(SRV, "grid-cols-[14px_minmax(0,1fr)] gap-x-1 mb-0.5", S.map && SRV_ON)}
           aria-current={S.map ? "page" : undefined}
           onClick={goMap}
-          title="Every server, site, container and domain, and how they connect"
+          title="Every server, app, container and domain, and how they connect"
         >
           <Network className={cx("size-3.5", S.map ? "text-accent" : "text-faint")} aria-hidden="true" />
           <div className="col-start-2 font-[550]">Map</div>

@@ -18,7 +18,7 @@ const report = JSON.stringify({
   ],
 });
 
-const img = (o: Partial<ImageStatus>): ImageStatus => ({ name: "blog", kind: "site", container: "c", dir: "/d", ref: "postgres:16", state: "current", ...o });
+const img = (o: Partial<ImageStatus>): ImageStatus => ({ name: "blog", kind: "app", container: "c", dir: "/d", ref: "postgres:16", state: "current", ...o });
 
 describe("scan", () => {
   it("counts a report's vulnerabilities, worst and fixable first", () => {

@@ -1,6 +1,6 @@
 # Volumes and backups
 
-A site's data lives in its named volumes.
+An app's data lives in its named volumes.
 `lf volume add` and `lf volume rm` declare them in your project.
 `lf volume` copies their data in and out as plain `.tar.gz` files.
 
@@ -10,11 +10,11 @@ lf volume add web:/data/content --as content     # a service of compose.yaml, wi
 lf volume add /app/cache --local   # a group: each server keeps its own copy, starting empty
 lf volume rm content               # unmount it again; the data stays on the server, listed as unused
 lf volume rm content --data        # delete an unused volume's data (backed up first, lf undo brings it back)
-lf volumes                         # the site's volumes: size, which service mounts them where, backups
-lf volume backup                   # every volume to /opt/landfall/sites/<site>/backups/<volume>-<time>.tar.gz
+lf volumes                         # the app's volumes: size, which service mounts them where, backups
+lf volume backup                   # every volume to /opt/landfall/apps/<app>/backups/<volume>-<time>.tar.gz
 lf volume backup content           # one volume (its name in compose.yaml, or Docker's blog_content)
-lf volume pull content             # download it as ./<site>-content-<time>.tar.gz (-o file)
-lf volume pull content --into ./content          # unpack into a folder, e.g. to run the site locally with its data
+lf volume pull content             # download it as ./<app>-content-<time>.tar.gz (-o file)
+lf volume pull content --into ./content          # unpack into a folder, e.g. to run the app locally with its data
 lf volume pull content --backup latest           # a backup instead of the live volume
 lf volume push content ./content   # replace the volume with a local folder (or a .tar.gz)
 lf volume restore content          # replace it with its newest backup (or name one)
@@ -23,13 +23,13 @@ lf volume backup rm content-20261027-181500.tar.gz   # delete a backup (cannot b
 
 ## Where the data lives
 
-A volume declared plainly (no `external`, `driver`, `driver_opts` or own `name:`) lives in `/opt/landfall/sites/<site>/volumes/<volume>`, next to the releases.
+A volume declared plainly (no `external`, `driver`, `driver_opts` or own `name:`) lives in `/opt/landfall/apps/<app>/volumes/<volume>`, next to the releases.
 The override binds it there (`driver_opts: {type: none, o: bind, device: …}`), so `docker volume ls`, `docker compose` and `lf volume` work as before.
 
 When the folder goes:
 
-- `lf sites rm` keeps the folder and backups.
-- `lf sites rm --volumes` deletes the folder, keeping backups.
+- `lf apps rm` keeps the folder and backups.
+- `lf apps rm --volumes` deletes the folder, keeping backups.
 - `lf volume rm --data` deletes it too.
 
 Volumes are not shared between servers. A deploy to a group refuses them unless marked local: `lf volume add --local` ([Deploy to a group](group-deploy.md#what-a-group-deploy-refuses)).
@@ -45,8 +45,8 @@ legend: .local this machine | .server the server | .remote another host | --> a 
 .remote [slate, shape: cylinder]
 
 laptop "./content" .local [sub: "a folder or .tar.gz"]
-group server "/opt/landfall/sites/<site>" {
-  app "The site's containers" .server [sub: "mount the volume"]
+group server "/opt/landfall/apps/<app>" {
+  app "The app's containers" .server [sub: "mount the volume"]
   vol "volumes/<volume>" .store [sub: "the live data"]
   backups "backups/" .store [sub: "<volume>-<time>.tar.gz"]
 }
@@ -78,10 +78,10 @@ The step is journaled, so `lf undo` puts the previous contents back.
 
 ## Backups of a running database
 
-`backup` reads the volume while the site runs.
+`backup` reads the volume while the app runs.
 A database container mounting it (by image: postgres, mysql, mariadb, mongo, redis, …) is paused (`docker pause`) during the copy, and says so.
 Its files hold still, like after a power cut, which a database recovers from. Its requests wait.
-Scheduled backups and `sites rm --volumes` do the same; `pull` does not pause.
+Scheduled backups and `apps rm --volumes` do the same; `pull` does not pause.
 For a readable dump, use the database's own tool (`docker compose exec db pg_dump …` in the release folder).
 
 ## Scheduled backups
@@ -91,7 +91,7 @@ lf volume backup --schedule daily --keep 14      # every volume from cron (or ho
 lf volume backup --schedule off
 ```
 
-- It writes `/opt/landfall/sites/<site>/backup.sh` and a line in the login user's crontab, both plain: they work without landfall.
+- It writes `/opt/landfall/apps/<app>/backup.sh` and a line in the login user's crontab, both plain: they work without landfall.
 - `lf volumes` shows the schedule and whether its last run failed, for which volumes (details in `backups/backup.log`). `lf undo` restores the previous one.
 - It needs a running cron daemon (`--schedule` warns). On Alpine, a non-root `crontab` needs `busybox-suid`, which `lf setup` installs.
 - `--offsite backup@nas:landfall/blog` mirrors the backups' `.tar.gz` files there after each run, by rsync over ssh (installed if missing). Pruning applies there too.
@@ -100,8 +100,8 @@ lf volume backup --schedule off
 ## Keeping and deleting backups
 
 - Manual backups are not pruned: delete them with `lf volume backup rm <file>` or **Delete a backup…** in `lf ui`.
-- `lf sites rm` removes the schedule. `--volumes` first saves each volume as `<volume>-<time>-before-rm.tar.gz` and journals the removal, so `lf undo` brings them back.
-- Backups stay in `/opt/landfall/sites/<site>/backups`. `lf prune --volumes` lists and deletes those of removed sites.
+- `lf apps rm` removes the schedule. `--volumes` first saves each volume as `<volume>-<time>-before-rm.tar.gz` and journals the removal, so `lf undo` brings them back.
+- Backups stay in `/opt/landfall/apps/<app>/backups`. `lf prune --volumes` lists and deletes those of removed apps.
 
 ## Filling a new volume on deploy
 
@@ -111,9 +111,9 @@ A volume with data is never touched. Without a terminal or the flag, it prints t
 
 ## In the web UI
 
-An opened site lists its volumes, marking empty and unused ones.
+An opened app lists its volumes, marking empty and unused ones.
 **Back up**, **Restore…**, **Push…** and **Pull…** run the same commands; push and pull take a path on the `lf ui` machine.
-For a site this machine deploys, **Add…** and **Remove…** run `lf volume add`/`rm` in its folder and redeploy. An unused volume has **Delete…**.
+For an app this machine deploys, **Add…** and **Remove…** run `lf volume add`/`rm` in its folder and redeploy. An unused volume has **Delete…**.
 
 ## Without landfall
 

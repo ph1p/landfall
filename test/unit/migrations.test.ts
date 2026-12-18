@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { parseJournal } from "../../src/core/ssh/journal";
 import { LATEST_MIGRATION, MIGRATIONS, migrateScript, READ_STAMP, stampOf, type Migration } from "../../src/core/ssh/migrations";
 import { PRELUDE, ROOT } from "../../src/core/ssh/templates";
@@ -98,6 +98,84 @@ describe("migrations", () => {
   });
 });
 
+describe("migration 1: sites become apps", () => {
+  const m1 = migrateScript(MIGRATIONS.slice(0, 1));
+  // Tenants' folders need root: in the test, sudo runs the command as it is.
+  const SUDO_FN = `sudo() { "$@"; }\n`;
+  /** An old layout: apps in sites/, notes in site.json, an autodeploy script that reads it. */
+  function oldRoot(root: string, app: string) {
+    fs.mkdirSync(join(root, "sites", app), { recursive: true });
+    fs.writeFileSync(join(root, "sites", app, "site.json"), `{"name":"${app}"}`);
+    fs.writeFileSync(join(root, "sites", app, "autodeploy.sh"), `cat ${root}/sites/${app}/site.json\n`, { mode: 0o750 });
+  }
+  const read = (...p: string[]) => fs.readFileSync(join(...p), "utf8");
+
+  test("moves every root's apps, keeps sites as a link, and undoes it", () => {
+    const dir = tmp();
+    oldRoot(dir, "blog");
+    oldRoot(join(dir, "tenants", "ann"), "shop");
+    // lf setup by this landfall made an empty apps/ before the migration ran.
+    fs.mkdirSync(join(dir, "apps"));
+    const r = sh(dir, SUDO_FN + m1);
+    expect(r.err).toBe("");
+    expect(r.code).toBe(0);
+    for (const [root, app] of [
+      [dir, "blog"],
+      [join(dir, "tenants", "ann"), "shop"],
+    ]) {
+      expect(read(root, "apps", app, "app.json")).toBe(`{"name":"${app}"}`);
+      expect(fs.existsSync(join(root, "apps", app, "site.json"))).toBe(false);
+      expect(read(root, "apps", app, "autodeploy.sh")).toBe(`cat ${root}/sites/${app}/app.json\n`);
+      expect(fs.statSync(join(root, "apps", app, "autodeploy.sh")).mode & 0o777).toBe(0o750);
+      expect(fs.readlinkSync(join(root, "sites"))).toBe("apps");
+    }
+    const steps = journal(dir).flatMap((x) => x.steps);
+    expect(steps.map((x) => x.what)).toEqual([
+      `moved ${dir}/sites to ${dir}/apps`,
+      `moved ${dir}/tenants/ann/sites to ${dir}/tenants/ann/apps`,
+      `landfall migration 1: ${MIGRATIONS[0].what.replaceAll(ROOT, dir)}`,
+    ]);
+    // Again, at level 0: nothing moves, only the level rises.
+    expect(sh(dir, SUDO_FN + `_stamp_write 0 0.17.0\n` + m1).code).toBe(0);
+    expect(
+      journal(dir)
+        .flatMap((x) => x.steps.map((s) => s.what))
+        .filter((w) => w.startsWith("moved")),
+    ).toHaveLength(2);
+
+    for (const step of steps.slice(0, 2).reverse()) expect(sh(dir, SUDO_FN + step.undo!).code).toBe(0);
+    for (const [root, app] of [
+      [dir, "blog"],
+      [join(dir, "tenants", "ann"), "shop"],
+    ]) {
+      expect(fs.lstatSync(join(root, "sites")).isDirectory()).toBe(true);
+      expect(fs.existsSync(join(root, "apps"))).toBe(false);
+      expect(read(root, "sites", app, "site.json")).toBe(`{"name":"${app}"}`);
+      expect(read(root, "sites", app, "autodeploy.sh")).toBe(`cat ${root}/sites/${app}/site.json\n`);
+    }
+  });
+
+  test("refuses when apps/ holds files too, and stays at its level", () => {
+    const dir = tmp();
+    oldRoot(dir, "blog");
+    fs.mkdirSync(join(dir, "apps", "shop"), { recursive: true });
+    writeStamp(dir, { newest: "0.17.0", migration: 0 });
+    const r = sh(dir, m1);
+    expect(r.code).not.toBe(0);
+    expect(r.err).toContain(`${dir}/apps and ${dir}/sites both hold files: merge them by hand`);
+    expect(stamp(dir).migration).toBe(0);
+    expect(fs.existsSync(join(dir, "sites", "blog", "site.json"))).toBe(true);
+  });
+
+  test("a server without sites/ only raises its level", () => {
+    const dir = tmp();
+    fs.mkdirSync(join(dir, "apps"));
+    const r = sh(dir, m1);
+    expect(r.code).toBe(0);
+    expect(journal(dir).flatMap((x) => x.steps.map((s) => s.what))).toEqual([`landfall migration 1: ${MIGRATIONS[0].what.replaceAll(ROOT, dir)}`]);
+  });
+});
+
 describe("the server stamp", () => {
   test("ver_gt compares dotted versions and ignores a prerelease suffix", () => {
     const gt = (a: string, b: string) => sh(tmp(), `ver_gt ${a} ${b}`).code === 0;
@@ -159,7 +237,7 @@ describe("reading the stamp", () => {
 
   test("stampOf: nothing printed means landfall never set the server up; junk reads as unknown", () => {
     expect(stampOf("")).toBeUndefined();
-    expect(stampOf("not json\t")).toEqual({ version: undefined, newest: undefined, migration: 0, pending: [], newer: false });
+    expect(stampOf("not json\t", [])).toEqual({ version: undefined, newest: undefined, migration: 0, pending: [], newer: false });
     expect(stampOf(`{"migration":"x"}\t`)?.migration).toBe(0);
   });
 
@@ -198,21 +276,37 @@ describe("the journal's version column", () => {
 });
 
 describe("runScript", () => {
-  test("tells every script which landfall runs it and the migrations it knows", async () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  /** runScript against a fake ssh that records the script to `out` and runs `then`. */
+  async function fakeSsh(then = "") {
     const dir = tmp();
     const out = join(dir, "script");
-    fs.writeFileSync(join(dir, "ssh"), `#!/bin/sh\ncat > ${out}\n`, { mode: 0o755 });
+    fs.writeFileSync(join(dir, "ssh"), `#!/bin/sh\ncat > ${out}\n${then}`, { mode: 0o755 });
     fs.writeFileSync(join(dir, "ssh_config"), "");
-    const env = { PATH: process.env.PATH, LANDFALL_SSH_CONFIG: process.env.LANDFALL_SSH_CONFIG, LANDFALL_CONFIG_DIR: process.env.LANDFALL_CONFIG_DIR };
-    Object.assign(process.env, { PATH: `${dir}:${process.env.PATH}`, LANDFALL_SSH_CONFIG: join(dir, "ssh_config"), LANDFALL_CONFIG_DIR: dir });
-    try {
-      const { runScript } = await import("../../src/core/ssh/ssh");
-      await runScript({ name: "box", host: "127.0.0.1", user: "deploy" } as never, "true", { capture: true });
-    } finally {
-      for (const [k, v] of Object.entries(env)) v === undefined ? delete process.env[k] : (process.env[k] = v);
-    }
-    const script = fs.readFileSync(out, "utf8");
-    expect(script).toContain(`LANDFALL_CLI='${VERSION}'`);
-    expect(script).toContain(`LANDFALL_MIGRATION='${LATEST_MIGRATION}'`);
+    vi.stubEnv("PATH", `${dir}:${process.env.PATH}`);
+    vi.stubEnv("LANDFALL_SSH_CONFIG", join(dir, "ssh_config"));
+    vi.stubEnv("LANDFALL_CONFIG_DIR", dir);
+    const { runScript } = await import("../../src/core/ssh/ssh");
+    return { runScript, script: () => fs.readFileSync(out, "utf8") };
+  }
+  const box = { name: "box", host: "127.0.0.1", user: "deploy" } as never;
+
+  test("tells every script which landfall runs it and the migrations it knows", async () => {
+    const { runScript, script } = await fakeSsh();
+    await runScript(box, "true", { capture: true });
+    expect(script()).toContain(`LANDFALL_CLI='${VERSION}'`);
+    expect(script()).toContain(`LANDFALL_MIGRATION='${LATEST_MIGRATION}'`);
+  });
+
+  test("refuses a server whose apps still sit in sites/, unless the script runs on the old layout", async () => {
+    // The fake ssh answers as a server in the old layout would.
+    const { runScript, script } = await fakeSsh("exit 214\n");
+    await expect(runScript(box, "true", { capture: true })).rejects.toThrow(
+      "keeps its apps in /opt/landfall/sites, as landfall before 1.0 did: run `lf server upgrade` first",
+    );
+    expect(script()).toContain(`if [ -d ${ROOT}/sites ] && [ ! -L ${ROOT}/sites ]; then exit 214; fi`);
+    await expect(runScript(box, "true", { capture: true, oldLayout: true })).rejects.toThrow("remote command failed on 127.0.0.1 (exit 214)");
+    expect(script()).not.toContain(`${ROOT}/sites`);
   });
 });

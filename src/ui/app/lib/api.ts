@@ -1,6 +1,6 @@
 import { STORE, URLS, type CoreTab, type Tab } from "./sections";
 import { S, http, render, server, errorMessage, type Slot, type StoreName } from "./store";
-import type { GitInfo, GroupSiteView, Reach, RefsView, State } from "./types";
+import type { GitInfo, GroupAppView, Reach, RefsView, State } from "./types";
 import { pluginTab, type UiBlock } from "../../../core/plugins/plugin-api";
 import { toast } from "../ui/toast";
 import { closeDialog, dialogOpen } from "../ui/dialog";
@@ -24,11 +24,11 @@ export function goPipeline(path: string) {
   if (location.hash !== hash) ((ours = true), (location.hash = hash));
   else route();
 }
-/** A site that runs on several servers, read as one (#group/<site>). */
+/** An app that runs on several servers, read as one (#group/<app>). */
 /** The link to a group's view. */
-export const groupHref = (site: string) => `#group/${encodeURIComponent(site)}`;
-export function goGroup(site: string) {
-  const hash = groupHref(site);
+export const groupHref = (app: string) => `#group/${encodeURIComponent(app)}`;
+export function goGroup(app: string) {
+  const hash = groupHref(app);
   if (location.hash !== hash) ((ours = true), (location.hash = hash));
   else route();
 }
@@ -51,7 +51,7 @@ export function route() {
   }
   const [, name, tab] = location.hash.split("/");
   S.sel = name ? decodeURIComponent(name) : null;
-  S.tab = tab && (tab in STORE || pluginNameOf(tab)) ? tab : "sites";
+  S.tab = tab && (tab in STORE || pluginNameOf(tab)) ? tab : "apps";
   if (S.sel && server()) load(S.sel, S.tab);
   render();
 }
@@ -65,7 +65,7 @@ export const pluginNameOf = (tab: string) => S.state?.plugins.find((p) => p.pane
 
 // The overview and facts drive the header, so every tab needs them.
 export const needs = (tab: string): CoreTab[] =>
-  !(tab in STORE) || STORE[tab as CoreTab] === "overview" ? ["sites", "facts"] : ["sites", "facts", tab as CoreTab];
+  !(tab in STORE) || STORE[tab as CoreTab] === "overview" ? ["apps", "facts"] : ["apps", "facts", tab as CoreTab];
 /** Fetches server n's url into S[store][n]: loading, then { data } or { error }, and renders. */
 const latest = new Map<string, object>();
 export function fetchInto(store: StoreName, n: string, url: string, then?: (data: unknown) => void) {
@@ -81,7 +81,7 @@ export function fetchInto(store: StoreName, n: string, url: string, then?: (data
     (e) => void (mine() && ((S[store][n] = { error: errorMessage(e) }), render())),
   );
 }
-/** Fetches store's slot for n once, for views outside the tab stores: the sites' error card and certificates. */
+/** Fetches store's slot for n once, for views outside the tab stores: the apps' error card and certificates. */
 export function ensure(store: StoreName, n: string, url: string) {
   if (!S[store][n]) fetchInto(store, n, url);
 }
@@ -102,7 +102,7 @@ export function load(name: string, tab: string, force = false) {
   if (plugin && (force || !S.plugin[pluginKey(name, plugin)])) loadPlugin(name, plugin);
   if (todo.length || plugin) render();
 }
-/** Only the tab itself again, not the sites and facts it needs: for polling. */
+/** Only the tab itself again, not the apps and facts it needs: for polling. */
 export function reload(name: string, tab: Tab) {
   const plugin = pluginNameOf(tab);
   if (plugin) loadPlugin(name, plugin);
@@ -141,18 +141,18 @@ export function loadGit(path: string, force = false): Promise<GitInfo | undefine
   );
 }
 /** What runs in each of a folder's environments (lf refs --json) into S.refs, and its checkout into S.git: one request, reads every environment's server. */
-/** Reads a group (/api/group/<site>): every server of it at once. */
-export function loadGroup(site: string, force = false) {
-  const g = S.groups[site];
+/** Reads a group (/api/group/<app>): every server of it at once. */
+export function loadGroup(app: string, force = false) {
+  const g = S.groups[app];
   if (!force && (g?.data || g?.loading)) return;
-  S.groups[site] = { ...g, loading: true, error: undefined };
+  S.groups[app] = { ...g, loading: true, error: undefined };
   render();
-  const key = `group\0${site}`;
+  const key = `group\0${app}`;
   const me = {};
   latest.set(key, me);
-  http<GroupSiteView>(`/api/group/${encodeURIComponent(site)}`).then(
-    (data) => void (latest.get(key) === me && ((S.groups[site] = { data }), render())),
-    (e) => void (latest.get(key) === me && ((S.groups[site] = { error: errorMessage(e) }), render())),
+  http<GroupAppView>(`/api/group/${encodeURIComponent(app)}`).then(
+    (data) => void (latest.get(key) === me && ((S.groups[app] = { data }), render())),
+    (e) => void (latest.get(key) === me && ((S.groups[app] = { error: errorMessage(e) }), render())),
   );
 }
 

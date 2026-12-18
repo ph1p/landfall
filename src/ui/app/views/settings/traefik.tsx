@@ -17,7 +17,7 @@ export function TraefikView({ n }: { n: string }) {
   const wait = pending(st, "reading the settings…");
   if (wait) return wait;
   const x = st!.data!;
-  const reloadAll = () => (load(n, "traefik", true), load(n, "sites", true), fetchInto("proxy", n, "/traefik"));
+  const reloadAll = () => (load(n, "traefik", true), load(n, "apps", true), fetchInto("proxy", n, "/traefik"));
   const reload = { server: n, after: ifOk(reloadAll) };
   const paths = S.state.paths;
   const dashboard = () =>
@@ -122,12 +122,12 @@ export function TraefikView({ n }: { n: string }) {
   const foreign = o?.adopted ? o.proxy : "";
   const ts = S.proxy[n]?.data;
   const ctr = ts ? ts.container : o?.traefik ? { name: o.proxy } : null;
-  const sites = o?.sites.length ?? 0;
+  const apps = o?.apps.length ?? 0;
   const tenant = isTenant(n);
   const removeDlg = () =>
     dialog({
       title: `Remove Traefik from ${n}?`,
-      text: `Stops it and removes its config.${sites ? ` ${sites === 1 ? "The site" : `All ${sites} sites`} will be unreachable until it is set up again.` : ""} lf undo puts it back.`,
+      text: `Stops it and removes its config.${apps ? ` ${apps === 1 ? "The app" : `All ${apps} apps`} will be unreachable until it is set up again.` : ""} lf undo puts it back.`,
       fields: [
         {
           name: "certs",
@@ -143,7 +143,7 @@ export function TraefikView({ n }: { n: string }) {
     });
   const useDlg = (name: string) =>
     dialog({
-      title: `Route sites on ${n} through ${name}?`,
+      title: `Route apps on ${n} through ${name}?`,
       text: "landfall reads its network, entrypoint and certificate resolver from its flags. Fill them in only when it is configured by a file. That Traefik is never changed.",
       fields: [
         { name: "network", label: "Docker network (optional)", value: "", mono: true, placeholder: "read from its flags" },
@@ -237,7 +237,7 @@ export function TraefikView({ n }: { n: string }) {
                       run: () =>
                         confirmDlg({
                           title: `Restart Traefik on ${n}?`,
-                          text: "Every site is unreachable for a few seconds.",
+                          text: "Every app is unreachable for a few seconds.",
                           ok: "Restart",
                           danger: true,
                           onOk: () => run(["traefik", "restart", ...sv(n)], reload),
@@ -254,8 +254,8 @@ export function TraefikView({ n }: { n: string }) {
                         hint: "lf traefik rm",
                         run: () =>
                           confirmDlg({
-                            title: `Stop routing sites on ${n} through ${foreign}?`,
-                            text: "It keeps running and keeps routing the sites until they are redeployed. lf traefik setup installs landfall's own afterwards.",
+                            title: `Stop routing apps on ${n} through ${foreign}?`,
+                            text: "It keeps running and keeps routing the apps until they are redeployed. lf traefik setup installs landfall's own afterwards.",
                             ok: "Stop using it",
                             danger: true,
                             onOk: () => run(["traefik", "rm", ...sv(n), "-y"], reload),
@@ -271,8 +271,8 @@ export function TraefikView({ n }: { n: string }) {
         <Body>
           {foreign && (
             <Note>
-              Sites go through <b className={MONO}>{foreign}</b>, a Traefik landfall did not install: it is configured in its own files. landfall changes it
-              only when you turn its access log on or off.
+              Apps go through <b className={MONO}>{foreign}</b>, a Traefik landfall did not install: it is configured in its own files. landfall changes it only
+              when you turn its access log on or off.
             </Note>
           )}
           <Kv

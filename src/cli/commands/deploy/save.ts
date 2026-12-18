@@ -41,7 +41,7 @@ type Deployed = Pick<Plan, "kind" | "image" | "compose" | "detected" | "app" | "
   groupNames?: string[];
   domains: string[];
   redirects: string[];
-  /** Every domain the site answers on, for the remembered projects. */
+  /** Every domain the app answers on, for the remembered projects. */
   all: string[];
   /** As deployed: the port and worker read from an image are not saved, a new tag may differ. */
   port?: number;

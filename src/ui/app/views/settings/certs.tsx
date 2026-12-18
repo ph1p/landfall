@@ -64,7 +64,7 @@ export function CertsCard({
   const behindDlg = () =>
     dialog({
       title: `Load balancer in front of ${n}`,
-      text: "Traefik then believes these addresses about the client (X-Forwarded-For, PROXY protocol). Sites with x-landfall.tls: lb get plain HTTP from the balancer, which ends TLS.\nRuns lf traefik behind, which restarts Traefik.",
+      text: "Traefik then believes these addresses about the client (X-Forwarded-For, PROXY protocol). Apps with x-landfall.tls: lb get plain HTTP from the balancer, which ends TLS.\nRuns lf traefik behind, which restarts Traefik.",
       fields: [
         {
           name: "ips",
@@ -124,7 +124,7 @@ export function CertsCard({
                     label: "No load balancer",
                     cls: "danger",
                     hint: "lf traefik behind off",
-                    run: () => off("behind", "Traefik trusts no forwarded headers again. Sites with tls: lb redirect to HTTPS."),
+                    run: () => off("behind", "Traefik trusts no forwarded headers again. Apps with tls: lb redirect to HTTPS."),
                   }
                 : null,
             ]}
@@ -160,7 +160,7 @@ export function CertsCard({
           ]}
         />
         <p className={cx("faint", P)}>
-          With several servers for one site, use a DNS challenge or a load balancer: the HTTP challenge only works on the server DNS points at.
+          With several servers for one app, use a DNS challenge or a load balancer: the HTTP challenge only works on the server DNS points at.
         </p>
       </Body>
     </Card>

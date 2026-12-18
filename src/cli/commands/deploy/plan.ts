@@ -3,15 +3,15 @@ import fs from "node:fs";
 import { basename, dirname, join, normalize, relative, resolve } from "node:path";
 import { checkImage, checkInt } from "../../../core/lib/config";
 import { type ProjectConfig } from "../../../core/lib/project";
-import { type SiteKind } from "../../../core/site/meta";
-import { CONTAINER_PATH } from "../../../core/site/compose-edit";
-import { envComposeFile } from "../../../core/site/compose-config";
+import { type AppKind } from "../../../core/app/meta";
+import { CONTAINER_PATH } from "../../../core/app/compose-edit";
+import { envComposeFile } from "../../../core/app/compose-config";
 import { c, childOut, showStack, fail, info, step, warn } from "../../../core/lib/term";
 import { detectBuild } from "../../../core/deploy/frameworks";
 import { besideApp, composeFile, detectApp, detectStack, detectStaticDir, exposedPort } from "../../../core/deploy/projects";
 
 /** Per kind: where its files go in the release (none: nothing is uploaded), and whether it takes --port. */
-export const KINDS: Record<SiteKind, { files?: string; port?: boolean }> = {
+export const KINDS: Record<AppKind, { files?: string; port?: boolean }> = {
   compose: { files: "" },
   dockerfile: { files: "", port: true },
   static: { files: "/public" },
@@ -30,7 +30,7 @@ export function planDeploy(
 ) {
   if (o.start && o.static) fail("--start and --static exclude each other");
   let buildCmd: string | undefined = o.build ?? project.build;
-  // --start turns a site saved as static into an app.
+  // --start turns an app saved as static into an app.
   const forceStatic = o.static ?? (o.start ? false : project.static);
   const imageArg: string | undefined = o.image ?? (forceStatic ? undefined : project.image);
   const image = imageArg && checkImage(imageArg);
@@ -66,7 +66,7 @@ export function planDeploy(
   if (app?.fix) fail(`${app.fix}; or say how it starts: --start <command>`);
   const detected = detectBuild(cwd);
   const dir = compose || image || ownDockerfile || app ? root : resolve(cwd, dirArg ?? project.dir ?? detectStaticDir(cwd, detected));
-  const kind: SiteKind = compose ? "compose" : image ? "image" : ownDockerfile || app ? "dockerfile" : "static";
+  const kind: AppKind = compose ? "compose" : image ? "image" : ownDockerfile || app ? "dockerfile" : "static";
   const tool = kind === "static" && !dirArg && !project.dir ? detected.tool : undefined;
   // Publishing where the tool builds to: build first, or a redeploy would send the last build again (--build '' skips it).
   if (tool && buildCmd === undefined && detected.build) buildCmd = detected.build;

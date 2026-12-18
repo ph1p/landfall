@@ -81,7 +81,7 @@ ${oneLine("HOSTS", "app/hosts.json")}
 ${oneLine("SETTINGS", "app/sites.json")}
 ${oneLine("STORAGE", "app/storage.json")}
 ${oneLine("FUNNELS", "funnels.json")}
-printf 'SITES\t%s\n' "$(ls -1 ${ctx.shq(ctx.paths.sites)} 2>/dev/null | tr '\n' ' ' || true)"
+printf 'SITES\t%s\n' "$(ls -1 ${ctx.shq(ctx.paths.apps)} 2>/dev/null | tr '\n' ' ' || true)"
 id=$(docker ps -aq --filter ${CTR_FILTER} | head -n1)
 running=
 if [ -n "$id" ]; then

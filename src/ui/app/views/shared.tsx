@@ -1,12 +1,12 @@
 import { S, isTenant, sv } from "../lib/store";
-import type { Cap, ServerEntry, SiteStatus, Summary } from "../lib/types";
+import type { Cap, ServerEntry, AppStatus, Summary } from "../lib/types";
 import { SECTIONS } from "../lib/api";
 import { showSection } from "../lib/sections";
 import { pluginTab } from "../../../core/plugins/plugin-api";
 import { Badge, Bone, Dot, HIDE, NUM, cx, noteClass } from "../ui/kit";
 import { Star as StarIcon } from "lucide-react";
 import { bytes as size, duration, ms, pct } from "../../../core/lib/format";
-import { isUp, statusKind } from "../../../core/site/status";
+import { isUp, statusKind } from "../../../core/app/status";
 import { stampSummary } from "../../../core/lib/version";
 import { count } from "./traffic/chart";
 import { providerDialog } from "./flows/server-dialogs";
@@ -23,7 +23,7 @@ export function errorHint(error: string) {
   return "";
 }
 
-/** Something of a site an SSH tunnel reaches: lf <argv> opens it. priv: its private port, if that is what it opens; path: where. */
+/** Something of an app an SSH tunnel reaches: lf <argv> opens it. priv: its private port, if that is what it opens; path: where. */
 export interface Way {
   svc: string;
   label: string;
@@ -36,11 +36,11 @@ export interface Way {
 }
 
 /**
- * What tunnels reach on a site: each service, and each private port under its own name (lf tunnel blog admin).
- * With one service the site's name alone opens it.
+ * What tunnels reach on an app: each service, and each private port under its own name (lf tunnel blog admin).
+ * With one service the app's name alone opens it.
  */
-export function tunnelWays(n: string, site: SiteStatus): Way[] {
-  const { meta: m, services, main } = site;
+export function tunnelWays(n: string, app: AppStatus): Way[] {
+  const { meta: m, services, main } = app;
   const cur = m.releases.find((r) => r.id === m.current);
   const many = services.length > 1;
   return services.flatMap((x) => {

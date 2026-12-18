@@ -4,17 +4,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { nextReleaseId, releaseId } from "../../src/cli/commands/deploy";
-import { deployRedirects } from "../../src/core/site/domain-plan";
+import { deployRedirects } from "../../src/core/app/domain-plan";
 import { detectStaticDir } from "../../src/core/deploy/projects";
 import { withRedirects } from "../../src/core/deploy/remembered";
 import { slug } from "../../src/core/lib/slug";
 import { compile, matches, parseIgnore, uploadList, uploadListSync, uploadSize } from "../../src/core/deploy/ignore";
 import { baseDomain, checkImage, checkInt, expandDomain, guessDomains, withPrimary } from "../../src/core/lib/config";
 import { environmentOf, loadProject, projectSources, saveProject } from "../../src/core/lib/project";
-import { dotenvLines, envEntries, envView, maskedEnv, mergeEnv, parseEnvPairs } from "../../src/core/site/dotenv";
+import { dotenvLines, envEntries, envView, maskedEnv, mergeEnv, parseEnvPairs } from "../../src/core/app/dotenv";
 import { externals } from "../../src/core/server/overview";
-import { envComposeFile } from "../../src/core/site/compose-config";
-import { exampleVars, missingVars, requiredVars, wantedVars } from "../../src/core/site/env-vars";
+import { envComposeFile } from "../../src/core/app/compose-config";
+import { exampleVars, missingVars, requiredVars, wantedVars } from "../../src/core/app/env-vars";
 
 const tmp = () => fs.mkdtempSync(join(tmpdir(), "landfall-test-"));
 
@@ -143,7 +143,7 @@ describe("deploy helpers", () => {
   test("a second deploy in the same second gets the next id", () => {
     const now = new Date("2026-01-02T03:04:05Z");
     expect(nextReleaseId([], now)).toBe("20260102030405");
-    // The server's clock, as lockSite gives it.
+    // The server's clock, as lockApp gives it.
     expect(nextReleaseId(["20260102030405"], "20260102030405")).toBe("20260102030406");
     expect(nextReleaseId(["20260102030405", "20260102030406"], now)).toBe("20260102030407");
     // A group: every server's ids count, so the id is new on each.
@@ -156,7 +156,7 @@ describe("deploy helpers", () => {
     expect(checkImage("ghcr.io/me/app:1.2@sha256:abc")).toBe("ghcr.io/me/app:1.2@sha256:abc");
     for (const bad of ['traefik"; rm -rf /', "x $(id)", "a\nb: c", "-x"]) expect(() => checkImage(bad)).toThrow(/not an image/);
   });
-  test("redirects: --redirect, else .landfall.json, else the site's own", () => {
+  test("redirects: --redirect, else .landfall.json, else the app's own", () => {
     const base = { none: false, domains: ["shop.com"], name: "shop" };
     expect(deployRedirects({ ...base, args: ["www"], saved: ["old.com"] })).toEqual(["www.shop.com"]);
     expect(deployRedirects({ ...base, saved: ["old.com"], prev: ["www.shop.com"] })).toEqual(["old.com"]);
@@ -173,7 +173,7 @@ describe("deploy helpers", () => {
     expect(() => deployRedirects({ ...base, args: ["www"] })).toThrow(/would redirect to nothing: shop serves no domain/);
   });
   test("slug", () => {
-    expect(slug("My Site.com")).toBe("my-site-com");
+    expect(slug("My App.com")).toBe("my-app-com");
     // Cut to 63 at a dash: no trailing dash, which a DNS label (<name>.<domain>) cannot end with.
     expect(slug(`${"a".repeat(62)} tail`)).toBe("a".repeat(62));
   });
@@ -242,7 +242,7 @@ describe("release source", () => {
       const r = await repoInfo(d);
       return r && releaseGit(r);
     };
-    const { gitLabel } = await import("../../src/core/site/meta");
+    const { gitLabel } = await import("../../src/core/app/meta");
     const dir = fs.mkdtempSync(join(tmpdir(), "lf-git-"));
     expect(await gitSource(dir)).toBeUndefined();
     const git = (...a: string[]) => spawnSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", ...a]);

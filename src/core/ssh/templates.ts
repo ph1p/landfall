@@ -155,7 +155,7 @@ settled() {
   done
   [ "$_bad" = 0 ]
 }
-# The compose plugin's version, and whether a version has what sites need (2.24+: optional env_file, up --wait).
+# The compose plugin's version, and whether a version has what apps need (2.24+: optional env_file, up --wait).
 compose_v() { docker compose version --short 2>/dev/null | sed 's/^v//'; }
 compose_ok() { case "$1" in 2.2[4-9]*|2.[3-9][0-9]*|2.[1-9][0-9][0-9]*|[3-9]*|[1-9][0-9]*) ;; *) return 1 ;; esac; }
 # Deploy users reach docker via the docker group; bootstrap sets DOCKER="$SUDO docker".

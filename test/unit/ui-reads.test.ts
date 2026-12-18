@@ -23,8 +23,8 @@ vi.mock("../../src/core/views/views", async (orig) => ({
 vi.mock("../../src/core/views/group", async (orig) => ({
   ...(await orig<typeof import("../../src/core/views/group")>()),
   knownGroups: () => [
-    { site: "blog", servers: ["admin", "admin2"], path: "/p/blog" },
-    { site: "mixed", servers: ["admin", "shared"], path: "/p/mixed" },
+    { app: "blog", servers: ["admin", "admin2"], path: "/p/blog" },
+    { app: "mixed", servers: ["admin", "shared"], path: "/p/mixed" },
   ],
 }));
 

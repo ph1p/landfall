@@ -2,7 +2,7 @@ import { lines, managed } from "../lib/confgen";
 import { shq } from "../lib/quote";
 import { NETWORK, PROXY_FILE, TRAEFIK_DIR } from "./layout";
 
-/** The Traefik that routes landfall's sites. */
+/** The Traefik that routes landfall's apps. */
 export interface Proxy {
   container: string;
   network: string;
@@ -99,7 +99,7 @@ export function parseProxy(text: string): Proxy | undefined {
 
 export const proxyFile = (p: Proxy) =>
   lines(
-    managed("lf traefik use: sites go through this existing Traefik; delete the file to let landfall run its own"),
+    managed("lf traefik use: apps go through this existing Traefik; delete the file to let landfall run its own"),
     `container=${p.container}`,
     `network=${p.network}`,
     `entrypoint=${p.entrypoint}`,

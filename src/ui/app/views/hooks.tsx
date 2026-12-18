@@ -1,5 +1,5 @@
-import { HOOK_WHEN, HOOKS, hookSource, isLocalHook, type Hook } from "../../../core/site/hook-names";
-import type { ProjectHooks } from "../../../core/site/hooks";
+import { HOOK_WHEN, HOOKS, hookSource, isLocalHook, type Hook } from "../../../core/app/hook-names";
+import type { ProjectHooks } from "../../../core/app/hooks";
 import type { Group, Values } from "../ui/dialog";
 
 /** The hooks as a deploy reads them or a release keeps them: hook → npm scripts (with a pm) or shell commands. */

@@ -1,8 +1,8 @@
-import { builtImage } from "../site/meta";
+import { builtImage } from "../app/meta";
 import type { Server } from "../lib/config";
 import { runScript, shq } from "../ssh/ssh";
 import { cmpVersion } from "../lib/version";
-import { kvRecord, OWN_TRAEFIK, PRELUDE, PROXY_CTR, SITES, TRAEFIK_DIR } from "../ssh/templates";
+import { kvRecord, OWN_TRAEFIK, PRELUDE, PROXY_CTR, APPS, TRAEFIK_DIR } from "../ssh/templates";
 import { COMPOSE_INSTALL, COMPOSE_PLUGIN } from "./bootstrap";
 
 // ---------------------------------------------------------------- OS packages
@@ -300,11 +300,11 @@ export async function updateCompose(s: Server) {
 }
 
 export interface ImageStatus {
-  /** "traefik", the site name, or the foreign proxy's container. */
+  /** "traefik", the app name, or the foreign proxy's container. */
   name: string;
-  kind: "traefik" | "site" | "proxy";
+  kind: "traefik" | "app" | "proxy";
   container: string;
-  /** A site's compose service. */
+  /** An app's compose service. */
   service?: string;
   /** Where its compose file is (`cd -P` it); empty for a foreign proxy. */
   dir: string;
@@ -318,7 +318,7 @@ export interface ImageStatus {
   newer?: string;
 }
 
-/** Image, image id and repo digests of landfall's traefik and every container of every site. */
+/** Image, image id and repo digests of landfall's traefik and every container of every app. */
 const IMAGES = String.raw`
 set +e
 P=${PROXY_CTR}
@@ -334,11 +334,11 @@ if [ "$P" = traefik ] && ${OWN_TRAEFIK}; then img traefik traefik traefik ${TRAE
 else img proxy "$P" "$P" ""; fi
 # All containers at once: <name> <service> <project>, the last two empty outside Compose.
 PS=$(docker ps -a --format '{{.Names}} {{.Label "com.docker.compose.service"}} {{.Label "com.docker.compose.project"}}' 2>/dev/null)
-for f in ${SITES}/*/site.json; do
+for f in ${APPS}/*/app.json; do
   [ -f "$f" ] || continue
   d=$(dirname "$f"); n=$(basename "$d")
   p=$(sed -n 's/^ *"project": *"\([^"]*\)".*/\1/p' "$f"); [ -n "$p" ] || p=$n
-  printf '%s\n' "$PS" | while read -r c svc pr; do [ "$pr" != "$p" ] || img site "$n" "$c" "$d/current" "$svc"; done
+  printf '%s\n' "$PS" | while read -r c svc pr; do [ "$pr" != "$p" ] || img app "$n" "$c" "$d/current" "$svc"; done
 done
 exit 0
 `;
@@ -362,8 +362,8 @@ export async function imageStatus(s: Server): Promise<ImageStatus[]> {
     rows.map(async ([, kind, name, ctr, dir, service = "", ref = "", local = "", id = ""]): Promise<ImageStatus> => {
       const base = { name, container: ctr, dir, ref, service: service || undefined, ...(id && { id }) };
       // Built on the server: landfall's override tags it per release (builtImage).
-      if (kind === "site" && service && ref.startsWith(builtImage(name, service, "")))
-        return { ...base, kind: "site", state: "rebuild", note: "built on the server: redeploy to rebuild" };
+      if (kind === "app" && service && ref.startsWith(builtImage(name, service, "")))
+        return { ...base, kind: "app", state: "rebuild", note: "built on the server: redeploy to rebuild" };
       if (!ref) return { ...base, kind: kind as ImageStatus["kind"], state: "missing", note: "no container" };
       if (kind === "proxy") return { ...base, kind: "proxy", state: "foreign", note: "not landfall's traefik: update it where it was set up" };
       if (ref.includes("@")) return { ...base, kind: kind as ImageStatus["kind"], state: "pinned", note: "pinned to a digest" };
@@ -392,7 +392,7 @@ export async function updateImages(s: Server, targets: ImageStatus[]) {
     for (const t of ts) {
       const svc = t.service ? ` ${shq(t.service)}` : "";
       // A recreated proxy writes a new Docker log file: fail2ban's web jails follow it.
-      const refresh = t.kind === "site" ? "" : " && f2b_web_refresh";
+      const refresh = t.kind === "app" ? "" : " && f2b_web_refresh";
       const undo = `docker tag $old ${shq(ref)} && cd -P ${shq(t.dir)} && dc up -d${svc}${refresh}`;
       lines.push(
         `old=$(docker inspect -f '{{.Image}}' ${shq(t.container)})`,

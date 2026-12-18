@@ -5,7 +5,7 @@ import { readPackage } from "../../lib/project";
 /**
  * An app that landfall writes the Dockerfile for:
  * how it builds and starts (each editable), and the port it listens on by default.
- * Commands run in a shell with PORT set to the site's port.
+ * Commands run in a shell with PORT set to the app's port.
  */
 export interface Runtime {
   /** The language, e.g. Node.js, Python, Go, Java. */
@@ -17,9 +17,9 @@ export interface Runtime {
   port: number;
   /** Left out of the upload and the image: local environments and build output (made again inside it). */
   ignore: string[];
-  /** What the app needs that landfall cannot know, e.g. a secret in the site's .env. */
+  /** What the app needs that landfall cannot know, e.g. a secret in the app's .env. */
   note?: string;
-  /** The variable in the site's .env the note asks for: once there, the note is not repeated. */
+  /** The variable in the app's .env the note asks for: once there, the note is not repeated. */
   secret?: string;
   /** What the project has to change before it deploys: deploy stops with it. */
   fix?: string;

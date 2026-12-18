@@ -1,14 +1,14 @@
 import { shq } from "../lib/quote";
 
-/** Ends a site's line in the crontab (lf volume backup --schedule): what finds it again. */
-export const cronMark = (site: string) => `# landfall backup ${site}:`;
+/** Ends an app's line in the crontab (lf volume backup --schedule): what finds it again. */
+export const cronMark = (app: string) => `# landfall backup ${app}:`;
 /** Shell: the crontab without the lines that hold mark, in $c. */
 export const cronWithout = (mark: string) => `c=$(crontab -l 2>/dev/null | grep -vF ${shq(mark)} || true)`;
 /** Shell: install $c plus `line` (a shell word; none: just $c) as the crontab. */
 export const cronSet = (line: string) => `printf '%s\\n%s\\n' "$c" ${line} | sed '/^$/d' | crontab -`;
 
-/** A minute of its own per site (0–59): not every server's jobs at :00 sharp. */
-export const cronMinute = (site: string) => [...site].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 60, 7);
+/** A minute of its own per app (0–59): not every server's jobs at :00 sharp. */
+export const cronMinute = (app: string) => [...app].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 60, 7);
 
 /** Shell that succeeds when a cron daemon runs. */
 export const CRON_RUNNING = "pidof crond >/dev/null || pidof cron >/dev/null";

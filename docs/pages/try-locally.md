@@ -10,8 +10,8 @@ The first part takes about five minutes.
 
 | part | what you do |
 |---|---|
-| [Steps 1 to 5](#1-get-lf-and-the-helpers) | start one test server, set it up, deploy a site, look around |
-| [Several servers](#optional-several-servers) | one site on two servers, with a third one in front that balances them |
+| [Steps 1 to 5](#1-get-lf-and-the-helpers) | start one test server, set it up, deploy an app, look around |
+| [Several servers](#optional-several-servers) | one app on two servers, with a third one in front that balances them |
 | [Tenants](#optional-tenants) | give another person their own Docker on the test server |
 | [Clean up](#clean-up) | remove every test server |
 
@@ -78,12 +78,12 @@ curl "curl or a browser" .local [sub: "https://hello.localhost:8443"]
 group box "container landfall-try-demo" {
   sshd "sshd" .server [sub: "port 22, on 127.0.0.1:2201"]
   traefik "Traefik" .server [sub: "port 443, on 127.0.0.1:8443"]
-  site "Your sites" .server [sub: "in its own Docker"]
+  app "Your apps" .server [sub: "in its own Docker"]
 }
 
 lf -> sshd: "ssh, key"
 curl -> traefik: HTTPS
-traefik -> site
+traefik -> app
 ```
 
 ## 3. Set up the server
@@ -108,7 +108,7 @@ Check:
 lf server info demo
 ```
 
-## 4. Deploy a site
+## 4. Deploy an app
 
 ```sh
 # a static site: a folder with an index.html
@@ -120,7 +120,7 @@ lf deploy -s demo -d hello.localhost -y
 ```
 
 `deploy` ends with a warning that it could not reach `https://hello.localhost`.
-It checks port 443, but the test server listens on 8443. The site is fine.
+It checks port 443, but the test server listens on 8443. The app is fine.
 
 Check:
 
@@ -131,21 +131,21 @@ curl -k https://hello.localhost:8443
 
 In a browser, open `https://hello.localhost:8443` and accept the certificate warning.
 
-The site remembers its domain. Deploy a second release:
+The app remembers its domain. Deploy a second release:
 
 ```sh
 # a new release; the old one stays for rollback
 echo '<h1>version 2</h1>' > index.html && lf deploy -y
 ```
 
-Right after a deploy, the site can answer `404 page not found` for a few seconds.
+Right after a deploy, the app can answer `404 page not found` for a few seconds.
 Traefik needs that long to notice the new container.
 
 ## 5. Look around
 
 ```sh
-lf ls                       # sites on the server
-lf sites info hello         # services, domains and every release
+lf ls                       # apps on the server
+lf apps info hello         # services, domains and every release
 lf logs hello               # container logs
 lf rollback hello -y        # back to the previous release
 lf history                  # every change landfall made on the server
@@ -168,22 +168,22 @@ try_files demo && find ~/landfall-try/files/demo -maxdepth 4 -not -path '*/relea
 | `journal.log` | every change landfall made. `lf history` reads it, `lf undo` replays its undo commands |
 | `landfall.json` | the server's landfall settings |
 | `traefik/` | Traefik's Compose project and config |
-| `sites/hello/releases/` | one folder per deploy, named by date and time |
-| `sites/hello/current` | a symlink to the live release |
-| `sites/hello/site.json` | the site's domains, services and release history |
+| `apps/hello/releases/` | one folder per deploy, named by date and time |
+| `apps/hello/current` | a symlink to the live release |
+| `apps/hello/app.json` | the app's domains, services and release history |
 
 The copy does not follow later changes. Run `try_files demo` again for a fresh one.
 Editing the copy changes nothing on the server.
 
-Any project deploys the same way: a Node app, a Dockerfile, a Compose file. See [Deploy a site](deploy.md).
+Any project deploys the same way: a Node app, a Dockerfile, a Compose file. See [Deploy an app](deploy.md).
 Nothing can break: the server is a container you throw away.
 
 ## Optional: several servers
 
-One site can run on a [group of servers](multi-server.md), with an [edge](edge.md) in front that balances them.
+One app can run on a [group of servers](multi-server.md), with an [edge](edge.md) in front that balances them.
 You start three more test servers:
 
-- `vps1` and `vps2` form the group. Both run the site. `vps1` is the primary.
+- `vps1` and `vps2` form the group. Both run the app. `vps1` is the primary.
 - `edge1` is the edge. It holds the domain and sends each request to one of the two.
 
 The test servers reach each other on Docker's network, as on a [private network](private-network.md).
@@ -238,7 +238,7 @@ lf server ls
 
 ### Deploy to the group
 
-The site is [whoami](https://github.com/traefik/whoami), a small server that answers with its container's name.
+The app is [whoami](https://github.com/traefik/whoami), a small server that answers with its container's name.
 That shows which server answered.
 
 ```sh
@@ -269,7 +269,7 @@ Check:
 
 ```sh
 # both servers run the same release; the state is "ok"
-lf sites info
+lf apps info
 ```
 
 ### Put the edge in front
@@ -299,14 +299,14 @@ lf edge                       # each server's weight, state and health
 lf edge shop vps2=off -y      # the edge sends nothing to vps2; curl shows one name
 lf edge shop vps2=on -y       # vps2 takes requests again
 lf scale shop web=3 -s vps1 -y  # three web containers on vps1 only
-lf sites info                 # reports drift: vps2 runs one
+lf apps info                 # reports drift: vps2 runs one
 lf sync -y                    # vps2 follows the primary
 lf deploy -y                  # the edge takes each server out while it switches
 lf history -s vps1            # a group deploy is one run on every server
 ```
 
 See [Deploy to a group](group-deploy.md), [Sync and drift](group-sync.md) and [An edge in front](edge.md).
-In the web UI, the site shows as a group with an Edge card. See [Groups in the web UI](group-ui.md).
+In the web UI, the app shows as a group with an Edge card. See [Groups in the web UI](group-ui.md).
 
 ## Optional: tenants
 
@@ -369,7 +369,7 @@ Start `lf ui` from a shell that loaded `try.sh`. Otherwise, the UI writes to you
 # a self-signed certificate for anna's domains, in anna's Traefik
 try_cert demo anna
 
-# deploy the hello site as anna
+# deploy the hello app as anna
 cd ~/landfall-try/hello && lf deploy -s anna -d blog.anna.localhost -y
 ```
 
@@ -381,7 +381,7 @@ Check:
 # the hello page, served by anna's Traefik
 curl -k https://blog.anna.localhost:8443
 
-# only anna's sites; lf ls -s demo does not show them
+# only anna's apps; lf ls -s demo does not show them
 lf ls -s anna
 ```
 
@@ -391,7 +391,7 @@ lf ls -s anna
 # remove every test server and its data
 try_down
 
-# remove keys, config, sites and copied files
+# remove keys, config, apps and copied files
 rm -rf ~/landfall-try
 ```
 
@@ -407,7 +407,7 @@ Open a new shell to work with your real servers again.
 | `try_up` never says `ready` | The container needs `--privileged`, which some Docker setups refuse. Check `docker logs landfall-try-demo`. |
 | `hello.localhost` does not resolve | Some systems do not resolve `*.localhost`. Add `127.0.0.1 hello.localhost` to `/etc/hosts`. |
 | `curl: (35)` or a TLS error | Traefik answers only names it has a certificate for. Run `try_cert demo` again. |
-| `404 page not found` | Right after a deploy, wait a few seconds. Otherwise check the domain with `lf sites info hello`. |
+| `404 page not found` | Right after a deploy, wait a few seconds. Otherwise check the domain with `lf apps info hello`. |
 | `REMOTE HOST IDENTIFICATION HAS CHANGED` | A new container has a new host key. Run `rm ~/landfall-try/known_hosts`. |
 | `vps1 does not trust the edge` | Run `lf traefik behind $(try_ip edge1) -s vps1 -y`. |
 | `Permission denied (publickey)` as anna | The server `anna` uses the wrong key. It needs `~/landfall-try/anna`. |

@@ -3,7 +3,7 @@ import { execFile, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { Release } from "../site/meta";
+import type { Release } from "../app/meta";
 import { fail } from "../lib/fail";
 import { newestTag, parseRefName, type Ref, type RefKind } from "./refs";
 

@@ -6,9 +6,9 @@ import { loadGit } from "../../lib/api";
 import { run } from "../../lib/jobs";
 import { Btn, BtnGroup, Note, cx } from "../../ui/kit";
 import { allows, hasRule, namesAt, ruleText } from "../../../../core/deploy/refs";
-import { dialog, invalid, siteNameError, words, domainOk, userError, passwordError, type Values } from "../../ui/dialog";
+import { dialog, invalid, appNameError, words, domainOk, userError, passwordError, type Values } from "../../ui/dialog";
 import { EnvTable, envUrl, NO_ENV_CHANGE, type EnvChange } from "../env";
-import { DEPLOY_HOOKS, hookSource } from "../../../../core/site/hook-names";
+import { DEPLOY_HOOKS, hookSource } from "../../../../core/app/hook-names";
 import { hookChoice } from "../hooks";
 import { defaultServer, mainDomain, tunnelOnly } from "./server-dialogs";
 import { autoDomain, domainTaken, imageName } from "./names";
@@ -18,7 +18,7 @@ import { openAfter } from "./deploy";
 import { type PickedRef, refArgs, refField } from "../pipeline/ref-picker";
 
 interface DeployOpts {
-  site?: Redeploy;
+  app?: Redeploy;
   upload?: boolean;
   files?: number;
   name?: string;
@@ -30,14 +30,14 @@ interface DeployOpts {
 
 /**
  * Deploy a local folder (det from /api/fs or an upload). upload: a temporary folder, so no .landfall.json.
- * site: an existing site ({ server, name, domains }) this folder redeploys.
+ * app: an existing app ({ server, name, domains }) this folder redeploys.
  */
 export async function deployDialog(det: Detected, o: DeployOpts = {}) {
   const p = det.project;
-  const re = o.site;
+  const re = o.app;
   const given = o.server ?? re?.server;
   const target = given ?? p?.server ?? defaultServer() ?? "";
-  // A group project deploys to its servers, also from a site or a drop on one of them; else to the one target.
+  // A group project deploys to its servers, also from an app or a drop on one of them; else to the one target.
   const group = p?.servers && (!given || p.servers.includes(given)) ? p.servers : target ? [target] : [];
   /** The servers picked, in order: the first is the primary. */
   const on = (v: Values) => v.servers as string[];
@@ -45,14 +45,14 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
   const name = re?.name ?? o.name ?? det.name;
   const image = det.kind === "image";
   // An image deploy without a name: the image's, as blog for ghcr.io/me/blog:1.2.
-  const siteName = (v: Values): string => v.name.trim() || (image ? imageName(v.image ?? "") : "");
-  // A redeploy keeps the site's domains unless .landfall.json or the field names others.
+  const appName = (v: Values): string => v.name.trim() || (image ? imageName(v.image ?? "") : "");
+  // A redeploy keeps the app's domains unless .landfall.json or the field names others.
   const keeps = re && !p?.domains ? re.domains : null;
-  const keeping = (v: Values) => keeps && siteName(v) === re?.name && at(v) === re?.server;
+  const keeping = (v: Values) => keeps && appName(v) === re?.name && at(v) === re?.server;
   const { fields: buildFields, argv: buildArgv, served } = buildForm(det);
-  // An example's key with a value is only suggested (askable in core/site/env-vars): the CLI says it, the form leaves it out.
+  // An example's key with a value is only suggested (askable in core/app/env-vars): the CLI says it, the form leaves it out.
   const required = (det.required ?? []).filter((r) => r.example === undefined);
-  // What the site's .env on the server has (names only): read for the target the dialog opens with.
+  // What the app's .env on the server has (names only): read for the target the dialog opens with.
   // None there, or the server not answering: nothing is claimed to be kept.
   const has = new Set<string>();
   if (required.length && (re || p?.server)) {
@@ -60,7 +60,7 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
     for (const x of d?.vars ?? []) if (x.length) has.add(x.key);
   }
   const seeds = det.seeds ?? [];
-  const sameTarget = (v: Values) => siteName(v) === name && at(v) === target;
+  const sameTarget = (v: Values) => appName(v) === name && at(v) === target;
   // A static site has no .env; the mode field, when there is one, says which it deploys as.
   const hasEnv = (v: Values) => (v.mode || (det.kind === "static" ? "static" : "node")) === "node";
   // Images to build: a compose.yaml's build: services, a Dockerfile, or the one landfall writes for an app.
@@ -69,7 +69,7 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
   const addresses = (v: Values): [string[], string?] => {
     const main = mainDomain(at(v));
     const typed = words(v.domains);
-    if (!typed.length) return [keeping(v) ? keeps! : [siteName(v) && autoDomain(at(v), siteName(v))].filter(Boolean)];
+    if (!typed.length) return [keeping(v) ? keeps! : [appName(v) && autoDomain(at(v), appName(v))].filter(Boolean)];
     const out = typed.map((d) => expandHost(d, main));
     if (out.includes(undefined)) return [[], `@ means the main domain, and ${at(v)} has none`];
     const bad = out.find((d) => !domainOk(d!));
@@ -77,7 +77,7 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
     return [out as string[], out.map((d) => domainTaken(at(v), d!)).find(Boolean)];
   };
   const hooks = hookChoice(det.hooks?.run, DEPLOY_HOOKS, "deploy", `From ${hookSource(det.hooks?.pm).file}.`);
-  // What the deploy redirects without --redirect: .landfall.json's, else the site's.
+  // What the deploy redirects without --redirect: .landfall.json's, else the app's.
   const savedRedirects = (p?.redirects ?? re?.redirects ?? []).join(" ");
   const sends = p?.sendImage === true ? "send" : p?.sendImage === false ? "pull" : "";
   // A git checkout: deploy its working tree, as always, or a clean export of a branch or tag (lf deploy --ref/--tag).
@@ -91,7 +91,7 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
     title: re ? `Redeploy ${name}` : name ? `Deploy ${name}` : "Deploy a Docker image",
     text:
       (o.images
-        ? "Runs an image as a site. Not remembered here: Redeploy on the site asks for the image again."
+        ? "Runs an image as an app. Not remembered here: Redeploy on the app asks for the image again."
         : o.upload
           ? `Uploaded ${plural(o.files ?? 0, "file")}. Not remembered: drop it again to redeploy.`
           : `From ${tilde(det.path)}${p ? " (settings from .landfall.json)" : ""}`) +
@@ -133,17 +133,17 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
           ]
         : []),
       {
-        legend: "Site",
+        legend: "App",
         fields: [
           {
             name: "name",
-            label: "Site name",
+            label: "App name",
             value: name,
-            required: !image && "Give the site a name",
+            required: !image && "Give the app a name",
             placeholder: image ? "the image's name" : undefined,
-            check: (x: string) => x && siteNameError(x),
-            preview: (v: Values) => !v.name.trim() && siteName(v) && `→ ${siteName(v)}`,
-            hint: re ? "Another name deploys a new site." : "",
+            check: (x: string) => x && appNameError(x),
+            preview: (v: Values) => !v.name.trim() && appName(v) && `→ ${appName(v)}`,
+            hint: re ? "Another name deploys a new app." : "",
           },
           {
             name: "servers",
@@ -179,7 +179,7 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
             label: "No domain: reach it through a tunnel only",
             type: "check",
             value: p?.domains ? !p.domains.length : re ? false : !!tunnelOnly(target),
-            hint: "Nothing is served on the internet. Give it a domain later with Edit on the site.",
+            hint: "Nothing is served on the internet. Give it a domain later with Edit on the app.",
           },
           {
             name: "redirects",
@@ -193,7 +193,7 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
               if (bad) return `Not a domain: ${bad}`;
               const [out] = addresses(v);
               const both = redirectHosts(words(x), out[0]).find((d) => out.includes(d));
-              return both && `${both} is a domain of the site: it cannot also redirect`;
+              return both && `${both} is a domain of the app: it cannot also redirect`;
             },
           },
         ],
@@ -218,7 +218,7 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
             {
               legend: "Volumes",
               when: hasEnv,
-              note: "Volumes keep their data across deploys and rollbacks. Back up, push and pull them in the site's Volumes box.",
+              note: "Volumes keep their data across deploys and rollbacks. Back up, push and pull them in the app's Volumes box.",
               fields: [
                 {
                   name: "fill",
@@ -235,7 +235,7 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
         ? [
             {
               legend: "Environment",
-              note: `What ${[...new Set(required.map((r) => r.from))].join(" and ")} asks for, set in the site's .env on the server. Your local .env is sent only for what is left empty here and the server's lacks.`,
+              note: `What ${[...new Set(required.map((r) => r.from))].join(" and ")} asks for, set in the app's .env on the server. Your local .env is sent only for what is left empty here and the server's lacks.`,
               fields: required.map((r) => ({
                 name: `env_${r.name}`,
                 label: r.name,
@@ -260,7 +260,7 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
         legend: "More variables",
         collapsed: true,
         when: hasEnv,
-        note: "Also set in the site's .env, e.g. SPRING_PROFILES_ACTIVE=prod or NODE_ENV=production. Change it later with Edit on the site.",
+        note: "Also set in the app's .env, e.g. SPRING_PROFILES_ACTIVE=prod or NODE_ENV=production. Change it later with Edit on the app.",
         fields: [
           {
             name: "env",
@@ -274,7 +274,7 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
       ...hooks.fields,
       {
         legend: "Visitor login",
-        note: "Optional: HTTP basic auth. Set or remove it later with Edit on the site.",
+        note: "Optional: HTTP basic auth. Set or remove it later with Edit on the app.",
         when: served,
         fields: [
           {
@@ -288,9 +288,9 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
     ],
     ok: re ? "Redeploy" : "Deploy",
     onOk: (v) => {
-      const n = siteName(v);
-      if (!n) return invalid("name", "Give the site a name");
-      if (siteNameError(n)) return invalid("name", `${n} is no site name: lowercase letters, digits and dashes`);
+      const n = appName(v);
+      if (!n) return invalid("name", "Give the app a name");
+      if (appNameError(n)) return invalid("name", `${n} is no app name: lowercase letters, digits and dashes`);
       const argv = ["deploy", "-y", ...sv(on(v).join(",")), "-n", n];
       if (partial(on(v), p?.servers)) argv.push("--partial");
       if (image) {
@@ -302,7 +302,7 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
         const domains = words(v.domains);
         // The server's default would leave it unrouted though the box is unticked.
         if (!v.noDomain && !domains.length && !p?.domains?.length && !keeping(v) && tunnelOnly(at(v)))
-          return invalid("domains", `${at(v)} gives new sites no domain: name one, or tick No domain`);
+          return invalid("domains", `${at(v)} gives new apps no domain: name one, or tick No domain`);
         argv.push(...(v.noDomain ? ["--no-domain"] : domains.flatMap((d) => ["-d", d])));
         const redirects = words(v.redirects);
         if (!v.noDomain && redirects.join(" ") !== savedRedirects)
@@ -355,7 +355,7 @@ function ServerPicker({ value, set, group, det }: { value: string[]; set: (v: st
       </div>
       <span className="text-sm text-dim">
         {several
-          ? `A group: the same site on ${value.length} servers, ${value[0]} first. lf deploy -s ${value.join(",")}`
+          ? `A group: the same app on ${value.length} servers, ${value[0]} first. lf deploy -s ${value.join(",")}`
           : partial(value, group)
             ? `Only ${value[0]} of ${group!.join(", ")} (--partial): the others keep the release they run; lf sync brings them in line.`
             : "Pick more to run it on several servers."}

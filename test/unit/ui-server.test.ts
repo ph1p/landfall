@@ -66,9 +66,9 @@ describe("ui server guard", () => {
   });
 
   test("api requests only from the page itself", () => {
-    expect(guard(req("/api/state", { ...loggedIn, "sec-fetch-site": "same-site" }), SECRET)?.status).toBe(403);
-    expect(guard(req("/api/state", { ...loggedIn, "sec-fetch-site": "cross-site" }), SECRET)?.status).toBe(403);
-    expect(guard(req("/api/state", { ...loggedIn, "sec-fetch-site": "same-origin" }), SECRET)).toBeUndefined();
+    expect(guard(req("/api/state", { ...loggedIn, "sec-fetch-app": "same-app" }), SECRET)?.status).toBe(403);
+    expect(guard(req("/api/state", { ...loggedIn, "sec-fetch-app": "cross-site" }), SECRET)?.status).toBe(403);
+    expect(guard(req("/api/state", { ...loggedIn, "sec-fetch-app": "same-origin" }), SECRET)).toBeUndefined();
     expect(guard(req("/api/state", loggedIn), SECRET)).toBeUndefined();
   });
 });

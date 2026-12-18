@@ -93,9 +93,9 @@ describe("server scripts", () => {
   });
 
   test("unpack: the commit's folder, then what the upload leaves out removed", () => {
-    const s = unpackScript(g, SHA, "web", "/opt/landfall/sites/shop/releases/1", ["node_modules", "a b"]);
+    const s = unpackScript(g, SHA, "web", "/opt/landfall/apps/shop/releases/1", ["node_modules", "a b"]);
     parses(s);
-    expect(s).toContain(`archive --format=tar '${SHA}:web' | tar -xof - -C '/opt/landfall/sites/shop/releases/1'`);
+    expect(s).toContain(`archive --format=tar '${SHA}:web' | tar -xof - -C '/opt/landfall/apps/shop/releases/1'`);
     expect(s).toContain(`rm -rf -- './node_modules' './a b'`);
     expect(archiveCmd(g, SHA)).toBe(`git --git-dir='/opt/landfall/repos/github.com-acme-shop/mirror.git' archive --format=tar '${SHA}'`);
   });

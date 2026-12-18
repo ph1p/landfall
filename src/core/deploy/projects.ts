@@ -2,19 +2,19 @@ import fs from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { expandDomain, loadConfig, mainDomain } from "../lib/config";
 import { loadProject, type ProjectConfig } from "../lib/project";
-import { backingServices, STATIC_IMAGE } from "../site/generate";
-import { analyze, type Analysis } from "../site/analyze";
-import { COMPOSE_FILES, groupVolumes, localCompose, longVolumes } from "../site/compose-config";
-import { ownCert, routePlan } from "../site/routing";
-import { volumeName } from "../site/compose-edit";
-import { wantedVars, type RequiredVar } from "../site/env-vars";
-import type { SiteKind } from "../site/meta";
+import { backingServices, STATIC_IMAGE } from "../app/generate";
+import { analyze, type Analysis } from "../app/analyze";
+import { COMPOSE_FILES, groupVolumes, localCompose, longVolumes } from "../app/compose-config";
+import { ownCert, routePlan } from "../app/routing";
+import { volumeName } from "../app/compose-edit";
+import { wantedVars, type RequiredVar } from "../app/env-vars";
+import type { AppKind } from "../app/meta";
 import { seedFolders, uploadListSync } from "./ignore";
 import { detectBuild, usesBun, type Build } from "./frameworks";
 import { nodeFrom, nodeStage, packageManager } from "./node";
 import { detectRuntime, files, head, tail, type Runtime } from "./runtimes";
-import { localEnv } from "../site/dotenv";
-import { readHooks, refuseStaticServerHooks, type ProjectHooks } from "../site/hooks";
+import { localEnv } from "../app/dotenv";
+import { readHooks, refuseStaticServerHooks, type ProjectHooks } from "../app/hooks";
 import { slug } from "../lib/slug";
 
 const OUTPUT_DIRS = ["dist", "build", "out", "public", "_site", "site"];
@@ -173,7 +173,7 @@ export function detectStack(path: string, runtime?: string, tool?: string): Tag[
 export interface Detected {
   path: string;
   name: string;
-  kind: SiteKind;
+  kind: AppKind;
   /** Compose: its compose file. */
   compose?: string;
   /** An app with a compose file of databases and caches beside it: that file and its services. */
@@ -189,7 +189,7 @@ export interface Detected {
   start?: string;
   /** Such an app's language: Node.js, Python, Go, Java, … */
   runtime?: string;
-  /** What such an app needs that landfall cannot know, e.g. a secret in the site's .env. */
+  /** What such an app needs that landfall cannot know, e.g. a secret in the app's .env. */
   note?: string;
   /** Folders in the container kept across deploys: saved, else what the app needs (Rails' SQLite in storage/). */
   volumes?: string[];
@@ -207,7 +207,7 @@ export interface Detected {
     /** A routed service needs its own certificate (ownCert): a group needs it on every server. */
     ownCerts?: boolean;
   };
-  /** What the site's .env on the server should set: its compose file's `${NAME:?…}`, an example .env's keys (none for static).
+  /** What the app's .env on the server should set: its compose file's `${NAME:?…}`, an example .env's keys (none for static).
    * local: the project's own .env has a value for it, which `deploy --local-env` takes. */
   required?: (RequiredVar & { local?: boolean })[];
   /** Named volumes a folder of the project named like them could fill: it has files, and the upload leaves it out. */
@@ -226,7 +226,7 @@ export interface Detected {
 /** An image a deploy pulls: run as it is, or (base) a Dockerfile's FROM that a build starts from. */
 export interface UsedImage {
   ref: string;
-  /** The compose service, or the site's one container (app, web). */
+  /** The compose service, or the app's one container (app, web). */
   service: string;
   base?: boolean;
 }
@@ -265,7 +265,7 @@ export function composeFile(path: string, project?: Partial<ProjectConfig>): str
 }
 
 /**
- * The local compose file read as a deploy would: routes and private ports, with the site's domains (saved, else
+ * The local compose file read as a deploy would: routes and private ports, with the app's domains (saved, else
  * `<name>.<server domain>` as on a first deploy) and dotless names under the server's main domain.
  */
 function analyzeLocal(path: string, file: string, project?: ProjectConfig): Detected["analysis"] {
@@ -287,14 +287,14 @@ function analyzeLocal(path: string, file: string, project?: ProjectConfig): Dete
       ]),
     );
     const main = server && mainDomain(server);
-    const site = project?.domains?.length ? project.domains.map(expand) : main ? [`${project?.name ?? slug(basename(path))}.${main}`] : ["<site domain>"];
+    const app = project?.domains?.length ? project.domains.map(expand) : main ? [`${project?.name ?? slug(basename(path))}.${main}`] : ["<app domain>"];
     // What lf deploy -s a,b would refuse: data each server of a group would keep its own copy of.
     const groupKept = groupVolumes(
       longVolumes(config, resolve(path)),
       resolve(path),
       a.services.filter((s) => s.pin).map((s) => s.name),
     );
-    return { ...a, routes: routePlan(a.services, site), about, groupKept, ownCerts: a.services.some(ownCert) };
+    return { ...a, routes: routePlan(a.services, app), about, groupKept, ownCerts: a.services.some(ownCert) };
   } catch (e: any) {
     return { services: [], errors: [`cannot read ${file}: ${e?.message ?? e}`], warnings: [], notes: [], routes: [] };
   }

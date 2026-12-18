@@ -4,8 +4,8 @@ import os from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import type { Server } from "../lib/config";
 import type { ServerRef } from "../lib/config";
-import { builtImage } from "../site/meta";
-import { exposedPorts } from "../site/analyze";
+import { builtImage } from "../app/meta";
+import { exposedPorts } from "../app/analyze";
 import { onStop } from "../lib/job";
 import { runScript, shq, sshPipe } from "../ssh/ssh";
 import { c, childOut, fail, info, step } from "../lib/term";
@@ -35,7 +35,7 @@ export function dockerPlatform(arch: string): string {
  */
 export function localBuilds(
   config: any,
-  o: { site: string; id: string; serverDir: string; localDir: string; generated: Record<string, string>; tmp: string },
+  o: { app: string; id: string; serverDir: string; localDir: string; generated: Record<string, string>; tmp: string },
 ): LocalBuild[] {
   const here = (p: string, service: string) => {
     const r = relative(o.serverDir, p);
@@ -73,7 +73,7 @@ export function localBuilds(
         ...Object.entries<any>(b.args ?? {}).flatMap(([k, v]) => ["--build-arg", v === null || v === undefined ? k : `${k}=${v}`]),
         ...(b.target ? ["--target", String(b.target)] : []),
       ];
-      return { service, tag: builtImage(o.site, service, o.id), context, dockerfile, args };
+      return { service, tag: builtImage(o.app, service, o.id), context, dockerfile, args };
     });
 }
 

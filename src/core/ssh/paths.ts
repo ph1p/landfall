@@ -1,6 +1,6 @@
 import type { Server } from "../lib/config";
 import { shq } from "../lib/quote";
-import { JOURNAL, PROXY_FILE, ROOT, SITES, STAMP_FILE, TRAEFIK_DIR } from "./templates";
+import { JOURNAL, PROXY_FILE, ROOT, APPS, STAMP_FILE, TRAEFIK_DIR } from "./templates";
 
 // Not where /tenants/ follows: a path already under a tenant root stays as it is.
 const OWN = /\/opt\/landfall(?!\/tenants\/)(?![\w.-])/g;
@@ -23,7 +23,7 @@ export function remotePath(s: Server, text: string): string {
 /** The paths landfall shows for s. */
 export const paths = (s: Server) => ({
   root: remotePath(s, ROOT),
-  sites: remotePath(s, SITES),
+  apps: remotePath(s, APPS),
   traefik: remotePath(s, TRAEFIK_DIR),
   journal: remotePath(s, JOURNAL),
   proxy: remotePath(s, PROXY_FILE),

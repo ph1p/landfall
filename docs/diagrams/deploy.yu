@@ -4,12 +4,12 @@ title: What `lf deploy` makes of a folder
 subtitle: landfall checks these in order; the first match wins
 direction: right
 accent: indigo
-legend: .kind what landfall finds | .site what runs on the server
+legend: .kind what landfall finds | .app what runs on the server
 
 .kind [indigo]
-.site [slate]
+.app [slate]
 
-folder "~/my-site" [frame: window your folder] {
+folder "~/my-app" [frame: window your folder] {
   $$ lf deploy
 }
 
@@ -19,9 +19,9 @@ dockerfile "Dockerfile" .kind [sub: "built on the server"]
 app "An app" .kind [sub: "Node, Python, Go, Rust, PHP …\nlandfall writes the Dockerfile"]
 static "Static files" .kind [sub: "or a generator's output\nserved by nginx:alpine"]
 
-project "One Compose project" .site [sub: "a release under /opt/landfall/sites"]
+project "One Compose project" .app [sub: "a release under /opt/landfall/apps"]
 traefik "Traefik" [hexagon, indigo, sub: "HTTPS, automatic certificates"]
-live "https://my-site…" [pill, green]
+live "https://my-app…" [pill, green]
 
 folder -> compose, image, dockerfile, app, static
 compose, image, dockerfile, app, static -> project

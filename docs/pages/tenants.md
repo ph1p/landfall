@@ -1,15 +1,15 @@
 # Tenants
 
-Share one server between several people, each with their own sites, Docker and certificates.
+Share one server between several people, each with their own apps, Docker and certificates.
 
 A tenant is a Linux user on your server. It gets:
 
 - its own rootless Docker, which runs as that user;
-- its own folder, `/opt/landfall/tenants/<user>`, for its sites, Traefik and Docker data;
+- its own folder, `/opt/landfall/tenants/<user>`, for its apps, Traefik and Docker data;
 - its own Traefik, which gets the Let's Encrypt certificates for its domains;
 - the domains you give it, and no others.
 
-A tenant uses `lf` like you do: `lf server add`, `lf deploy`, `lf logs`. It cannot see other tenants' sites,
+A tenant uses `lf` like you do: `lf server add`, `lf deploy`, `lf logs`. It cannot see other tenants' apps,
 containers or files, and it has no root. Tenants are off until you add the first one.
 
 Use tenants for people you trust a little: a client, a colleague, a side project. A tenant with a shell can still see
@@ -26,14 +26,14 @@ legend: .yours yours | .tenant the tenant's | --> still encrypted
 
 ports "Internet :80, :443" [shape: pill]
 central "Central Traefik" .yours [sub: "yours, host network"]
-yoursites "Your sites" .yours
+yourapps "Your apps" .yours
 tenantTraefik "Tenant's Traefik" .tenant [sub: "127.0.0.1:<port>, rootless Docker"]
-tenantsites "Tenant's sites" .tenant
+tenantapps "Tenant's apps" .tenant
 
 ports -> central
-central -> yoursites
+central -> yourapps
 central -> tenantTraefik: TLS passthrough [dashed]
-tenantTraefik -> tenantsites
+tenantTraefik -> tenantapps
 ```
 
 - Your Traefik keeps 80 and 443. It runs on the host network once tenants are on.
@@ -87,8 +87,8 @@ lf tenant add carl -s box --key ~/carl.pub --domain carl.dev --provider-firewall
 ```
 
 - `--key` is a public key line or a `.pub` file. It is the tenant's only way in: the user has no password.
-- `--domain` repeats. A tenant needs at least one. Tenants' domains cannot overlap. A domain one of your sites
-  uses cannot go to a tenant, and neither can a wildcard that covers one (`*.x.dev` when a site uses `sub.x.dev`).
+- `--domain` repeats. A tenant needs at least one. Tenants' domains cannot overlap. A domain one of your apps
+  uses cannot go to a tenant, and neither can a wildcard that covers one (`*.x.dev` when an app uses `sub.x.dev`).
 - `--port` picks the tenant Traefik's local port. The default is the first free one from 20000–20999.
 - `--memory`, `--cpu` and `--tasks` set limits (see [Limits](#limits)).
 - The name is lowercase letters, digits, `_` and `-`, up to 31 characters. `root` and `state` are taken.
@@ -129,13 +129,13 @@ The first `lf tenant add` on a server prepares it. It shows this and asks first.
 5. Closes `/opt/landfall` to other users: they may enter it, but only `tenants/` is open to them.
    While tenants are on, every landfall command closes again what was added or opened there since, `lf setup` included.
 6. With ufw, allows 80/tcp, 443/tcp and 443/udp explicitly.
-7. Writes your Traefik's compose file for the host network and recreates it. **Your sites are offline for a few seconds.**
+7. Writes your Traefik's compose file for the host network and recreates it. **Your apps are offline for a few seconds.**
    The old compose file is kept as `/opt/landfall/tenants/traefik-compose.before.yml`.
    Traefik's dashboard tunnel on `127.0.0.1:8080` now asks for a login, because every user on the server reaches it.
    The password is in `/opt/landfall/traefik/tunnel.password` (mode 600). `lf traefik dashboard` prints it.
    This also happens when your Traefik is already on the host network.
 
-Every tenant after that only creates its own user, Docker and route. Your sites are not touched.
+Every tenant after that only creates its own user, Docker and route. Your apps are not touched.
 
 `state.json` notes each step as it is done. If the first `lf tenant add` stops halfway, the next one refuses.
 Run `lf tenant off` to take back what was changed, then add the tenant again.
@@ -157,32 +157,32 @@ The tenant works from its own computer, with its own key:
 ```sh
 lf server add vps --host 203.0.113.7 -u anna -i ~/.ssh/anna   # register the server; landfall sees it is a tenant
 lf traefik setup -s vps                                       # start your own Traefik
-lf server domain vps anna.dev                                 # optional: sites default to <site>.anna.dev
+lf server domain vps anna.dev                                 # optional: apps default to <app>.anna.dev
 lf deploy -s vps -d blog.anna.dev                             # deploy as usual
 ```
 
-Without a main domain, sites default to a name under the tenant's first `*.` domain.
+Without a main domain, apps default to a name under the tenant's first `*.` domain.
 
 `lf server add` reads the tenant file over ssh and says so:
 
 ```
-anna is a tenant on vps: sites go to /opt/landfall/tenants/anna
+anna is a tenant on vps: apps go to /opt/landfall/tenants/anna
 ```
 
 From then on, every command on that server works inside the tenant:
 
-- Sites, releases, volumes and backups live under `/opt/landfall/tenants/anna`.
+- Apps, releases, volumes and backups live under `/opt/landfall/tenants/anna`.
 - The tenant's domains are read from the server on each deploy. When you change them, the tenant needs no new `lf server add`.
 - Docker commands go to the tenant's own rootless Docker.
 - `lf traefik setup` sets up the tenant's Traefik on its local port. It has no port 80, no HTTP/3 and no dashboard domain.
-- A site may use only the tenant's domains. Others fail with `… not among your domains on vps (…); ask its admin to add it`.
+- An app may use only the tenant's domains. Others fail with `… not among your domains on vps (…); ask its admin to add it`.
 - `lf tunnel` works. It relays through a small `alpine/socat` container, since rootless Docker's addresses are not
   reachable from the host.
 - `lf history` and `lf undo` show and revert the tenant's own runs.
 
 ### What a tenant can run
 
-Sites and deploys (`deploy`, `ls`, `sites`, `logs`, `env`, `secret`, `restart`, `stop`, `start`, `rollback`, `release rm`,
+Apps and deploys (`deploy`, `ls`, `apps`, `logs`, `env`, `secret`, `restart`, `stop`, `start`, `rollback`, `release rm`,
 `adopt`, `promote`, `refs`, `git track`, `git key`, `autodeploy`), volumes and backups, `tunnel`, `scale`, `weight`,
 `domains`, `auth`, `redirects`, `registry`, `check`, `stats`, `disk`, `traffic`, `certs`, `prune`, the `traefik`
 commands for its own Traefik (`status`, `logs`, `setup`, `restart`, `access-log`, `strict-tls`, `dashboard`),
@@ -204,7 +204,7 @@ container logs and leaves the system journal to the admin.
 ## Manage tenants (admin)
 
 ```sh
-lf tenant ls -s vps                                   # every tenant, its state, sites, use and limits
+lf tenant ls -s vps                                   # every tenant, its state, apps, use and limits
 lf tenant ls -s vps --sizes                           # add disk use per tenant (slower: du over its files)
 lf tenant ls -s vps --json                            # the same as JSON
 lf tenant domains anna -s vps --add shop.anna.dev     # give a domain
@@ -213,12 +213,12 @@ lf tenant limits anna -s vps --memory 4G --cpu none   # change limits; none remo
 lf tenant rights anna -s vps --open 25565/tcp         # open a public port for anna's containers
 lf tenant rights anna -s vps --no-cron                # no crontab for anna
 lf tenant rights anna -s vps                          # what anna may do
-lf tenant stop anna -s vps                            # stop its Docker: its sites go offline (asks first)
+lf tenant stop anna -s vps                            # stop its Docker: its apps go offline (asks first)
 lf tenant start anna -s vps                           # start it again
 ```
 
 - `domains` refuses to remove the last domain, and refuses a domain that overlaps another tenant's.
-  To hand one of a tenant's domains to your own site, take it back first. Until then, `lf deploy` says
+  To hand one of a tenant's domains to your own app, take it back first. Until then, `lf deploy` says
   `… belongs to tenant anna; lf tenant domains anna --rm hands it back`.
 - Your Traefik's route for the tenant changes at once. The tenant's `lf` reads the new list on its next deploy,
   domain change or `lf traefik setup`.
@@ -386,16 +386,16 @@ On a server that cannot have tenants, the section is greyed out and says why, fo
 
 Elsewhere, the admin sees where tenants are:
 
-- The server's tile on the overview counts its tenants, and **Sites** names them (`lf ls` too). Their sites run in
+- The server's tile on the overview counts its tenants, and **Apps** names them (`lf ls` too). Their apps run in
   their own Docker, so they are not in your list.
 - Domain fields refuse a domain a tenant holds, and say which tenant has it.
 - **Traffic** notes that requests to tenants' domains pass through encrypted and are not in your access log.
 - **Firewall** notes that ufw keeps tenants' published ports closed.
 - **Stats** shows each tenant's CPU and memory against its limits.
 
-A tenant who runs `lf ui` sees a tenant badge and only what it may do: sites, deploys, stats, traffic, its Traefik,
+A tenant who runs `lf ui` sees a tenant badge and only what it may do: apps, deploys, stats, traffic, its Traefik,
 history, and plugin sections marked for tenants. System, Updates, Users, Firewall and Tenants are hidden, and so are
-setup, upgrade and uninstall. The deploy dialog suggests `<site>.<domain>` under the tenant's first wildcard domain, and
+setup, upgrade and uninstall. The deploy dialog suggests `<app>.<domain>` under the tenant's first wildcard domain, and
 domain fields name the domains it may use.
 
 ## Known gaps

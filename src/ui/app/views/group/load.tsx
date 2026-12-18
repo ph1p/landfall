@@ -1,10 +1,10 @@
 // A group's load, traffic and autoscaling, read from each server: the same lf stats, lf traffic and lf autoscale a
-// server's own tabs read, for the group's site only and summed over the servers.
+// server's own tabs read, for the group's app only and summed over the servers.
 import { useEffect, type ReactNode } from "react";
 import { S, plural } from "../../lib/store";
-import type { GroupSiteView, HostTraffic, Summary } from "../../lib/types";
+import type { GroupAppView, HostTraffic, Summary } from "../../lib/types";
 import { fetchTab } from "../../lib/api";
-import { mergeHosts, siteHosts, siteTraffic } from "../../../../core/traefik/traffic-merge";
+import { mergeHosts, appHosts, appTraffic } from "../../../../core/traefik/traffic-merge";
 import { cpuPct as pct } from "../../../../core/lib/format";
 import { Actions, Badge, Btn, Card, CardHead, HIDE, MONO, NUM, Sub, Table, cx } from "../../ui/kit";
 import { TrafficCells, Zero, size } from "../shared";
@@ -26,8 +26,8 @@ const unread = (slot?: { loading?: boolean; error?: string }) =>
     <span className="faint">reading…</span>
   );
 
-/** Each server's CPU and memory side by side, with the site's containers there and their sum. */
-export function GroupLoadCard({ site, servers }: { site: string; servers: string[] }) {
+/** Each server's CPU and memory side by side, with the app's containers there and their sum. */
+export function GroupLoadCard({ app, servers }: { app: string; servers: string[] }) {
   const refresh = useEach("stats", servers);
   let n = 0;
   let cpu = 0;
@@ -42,7 +42,7 @@ export function GroupLoadCard({ site, servers }: { site: string; servers: string
         </tr>
       );
     }
-    const mine = st.containers.filter((c) => c.site === site);
+    const mine = st.containers.filter((c) => c.app === app);
     const c = mine.reduce((a, x) => a + x.cpu, 0);
     const m = mine.reduce((a, x) => a + x.mem, 0);
     n += mine.length;
@@ -67,14 +67,14 @@ export function GroupLoadCard({ site, servers }: { site: string; servers: string
   return (
     <Card>
       <CardHead>
-        Load <Sub>lf stats on each server: the server, and {site}'s containers there</Sub>
+        Load <Sub>lf stats on each server: the server, and {app}'s containers there</Sub>
         <Actions>
           <Btn cls="sm" on={refresh}>
             Refresh
           </Btn>
         </Actions>
       </CardHead>
-      <Table cols={[["server"], ["server CPU", NUM], ["memory", cx(NUM, HIDE)], ["containers", NUM], [`${site} CPU`, NUM], [`${site} memory`, NUM]]}>
+      <Table cols={[["server"], ["server CPU", NUM], ["memory", cx(NUM, HIDE)], ["containers", NUM], [`${app} CPU`, NUM], [`${app} memory`, NUM]]}>
         {rows}
         <tr className="font-[550]">
           <td>all servers</td>
@@ -108,10 +108,10 @@ function TrafficRow({ label, x, missing }: { label: ReactNode; x: Summary | null
 }
 
 /**
- * The site's requests on each server and summed (the latency histograms merged, so the sum's p95 is right too).
- * With an edge, its row is what visitors sent: the edge's access log, for the site's domains.
+ * The app's requests on each server and summed (the latency histograms merged, so the sum's p95 is right too).
+ * With an edge, its row is what visitors sent: the edge's access log, for the app's domains.
  */
-export function GroupTrafficCard({ v, servers }: { v: GroupSiteView; servers: string[] }) {
+export function GroupTrafficCard({ v, servers }: { v: GroupAppView; servers: string[] }) {
   const edge = v.edge?.view ? v.edge.server : undefined;
   const all = edge ? [edge, ...servers] : servers;
   const refresh = useEach("traffic", all);
@@ -119,8 +119,8 @@ export function GroupTrafficCard({ v, servers }: { v: GroupSiteView; servers: st
   const rows = servers.map((s) => {
     const t = S.traffic[s]?.data;
     if (!t) return <TrafficRow key={s} label={s} x={null} missing={unread(S.traffic[s])} />;
-    hosts.push(...siteHosts(t, v.site));
-    return <TrafficRow key={s} label={<a href={`#/${encodeURIComponent(s)}/traffic`}>{s}</a>} x={siteTraffic(t, v.site)} />;
+    hosts.push(...appHosts(t, v.app));
+    return <TrafficRow key={s} label={<a href={`#/${encodeURIComponent(s)}/traffic`}>{s}</a>} x={appTraffic(t, v.app)} />;
   });
   const et = edge && S.traffic[edge]?.data;
   const names = v.edge?.view?.hosts ?? v.domains;
@@ -130,7 +130,7 @@ export function GroupTrafficCard({ v, servers }: { v: GroupSiteView; servers: st
       <CardHead>
         Traffic{" "}
         <Sub>
-          lf traffic {v.site} on each server, the last {S.since}
+          lf traffic {v.app} on each server, the last {S.since}
         </Sub>
         <Actions>
           <Btn cls="sm" on={refresh}>
@@ -158,7 +158,7 @@ export function GroupTrafficCard({ v, servers }: { v: GroupSiteView; servers: st
 }
 
 /** lf autoscale's rules and each server's containers now: every server scales on its own, so the group runs the sum. */
-export function GroupAutoscaleCard({ v }: { v: GroupSiteView }) {
+export function GroupAutoscaleCard({ v }: { v: GroupAppView }) {
   const on = v.servers.filter((s) => !s.outside);
   const services = [...new Set(on.flatMap((s) => Object.keys(s.autoscale ?? {})))];
   if (!services.length) return null;

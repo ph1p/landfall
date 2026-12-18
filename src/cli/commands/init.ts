@@ -3,15 +3,15 @@ import { join, relative, resolve } from "node:path";
 import { defineCommand, serverOpt } from "../cmd";
 import { checkInt, writeAtomic } from "../../core/lib/config";
 import { loadProject } from "../../core/lib/project";
-import { adoptCompose, volumeName } from "../../core/site/compose-edit";
-import { currentRelease } from "../../core/site/meta";
-import { EJECT_FILE, localCompose, OVERRIDE_FILES } from "../../core/site/compose-config";
-import { ejectYaml } from "../../core/site/override";
-import { routed } from "../../core/site/routing";
+import { adoptCompose, volumeName } from "../../core/app/compose-edit";
+import { currentRelease } from "../../core/app/meta";
+import { EJECT_FILE, localCompose, OVERRIDE_FILES } from "../../core/app/compose-config";
+import { ejectYaml } from "../../core/app/override";
+import { routed } from "../../core/app/routing";
 import { composeFile, detectApp, detectProject } from "../../core/deploy/projects";
-import { requireSite } from "../../core/site/site";
+import { requireApp } from "../../core/app/app";
 import { c, confirm, fail, info, ok, showDiff, showStack, warn } from "../../core/lib/term";
-import { siteTarget } from "../target";
+import { appTarget } from "../target";
 
 export const init = defineCommand({
   name: "init",
@@ -26,7 +26,7 @@ export const init = defineCommand({
                          Rails, Laravel, …): the one lf deploy would generate, to
                          change it here
 
-\`docker compose up\` then runs the site locally, \`lf deploy\` on a server. Existing
+\`docker compose up\` then runs the app locally, \`lf deploy\` on a server. Existing
 files are never overwritten, except an existing compose.yaml: init writes down the routes
 a deploy picks without x-landfall, moves its ports: into compose.override.yaml and shows
 the diff.`,
@@ -57,7 +57,7 @@ the diff.`,
     let app: string;
     if (d.kind === "static") {
       const dir = d.dir ?? "dist";
-      if (!d.dir) info(c.dim(`no built site found: serving ./${dir}, change it in compose.yaml if your build writes elsewhere`));
+      if (!d.dir) info(c.dim(`no built app found: serving ./${dir}, change it in compose.yaml if your build writes elsewhere`));
       app = `  web:
     image: nginx:alpine
     restart: unless-stopped
@@ -86,7 +86,7 @@ ${
     }
     const svc = d.kind === "static" ? "web" : "app";
     files["compose.yaml"] = `# Runs locally with \`docker compose up\` and on a server with \`lf deploy\`.
-# x-landfall.port: the port Traefik sends the site's requests to (HTTPS on its domains).
+# x-landfall.port: the port Traefik sends the app's requests to (HTTPS on its domains).
 services:
 ${app}${
       db
@@ -109,7 +109,7 @@ ${app}${
     }${
       db || volumes.length
         ? `
-# Survive deploys and rollbacks; \`lf sites rm --volumes\` deletes them.
+# Survive deploys and rollbacks; \`lf apps rm --volumes\` deletes them.
 volumes:
 ${db ? "  db:\n" : ""}${volumes.map((v) => `  ${volumeName(v)}:\n${d.project?.localVolumes?.includes(volumeName(v)) ? "    x-landfall:\n      local: true\n" : ""}`).join("")}`
         : ""
@@ -168,14 +168,14 @@ export const eject = defineCommand({
   name: "eject",
   group: "primary",
   tenant: true,
-  args: "[site]",
-  summary: `Write what landfall adds to a site into its project, to run it behind your own Traefik.
+  args: "[app]",
+  summary: `Write what landfall adds to an app into its project, to run it behind your own Traefik.
 
   ${EJECT_FILE}   the Traefik labels (logins and allow included), the proxy network and
                          the project name of the running release; with compose.yaml:
                          docker compose -f compose.yaml -f ${EJECT_FILE} up -d
 
-Run it in the site's project folder. Nothing changes on the server: the site keeps running
+Run it in the app's project folder. Nothing changes on the server: the app keeps running
 there, and lf deploy goes on as before.`,
   options: {
     server: serverOpt,
@@ -184,21 +184,21 @@ there, and lf deploy goes on as before.`,
     resolver: { type: "string", desc: "your Traefik's certificate resolver (default: landfall's)" },
   },
   async run([n], o) {
-    const { site, server, name: serverName } = siteTarget(n, o.server);
+    const { app, server, name: serverName } = appTarget(n, o.server);
     const root = process.cwd();
     const file = composeFile(root, loadProject(root));
-    const { meta, proxy } = await requireSite(server, site, { deployed: "eject" });
+    const { meta, proxy } = await requireApp(server, app, { deployed: "eject" });
     if (!file || !fs.existsSync(join(root, file)))
       return fail(
         meta.kind === "compose"
-          ? `no compose file here: run lf eject in the project folder of ${site}`
-          : `${site} runs a compose.yaml landfall generated: write it into this project with lf init first`,
+          ? `no compose file here: run lf eject in the project folder of ${app}`
+          : `${app} runs a compose.yaml landfall generated: write it into this project with lf init first`,
       );
     const release = currentRelease(meta);
-    if (!release) return fail(`${site} has no release to eject`);
+    if (!release) return fail(`${app} has no release to eject`);
     const local = Object.keys(localCompose(root, file)?.services ?? {});
     const missing = release.services.filter((s) => routed(s) && !local.includes(s.name)).map((s) => s.name);
-    if (missing.length) warn(`${file} has no service ${missing.join(", ")}, which ${site} routes on ${serverName}: is this its project?`);
+    if (missing.length) warn(`${file} has no service ${missing.join(", ")}, which ${app} routes on ${serverName}: is this its project?`);
 
     const own = { ...proxy, network: o.network ?? proxy.network, entrypoint: o.entrypoint ?? proxy.entrypoint, resolver: o.resolver ?? proxy.resolver };
     const text = ejectYaml(meta, release, own);
@@ -208,13 +208,13 @@ there, and lf deploy goes on as before.`,
     showDiff(EJECT_FILE, before ?? "", text);
     if (!(await confirm(before === undefined ? `Write ${EJECT_FILE}?` : `Overwrite ${EJECT_FILE}?`))) return;
     writeAtomic(path, text);
-    ok(`wrote ${EJECT_FILE} from release ${release.id} of ${site}`);
+    ok(`wrote ${EJECT_FILE} from release ${release.id} of ${app}`);
     info(`run it:  docker compose -f ${file} -f ${EJECT_FILE} up -d`);
     info(
       `your Traefik needs the network ${c.bold(own.network)} (docker network create ${own.network}), the entrypoint ${c.bold(own.entrypoint)} and the certificate resolver ${c.bold(own.resolver)}; --network, --entrypoint and --resolver change them`,
     );
     if (meta.kind !== "static")
-      info(`the site's .env: lf env --pull .env${meta.volumes?.length ? `; its data: lf volume pull <volume> (${meta.volumes.join(", ")})` : ""}`);
+      info(`the app's .env: lf env --pull .env${meta.volumes?.length ? `; its data: lf volume pull <volume> (${meta.volumes.join(", ")})` : ""}`);
     if (meta.secrets?.length) info(`its secrets go in ./.secrets: ${meta.secrets.join(", ")}`);
   },
 });

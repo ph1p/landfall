@@ -1,16 +1,16 @@
-// The infrastructure map: every server, its Traefik, sites, tenants, containers, volumes and domains, as nodes and edges
+// The infrastructure map: every server, its Traefik, apps, tenants, containers, volumes and domains, as nodes and edges
 // laid out in columns. No node imports: the web page builds it from the overviews it already reads.
 import type { Overview, Unrouted } from "../server/overview";
 import type { Remembered } from "../deploy/remembered";
-import { currentRelease } from "../site/meta";
-import { statusKind, worse, type StatusKind } from "../site/status";
+import { currentRelease } from "../app/meta";
+import { statusKind, worse, type StatusKind } from "../app/status";
 
 export type NodeKind =
   | "machine"
   | "project"
   | "server"
   | "proxy"
-  | "site"
+  | "app"
   | "external"
   | "container"
   | "service"
@@ -22,7 +22,7 @@ export type NodeKind =
 /** What a node shows as its dot: grey when nothing is known. */
 export type Health = "up" | "warn" | "down" | "";
 /** What a ghost node offers to add. */
-export type AddAction = "server" | "setup" | "site" | "domain";
+export type AddAction = "server" | "setup" | "app" | "domain";
 
 export interface GraphNode {
   id: string;
@@ -32,9 +32,9 @@ export interface GraphNode {
   health: Health;
   x: number;
   y: number;
-  /** The server it belongs to, and the site, service, tenant or domain it names. */
+  /** The server it belongs to, and the app, service, tenant or domain it names. */
   server?: string;
-  site?: string;
+  app?: string;
   ref?: string;
   add?: AddAction;
 }
@@ -65,10 +65,10 @@ export interface ServerInput {
   error?: string;
   /** Shown under its name in place of the address: "checking…", "reading…". */
   note?: string;
-  /** The login is a tenant's: its own Traefik and sites, set up by the server's admin. */
+  /** The login is a tenant's: its own Traefik and apps, set up by the server's admin. */
   tenant?: boolean;
   /** `lf tenant ls` once read: whether each tenant's Docker runs, and what it holds. */
-  tenantRows?: { user: string; active: boolean; running: boolean; sites?: number; containers?: number }[];
+  tenantRows?: { user: string; active: boolean; running: boolean; apps?: number; containers?: number }[];
 }
 export interface GraphOptions {
   containers?: boolean;
@@ -78,25 +78,25 @@ export interface GraphOptions {
   others?: boolean;
   /** The tenants the central Traefik passes domains to, with those domains. */
   tenants?: boolean;
-  /** Ghost nodes that add a server, a site or a domain. */
+  /** Ghost nodes that add a server, an app or a domain. */
   add?: boolean;
   /** Servers drawn folded: the server and its proxy only, with a count of what runs there. */
   folded?: string[];
 }
 
-// Layout: a column per layer, a box per server that holds what runs on it; a site's block is as tall as its tallest
+// Layout: a column per layer, a box per server that holds what runs on it; an app's block is as tall as its tallest
 // child column. The server node is the box itself: its header row sits at the box's top.
 export const NODE_W = 216;
 export const NODE_H = 50;
 export const STEP = 62;
 const BAND_GAP = 28;
-const COL = { machine: 0, proxy: 300, site: 556, child: 812, domain: 1068 };
+const COL = { machine: 0, proxy: 300, app: 556, child: 812, domain: 1068 };
 /** A server's box: where it starts, how wide it is, its header and the room below its last row. */
 export const BOX = { x: 268, w: COL.domain + NODE_W + 24 - 268, head: 46, foot: 14 };
 export const GRAPH_COLUMNS: [keyof typeof COL, string][] = [
   ["machine", "This machine"],
   ["proxy", "Proxy"],
-  ["site", "Sites and apps"],
+  ["app", "Apps and apps"],
   ["child", "Containers and volumes"],
   ["domain", "Domains"],
 ];
@@ -108,14 +108,14 @@ export const healthOf = (status: string): Health => (status ? HEALTH[statusKind(
 const worst = (statuses: string[]): Health => (statuses.length ? HEALTH[statusKind(statuses.reduce((a, b) => (worse(b, a) ? b : a)))] : "");
 const ORDER: Health[] = ["", "up", "warn", "down"];
 const worstOf = (hs: Health[]): Health => hs.reduce((a, b) => (ORDER.indexOf(b) > ORDER.indexOf(a) ? b : a), "" as Health);
-/** What a folded server stands for: "4 sites · 1 down · 9 domains". */
+/** What a folded server stands for: "4 apps · 1 down · 9 domains". */
 function foldedSummary(ov: Overview): string {
-  const down = ov.sites.filter((x) => !x.status || healthOf(x.status) === "down").length;
-  const domains = ov.sites.reduce((n, x) => n + x.domains.length, 0) + ov.others.reduce((n, x) => n + x.domains.length, 0);
+  const down = ov.apps.filter((x) => !x.status || healthOf(x.status) === "down").length;
+  const domains = ov.apps.reduce((n, x) => n + x.domains.length, 0) + ov.others.reduce((n, x) => n + x.domains.length, 0);
   const n = (k: number, one: string) => `${k} ${one}${k === 1 ? "" : "s"}`;
   const tenants = ov.tenants?.length ?? 0;
   return [
-    n(ov.sites.length, "site"),
+    n(ov.apps.length, "app"),
     down ? `${down} down` : "",
     ov.others.length ? `${ov.others.length} other` : "",
     tenants ? n(tenants, "tenant") : "",
@@ -125,15 +125,15 @@ function foldedSummary(ov: Overview): string {
     .join(" · ");
 }
 const REACH: Record<string, Health> = { ok: "up", login: "warn", down: "down" };
-/** What a site's line says besides its status: how it gets there and who may see it. */
-const siteSub = (site: Overview["sites"][number]) =>
+/** What an app's line says besides its status: how it gets there and who may see it. */
+const appSub = (app: Overview["apps"][number]) =>
   [
-    site.kind,
-    site.meta.adopted ? "adopted" : "",
-    site.meta.autodeploy ? "autodeploy" : "",
-    site.meta.auth?.length ? "login" : "",
-    site.meta.group ? "group" : "",
-    site.status || "not running",
+    app.kind,
+    app.meta.adopted ? "adopted" : "",
+    app.meta.autodeploy ? "autodeploy" : "",
+    app.meta.auth?.length ? "login" : "",
+    app.meta.group ? "group" : "",
+    app.status || "not running",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -153,7 +153,7 @@ export function infraGraph(servers: ServerInput[], projects: Remembered[], o: Gr
     const sid = `server:${s.name}`;
     const ov = s.overview;
     const folded = opt.folded.includes(s.name);
-    // Rows in the sites column; each site's block may span more rows for its children and domains.
+    // Rows in the apps column; each app's block may span more rows for its children and domains.
     let row = 0;
     const at = (r: number) => top + BOX.head + r * STEP;
     const front = ov?.traefik ? `proxy:${s.name}` : sid;
@@ -172,24 +172,24 @@ export function infraGraph(servers: ServerInput[], projects: Remembered[], o: Gr
       );
     };
     if (ov && !folded) {
-      for (const site of ov.sites) {
-        const m = site.meta;
+      for (const app of ov.apps) {
+        const m = app.meta;
         const vols = opt.volumes ? (m.volumes ?? []) : [];
-        const svcs = opt.containers ? site.services : [];
-        const doms = opt.domains ? site.domains.length + site.redirects.length + (opt.add && site.main ? 1 : 0) : 0;
+        const svcs = opt.containers ? app.services : [];
+        const doms = opt.domains ? app.domains.length + app.redirects.length + (opt.add && app.main ? 1 : 0) : 0;
         const r = block(Math.max(svcs.length + vols.length, doms));
         const id = node({
-          id: `site:${s.name}:${m.name}`,
-          kind: "site",
+          id: `app:${s.name}:${m.name}`,
+          kind: "app",
           label: m.name,
-          sub: siteSub(site),
-          health: site.status ? worst(site.services.map((x) => x.status)) || healthOf(site.status) : "down",
+          sub: appSub(app),
+          health: app.status ? worst(app.services.map((x) => x.status)) || healthOf(app.status) : "down",
           server: s.name,
-          site: m.name,
-          x: COL.site,
+          app: m.name,
+          x: COL.app,
           y: at(r),
         });
-        edge(front, id, site.domains.length ? "route" : "tunnel", site.domains.length ? healthOf(site.status) : "");
+        edge(front, id, app.domains.length ? "route" : "tunnel", app.domains.length ? healthOf(app.status) : "");
         svcs.forEach((x, i) =>
           edge(
             id,
@@ -200,7 +200,7 @@ export function infraGraph(servers: ServerInput[], projects: Remembered[], o: Gr
               sub: x.status,
               health: healthOf(x.status),
               server: s.name,
-              site: m.name,
+              app: m.name,
               ref: x.service,
               x: COL.child,
               y: at(r + i),
@@ -218,7 +218,7 @@ export function infraGraph(servers: ServerInput[], projects: Remembered[], o: Gr
               label: v,
               sub: "volume",
               server: s.name,
-              site: m.name,
+              app: m.name,
               ref: v,
               x: COL.child,
               y: at(r + svcs.length + i),
@@ -226,9 +226,9 @@ export function infraGraph(servers: ServerInput[], projects: Remembered[], o: Gr
             "mount",
           ),
         );
-        domains(id, site.domains, site.redirects, r, healthOf(site.status));
-        if (opt.add && opt.domains && site.main) {
-          const d = site.domains.length + site.redirects.length;
+        domains(id, app.domains, app.redirects, r, healthOf(app.status));
+        if (opt.add && opt.domains && app.main) {
+          const d = app.domains.length + app.redirects.length;
           edge(
             id,
             node({
@@ -237,7 +237,7 @@ export function infraGraph(servers: ServerInput[], projects: Remembered[], o: Gr
               add: "domain",
               label: "Add a domain",
               server: s.name,
-              site: m.name,
+              app: m.name,
               x: COL.domain,
               y: at(r + d),
             }),
@@ -256,7 +256,7 @@ export function infraGraph(servers: ServerInput[], projects: Remembered[], o: Gr
             health: healthOf(e.status),
             server: s.name,
             ref: e.name,
-            x: COL.site,
+            x: COL.app,
             y: at(r),
           });
           edge(front, id, "route", healthOf(e.status));
@@ -284,7 +284,7 @@ export function infraGraph(servers: ServerInput[], projects: Remembered[], o: Gr
               health: worst(list.map((x) => x.status)),
               server: s.name,
               ref,
-              x: COL.site,
+              x: COL.app,
               y: at(r),
             }),
             "tunnel",
@@ -302,13 +302,13 @@ export function infraGraph(servers: ServerInput[], projects: Remembered[], o: Gr
             id: `tenant:${s.name}:${t.user}`,
             kind: "tenant",
             label: t.user,
-            sub: ["tenant", row?.sites !== undefined ? `${row.sites} site${row.sites === 1 ? "" : "s"}` : "", row ? (row.running ? "running" : "stopped") : ""]
+            sub: ["tenant", row?.apps !== undefined ? `${row.apps} app${row.apps === 1 ? "" : "s"}` : "", row ? (row.running ? "running" : "stopped") : ""]
               .filter(Boolean)
               .join(" · "),
             health,
             server: s.name,
             ref: t.user,
-            x: COL.site,
+            x: COL.app,
             y: at(r),
           });
           edge(front, id, "passthrough", health);
@@ -325,7 +325,7 @@ export function infraGraph(servers: ServerInput[], projects: Remembered[], o: Gr
             sub: `→ ${red.to}`,
             server: s.name,
             ref: red.host,
-            x: COL.site,
+            x: COL.app,
             y: at(r),
           }),
           "redirect",
@@ -333,11 +333,11 @@ export function infraGraph(servers: ServerInput[], projects: Remembered[], o: Gr
       }
       if (opt.add && ov.ready) {
         const r = block(1);
-        edge(front, node({ id: `add:site:${s.name}`, kind: "add", add: "site", label: "Deploy a site", server: s.name, x: COL.site, y: at(r) }), "route");
+        edge(front, node({ id: `add:app:${s.name}`, kind: "add", add: "app", label: "Deploy an app", server: s.name, x: COL.app, y: at(r) }), "route");
       }
     }
     const rows = Math.max(row, 1);
-    // The server is its box; the proxy sits in the first row, beside the first site.
+    // The server is its box; the proxy sits in the first row, beside the first app.
     node({
       id: sid,
       kind: "server",
@@ -346,7 +346,7 @@ export function infraGraph(servers: ServerInput[], projects: Remembered[], o: Gr
       health: s.error
         ? "down"
         : folded && ov
-          ? worstOf([REACH[s.reach ?? ""] ?? "", ...ov.sites.map((x) => (x.status ? healthOf(x.status) : "down"))])
+          ? worstOf([REACH[s.reach ?? ""] ?? "", ...ov.apps.map((x) => (x.status ? healthOf(x.status) : "down"))])
           : (REACH[s.reach ?? ""] ?? ""),
       server: s.name,
       x: BOX.x,
@@ -391,41 +391,41 @@ export function infraGraph(servers: ServerInput[], projects: Remembered[], o: Gr
     y += STEP;
   }
 
-  // A site that runs on several servers: each server's copy links to the nearest one above it in the same group.
+  // An app that runs on several servers: each server's copy links to the nearest one above it in the same group.
   const copies: { n: GraphNode; servers: string[] }[] = [];
   for (const n of nodes) {
-    const g = n.kind === "site" ? servers.find((s) => s.name === n.server)?.overview?.sites.find((x) => x.meta.name === n.site)?.meta.group : undefined;
+    const g = n.kind === "app" ? servers.find((s) => s.name === n.server)?.overview?.apps.find((x) => x.meta.name === n.app)?.meta.group : undefined;
     if (!g?.servers.includes(n.server!)) continue;
-    const prev = copies.findLast((c) => c.n.site === n.site && (c.servers.includes(n.server!) || g.servers.includes(c.n.server!)));
+    const prev = copies.findLast((c) => c.n.app === n.app && (c.servers.includes(n.server!) || g.servers.includes(c.n.server!)));
     if (prev) edge(prev.n.id, n.id, "group");
     copies.push({ n, servers: g.servers });
   }
 
-  // An edge server's Traefik sends a site's requests to its copies on the servers of the group.
+  // An edge server's Traefik sends an app's requests to its copies on the servers of the group.
   const ids = new Set(nodes.map((n) => n.id));
   for (const s of servers)
     for (const st of s.overview?.edges ?? [])
       for (const m of st.servers) {
-        const [from, to] = [`proxy:${s.name}`, `site:${m.name}:${st.site}`];
+        const [from, to] = [`proxy:${s.name}`, `app:${m.name}:${st.app}`];
         if (ids.has(from) && ids.has(to)) edge(from, to, "edge", m.off || m.drain ? "" : "up");
       }
 
-  // A service pinned to one server of a group: the site's copies on the other servers reach it there.
+  // A service pinned to one server of a group: the app's copies on the other servers reach it there.
   for (const s of servers)
-    for (const site of s.overview?.sites ?? []) {
-      const g = site.meta.group;
+    for (const app of s.overview?.apps ?? []) {
+      const g = app.meta.group;
       if (!g?.self) continue;
-      for (const p of currentRelease(site.meta)?.services ?? []) {
-        const [from, to] = [`site:${s.name}:${site.meta.name}`, `service:${p.pin?.server}:${site.meta.name}:${p.name}`];
+      for (const p of currentRelease(app.meta)?.services ?? []) {
+        const [from, to] = [`app:${s.name}:${app.meta.name}`, `service:${p.pin?.server}:${app.meta.name}:${p.name}`];
         if (p.pin && p.pin.server !== g.self && ids.has(from) && ids.has(to)) edge(from, to, "pin");
       }
     }
 
-  // Local projects sit beside the site they deploy, below the machine; one that lost its site points at its server.
+  // Local projects sit beside the app they deploy, below the machine; one that lost its app points at its server.
   const at = new Map(nodes.map((n) => [n.id, n]));
   let next = STEP;
   const placed = projects
-    .map((p) => ({ p, to: at.get(`site:${p.server}:${p.name}`) ?? at.get(`server:${p.server}`) }))
+    .map((p) => ({ p, to: at.get(`app:${p.server}:${p.name}`) ?? at.get(`server:${p.server}`) }))
     .filter((x) => x.to)
     .sort((a, b) => a.to!.y - b.to!.y);
   for (const { p, to } of placed) {
@@ -437,12 +437,12 @@ export function infraGraph(servers: ServerInput[], projects: Remembered[], o: Gr
       label: p.name,
       sub: p.path,
       server: p.server,
-      site: p.name,
+      app: p.name,
       ref: p.path,
       x: COL.machine,
       y: py,
     });
-    edge(id, to!.id, "deploys", to!.kind === "site" ? "" : "warn");
+    edge(id, to!.id, "deploys", to!.kind === "app" ? "" : "warn");
   }
   const height = Math.max(y, next, NODE_H);
   return { nodes, edges, width: BOX.x + BOX.w, height, bands };

@@ -8,7 +8,7 @@ export const defaultServer = (): string | undefined => S.sel ?? S.state.servers.
 
 export const mainDomain = (n: string): string | undefined => serverNamed(n)?.saved?.domains?.[0];
 
-/** The server deploys new sites with no domain unless one is given: its own setting, else landfall's default. */
+/** The server deploys new apps with no domain unless one is given: its own setting, else landfall's default. */
 export const tunnelOnly = (n: string): boolean => serverNamed(n)?.saved?.tunnelOnly ?? S.state.defaults.tunnelOnly;
 
 /** landfall's defaults for every server (lf config); a server's own setting wins. */
@@ -117,10 +117,10 @@ export function defaultsDialog() {
       },
       {
         name: "tunnelOnly",
-        label: "New sites get no domain: tunnel only",
+        label: "New apps get no domain: tunnel only",
         type: "check",
         value: d.tunnelOnly,
-        hint: "Nothing is served on the internet until a site gets a domain. A server's Settings can override it.",
+        hint: "Nothing is served on the internet until an app gets a domain. A server's Settings can override it.",
       },
       { name: "email", label: "Let's Encrypt e-mail (optional)", value: d.email ?? "", hint: "For servers that set none, when landfall installs Traefik." },
       {

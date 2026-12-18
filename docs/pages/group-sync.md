@@ -1,32 +1,32 @@
 # Sync and drift
 
 The servers of a group can differ. landfall calls that drift.
-`lf sites info` shows it, and `lf sync` or `lf deploy` fixes it.
+`lf apps info` shows it, and `lf sync` or `lf deploy` fixes it.
 
 ## Drift
 
-`lf sites info` compares each server with the primary and warns about what differs:
+`lf apps info` compares each server with the primary and warns about what differs:
 
 | warning | what differs |
 |---|---|
 | `release` | another release is live. |
 | `scale` | another number of containers per service. |
 | `env` | another `.env` (compared by checksum). |
-| `missing` | the site is not on that server. |
-| `outside` | a server that left the group still runs the site, and serves its domains. `lf sites info` marks it `outside group`. |
+| `missing` | the app is not on that server. |
+| `outside` | a server that left the group still runs the app, and serves its domains. `lf apps info` marks it `outside group`. |
 | `edge` | the [edge](edge.md) does not send requests to a server of the group, or sends them to one outside it. `lf edge add` again fixes it. |
 
-landfall knows a group's servers from `site.json` on each of them: a group deploy writes them there, with the servers that left.
-`lf sites info` checks those servers too, if this machine knows them (`lf server ls`).
-Remove the site there, or put the server back in `servers`:
+landfall knows a group's servers from `app.json` on each of them: a group deploy writes them there, with the servers that left.
+`lf apps info` checks those servers too, if this machine knows them (`lf server ls`).
+Remove the app there, or put the server back in `servers`:
 
 ```sh
 # take blog off vps3, which left the group
-lf sites rm blog -s vps3
+lf apps rm blog -s vps3
 ```
 
-The group's health is `ok` when every server answers, runs the site and matches the primary.
-It is `drift` when they differ, and `down` when a server is unreachable or the site is not running there.
+The group's health is `ok` when every server answers, runs the app and matches the primary.
+It is `drift` when they differ, and `down` when a server is unreachable or the app is not running there.
 landfall compares `.env` by checksum; it never reads the values into the view.
 A `.env` your login cannot read is not compared.
 
@@ -76,10 +76,10 @@ lf sync blog -s vps1,vps2
 - A service the primary autoscales keeps each server's own count. The rule sets it there.
 - A release a server lacks is fetched once from the primary and sent to it.
 - The servers must share one platform when the release has built images.
-- A server without the site is skipped with a warning. Run `lf deploy` to put the site there. A first deploy claims its domains and volumes; a copy does not.
+- A server without the app is skipped with a warning. Run `lf deploy` to put the app there. A first deploy claims its domains and volumes; a copy does not.
 - When only such servers differ, sync fails.
-- Adopted sites are refused.
+- Adopted apps are refused.
 - A server that runs a newer release than the primary is refused: sync would take that release back. Name that server first, as in `lf sync -s vps2,vps1`.
 - `lf undo <run id>` reverts the sync on every server.
 - It copies and switches under the primary's deploy lock. A group deploy started meanwhile is refused.
-- When the site changed on the primary after sync read it, sync stops. Run it again.
+- When the app changed on the primary after sync read it, sync stops. Run it again.

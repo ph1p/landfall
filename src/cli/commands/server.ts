@@ -28,8 +28,8 @@ import { guardUndo } from "./history";
 import { loginFor, pending, readJournal, undoSteps } from "../../core/ssh/journal";
 import { listServers, reachAll } from "../../core/views/dashboard";
 import { overview } from "../../core/server/overview";
-import { removeLines } from "../../core/site/lifecycle";
-import { siteDir } from "../../core/site/site";
+import { removeLines } from "../../core/app/lifecycle";
+import { appDir } from "../../core/app/app";
 import { DEFAULT_TRAEFIK_IMAGE, HELPER, PRELUDE, ROOT, TRAEFIK_DIR } from "../../core/ssh/templates";
 import { c, confirm, confirmRemoval, fail, info, interactive, ok, step, table, warn, printJson } from "../../core/lib/term";
 import { ensureKeyLogin, keyFile, loginFrom, loginPassword, serverEntry } from "../../core/ssh/login";
@@ -58,7 +58,7 @@ The password comes from the prompt, --password-stdin or $LANDFALL_PASSWORD.`,
     "password-stdin": { type: "boolean", desc: "read the login password from stdin (installs landfall's key)" },
     "ssh-config": { type: "boolean", desc: "write Host <name> to ~/.ssh/config (--no-ssh-config)", default: true },
     email: { type: "string", desc: "contact e-mail for the Let's Encrypt account (optional)" },
-    domain: { type: "string", desc: "main domain: sites default to <site>.<domain>" },
+    domain: { type: "string", desc: "main domain: apps default to <app>.<domain>" },
     cloud: { type: "string", desc: "the provider, if detection is wrong: aws, gcp, azure, hetzner, … none, or auto to detect again" },
     default: { type: "boolean", desc: "make it the default server" },
   },
@@ -97,7 +97,7 @@ The password comes from the prompt, --password-stdin or $LANDFALL_PASSWORD.`,
     });
     ok(`added ${c.bold(name)}${saved.default === name ? c.dim(" (default)") : ""}`);
     if (!keyPath) info(`then: ${c.bold(`lf setup ${name}`)} (asks for the password and installs a key)`);
-    else if (entry.tenant) info(`${entry.user ?? "this login"} is a tenant on ${name}: sites go to ${entry.tenant.root}`);
+    else if (entry.tenant) info(`${entry.user ?? "this login"} is a tenant on ${name}: apps go to ${entry.tenant.root}`);
     else {
       info(c.dim(`next: lf setup ${name} --check shows what setup would install`));
       await securityNotes(name, entry);
@@ -178,16 +178,16 @@ const SETUP_RUN = /^(setup|traefik setup|traefik use)( |$)/;
 export const serverUninstall = defineCommand({
   name: "server uninstall",
   args: "<name>",
-  summary: `Remove landfall from a server: its sites, Traefik, ${ROOT} and what setup changed.
+  summary: `Remove landfall from a server: its apps, Traefik, ${ROOT} and what setup changed.
 
-Deletes every site landfall deployed (named volumes stay unless --volumes) and forgets
+Deletes every app landfall deployed (named volumes stay unless --volumes) and forgets
 adopted ones, which keep running. Stops landfall's Traefik (a Traefik of your own is left
 alone), reverts what \`lf setup\` changed (deploy user, ufw, ssh hardening, docker network)
 and deletes ${ROOT}, its journal included. Then forgets the server locally.
 Docker, packages, landfall's key for root and rules from \`lf firewall\` stay.`,
   options: {
-    volumes: { type: "boolean", desc: "also delete the sites' named volumes (their data)" },
-    "keep-setup": { type: "boolean", desc: "keep the deploy user, ufw and ssh hardening; only remove sites, traefik and " + ROOT },
+    volumes: { type: "boolean", desc: "also delete the apps' named volumes (their data)" },
+    "keep-setup": { type: "boolean", desc: "keep the deploy user, ufw and ssh hardening; only remove apps, traefik and " + ROOT },
     force: { type: "boolean", desc: "even if it leaves ufw on without an ssh rule" },
   },
   async run([n], o) {
@@ -211,7 +211,7 @@ Docker, packages, landfall's key for root and rules from \`lf firewall\` stay.`,
           .filter((x) => !x.undo!.includes(ROOT));
 
     step(`uninstall landfall from ${c.bold(name)}`);
-    for (const x of ov.sites) {
+    for (const x of ov.apps) {
       const what = x.meta.adopted
         ? `forget ${x.meta.name} (keeps running from ${x.meta.adopted})`
         : `delete ${x.meta.name} (${x.domains.join(", ") || "no domains"})`;
@@ -228,10 +228,10 @@ Docker, packages, landfall's key for root and rules from \`lf firewall\` stay.`,
     await confirmRemoval(`Uninstall landfall from ${name}? This cannot be undone.`, name);
 
     const lines = [PRELUDE];
-    for (const { meta } of ov.sites) {
+    for (const { meta } of ov.apps) {
       // Adopted projects run from their own folder: only landfall's notes go.
-      const rm = meta.adopted ? [`rmf ${shq(siteDir(meta.name))}`] : removeLines(meta, { volumes: o.volumes });
-      lines.push(`log ${shq(`removing ${meta.name}`)}`, "(", ...rm, ")", `record ${shq(`removed site ${meta.name}`)}`);
+      const rm = meta.adopted ? [`rmf ${shq(appDir(meta.name))}`] : removeLines(meta, { volumes: o.volumes });
+      lines.push(`log ${shq(`removing ${meta.name}`)}`, "(", ...rm, ")", `record ${shq(`removed app ${meta.name}`)}`);
     }
     if (st.compose) lines.push(`log "stopping traefik"`, `(cd ${TRAEFIK_DIR} && dc down --remove-orphans)`, `record "removed traefik"`);
     // lf scan's database: a cache, not data. landfall's own images go too; one a container still uses stays.
@@ -354,7 +354,7 @@ When a newer landfall changes how files on the server look, it brings an upgrade
   },
   async run([name], o) {
     const { name: n, server } = namedServer(name, o);
-    const { stdout } = await runScript(server, READ_STAMP, { capture: true });
+    const { stdout } = await runScript(server, READ_STAMP, { capture: true, oldLayout: true });
     const st = stampOf(stdout);
     if (!st) return fail(`landfall has not set up ${n}: run \`lf setup ${n}\``);
     if (o.json) return printJson(st);
@@ -367,7 +367,7 @@ When a newer landfall changes how files on the server look, it brings an upgrade
     // Each migration checks the server's level itself: the script holds them all.
     const login = st.pending.some((m) => m.admin) ? await adminLogin(server, "upgrading the server") : server;
     step(`upgrading ${n}`);
-    await runScript(login, PRELUDE + migrateScript());
+    await runScript(login, PRELUDE + migrateScript(), { oldLayout: true });
     ok(`${n} is up to date (${plural(st.pending.length, "upgrade")} applied; \`lf undo\` reverts them)`);
   },
 });

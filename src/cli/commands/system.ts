@@ -23,7 +23,7 @@ import {
   type SystemInfo,
 } from "../../core/server/system";
 import { addKey, parseKeyLine, readKey, removeKey } from "../../core/server/keys";
-import { KEY_SERVICES, serviceName } from "../../core/site/status";
+import { KEY_SERVICES, serviceName } from "../../core/app/status";
 import { adminLogin } from "../../core/ssh/privilege";
 import { c, confirm, confirmRemoval, confirmRisky, fail, info, ok, report, step, table, warn, printJson } from "../../core/lib/term";
 
@@ -122,7 +122,7 @@ function serviceCommand(verb: "restart" | "start" | "stop") {
       if (
         /^(docker|containerd)$/.test(svc) &&
         verb !== "start" &&
-        !(await confirm(`${verb} ${svc} on ${name}? Every site goes down${verb === "stop" ? " until it is started again" : " for a moment"}.`, false))
+        !(await confirm(`${verb} ${svc} on ${name}? Every app goes down${verb === "stop" ? " until it is started again" : " for a moment"}.`, false))
       )
         return;
       const admin = await adminLogin(server, `${verb}ing a service`);
@@ -319,11 +319,11 @@ export const logLimitCmd = defineCommand({
   args: "[size|off]",
   summary:
     "Show or cap how much log Docker keeps per container (e.g. 10m, with --files 3 rotated files).\n" +
-    "Applies to containers created afterwards: redeploy (or lf restart) sites to pick it up.",
+    "Applies to containers created afterwards: redeploy (or lf restart) apps to pick it up.",
   options: {
     server: serverOpt,
     files: { type: "string", desc: "rotated files per container", default: "3" },
-    restart: { type: "boolean", desc: "restart docker now (sites go down for a moment); without, it applies on its next start" },
+    restart: { type: "boolean", desc: "restart docker now (apps go down for a moment); without, it applies on its next start" },
     json,
   },
   async run([arg], o) {
@@ -341,14 +341,14 @@ export const logLimitCmd = defineCommand({
     if (size && !LOG_SIZE.test(size)) fail(`not a size: ${arg} (e.g. 10m, 500k, 1g)`);
     const files = checkInt(o.files, "--files", 1, 100);
     if (!["json-file", "local"].includes(d!.driver)) warn(`docker logs to ${d!.driver}: the limit only takes effect for json-file and local`);
-    const restart = !!o.restart && (await confirm(`Restart docker on ${name}? Every site goes down for a moment.`, false));
+    const restart = !!o.restart && (await confirm(`Restart docker on ${name}? Every app goes down for a moment.`, false));
     const admin = await adminLogin(server, "changing docker's log limit");
     await setDaemon(admin, withLogLimit(d!.daemon, size, files), size ? `docker log limit ${size} × ${files}` : "docker log limit off", restart);
     ok(size ? `docker keeps at most ${size} × ${files} log per container` : "docker log limit removed");
     info(
       c.dim(
         restart
-          ? "new containers get it: redeploy or lf restart sites to apply it to them"
+          ? "new containers get it: redeploy or lf restart apps to apply it to them"
           : "takes effect when docker restarts (--restart, or a reboot), for containers created after that",
       ),
     );

@@ -4,7 +4,7 @@ Guide for coding agents working on landfall itself. If you only need to *use* th
 administer servers), read [docs/pages/automation.md](docs/pages/automation.md) instead.
 
 landfall is a TypeScript CLI (`lf` / `landfall`) that sets up Linux servers over ssh and deploys Docker Compose
-sites behind Traefik. There is no agent on the server: every remote action is a bash script sent over ssh, and
+apps behind Traefik. There is no agent on the server: every remote action is a bash script sent over ssh, and
 everything landfall owns lives under `/opt/landfall` as plain files.
 
 ## Commands
@@ -37,21 +37,21 @@ runs on Node 22.4+, so do not use runtime APIs newer than that in `src/core` or 
 | `src/cli/cmd.ts` | `defineCommand`, option parsing, global options (`-h`, `-y`, `-E`), `serverOpt` |
 | `src/cli/registry.ts` | the `commands` list: every command is registered here |
 | `src/cli/aliases.ts` | the `aliases` map: short names for commands |
-| `src/cli/commands/` | one file per area (sites, volume, server, setup, system, firewall, traefik, …); `deploy/` is a folder |
-| `src/cli/target.ts` | `serverTarget` / `siteTarget`: resolve `-s`, `.landfall.json` and the default server the same way everywhere |
+| `src/cli/commands/` | one file per area (apps, volume, server, setup, system, firewall, traefik, …); `deploy/` is a folder |
+| `src/cli/target.ts` | `serverTarget` / `appTarget`: resolve `-s`, `.landfall.json` and the default server the same way everywhere |
 | `src/cli/job-args.ts` | validates and masks the argv of commands the web UI runs |
 | `src/core/` | everything shared by CLI and web UI: config, ssh, remote scripts, compose analysis, views |
 | `src/core/lib/` | building blocks with no domain: config, terminal output, `fail`, quoting, formatting, jobs |
 | `src/core/ssh/` | reaching a server: ssh, ssh config, sudo/login, tunnels, remote shell templates, journal, migrations |
 | `src/core/server/` | one server as a whole: facts, system, security, firewall, users, updates, stats, prune, inventory |
 | `src/core/tenants/` | tenant logins: who is one (`login.ts`), their rights and invites (`policy.ts`), the state (`tenants.ts`), the scripts that change them (`scripts.ts`) |
-| `src/core/site/` | one site on a server: compose analysis, releases, site status, hooks, volumes, domains |
+| `src/core/app/` | one app on a server: compose analysis, releases, app status, hooks, volumes, domains |
 | `src/core/deploy/` | getting code to a server: sources, git, local builds, framework detection (`runtimes/`: one file per language), CI, autodeploy |
 | `src/core/traefik/` | the proxy: Traefik config, traffic and access logs, redirects, strict TLS |
 | `src/core/views/` | read models that `--json` prints and the web UI reads: views, dashboard, infra graph |
 | `src/core/plugins/` | the plugin contract and loader |
 | `src/core/ssh/ssh.ts` | `runScript` (bash over ssh), `shq` (shell quoting), file writes, uploads |
-| `src/core/ssh/templates.ts` | remote shell: `PRELUDE` helpers, the server stamp; re-exports `layout.ts` (paths: `ROOT`, `SITES`, `TRAEFIK_DIR`), `proxy-shell.ts` (Traefik and fail2ban web shell), `probes.ts` (read-only checks) |
+| `src/core/ssh/templates.ts` | remote shell: `PRELUDE` helpers, the server stamp; re-exports `layout.ts` (paths: `ROOT`, `APPS`, `TRAEFIK_DIR`), `proxy-shell.ts` (Traefik and fail2ban web shell), `probes.ts` (read-only checks) |
 | `src/core/server/bootstrap.ts` | the setup scripts: `BOOTSTRAP`, the read-only `PROBE`, sshd hardening, the compose plugin |
 | `src/core/traefik/compose.ts` | Traefik's compose file (`traefikCompose`) and the YAML and label quoting |
 | `src/core/ssh/journal.ts` | parse the server journal, plan `lf undo` |
@@ -85,7 +85,7 @@ Enforced by `test/unit/layers.test.ts`:
 ## Adding or changing a command
 
 1. Define it with `defineCommand({ name, args, summary, options, run })` in the matching file under `src/cli/commands/`.
-   Use `serverOpt` for `-s`, and resolve site and server the way neighbouring commands do (`target(...)`).
+   Use `serverOpt` for `-s`, and resolve app and server the way neighbouring commands do (`target(...)`).
 2. Add it to `commands` in `src/cli/registry.ts` (aliases go in `aliases` in `src/cli/aliases.ts`).
 3. Put it in a group in `help()` in `src/cli/cli.ts`. Unlisted commands land under "More".
 4. Read commands: build the data in core (a view), print it with `printJson` under `--json`, else as a table.

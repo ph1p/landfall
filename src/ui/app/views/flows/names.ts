@@ -5,7 +5,7 @@ import { autoBase, covers } from "../../../../core/lib/domain-match";
 /** A tenant login's domains, as the server has them; undefined for the admin or until they are read. */
 export const ownDomains = (n: string) => (isTenant(n) ? (S.overview[n]?.data?.mine ?? S.facts[n]?.data?.tenant?.domains) : undefined);
 
-/** What `lf deploy` picks without a domain: <site>.<main domain>, a tenant's <site>.<wildcard domain>, else the free sslip.io address. */
+/** What `lf deploy` picks without a domain: <app>.<main domain>, a tenant's <app>.<wildcard domain>, else the free sslip.io address. */
 export function autoDomain(n: string, name: string) {
   const saved = serverNamed(n)?.saved;
   const base = saved && autoBase(saved, ownDomains(n));

@@ -3,14 +3,14 @@ import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { backupName, backupsOf, parseVolumes, pickVolume, tarIn, whileStopped } from "../../src/core/site/volumes";
+import { backupName, backupsOf, parseVolumes, pickVolume, tarIn, whileStopped } from "../../src/core/app/volumes";
 import { shq } from "../../src/core/ssh/ssh";
 import { seedFolders } from "../../src/core/deploy/ignore";
 
 describe("volumes", () => {
   test("parseVolumes joins volumes, mounts, sizes and backups", () => {
     const out = [
-      "vol\tblog_content\tcontent\t/opt/landfall/sites/blog/volumes/content",
+      "vol\tblog_content\tcontent\t/opt/landfall/apps/blog/volumes/content",
       "vol\tblog_db\tdb\t",
       "mnt\tblog_content\tweb\t/app/content",
       "mnt\tblog_content\tweb\t/app/content",
@@ -21,7 +21,7 @@ describe("volumes", () => {
     ].join("\n");
     const { volumes, backups } = parseVolumes(out);
     expect(volumes.map((v) => [v.key, v.name, v.size, v.mounts.length, v.dir])).toEqual([
-      ["content", "blog_content", 4096, 1, "/opt/landfall/sites/blog/volumes/content"],
+      ["content", "blog_content", 4096, 1, "/opt/landfall/apps/blog/volumes/content"],
       ["db", "blog_db", undefined, 0, undefined],
       ["shared", "shared", undefined, 1, undefined],
     ]);

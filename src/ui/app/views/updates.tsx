@@ -93,10 +93,10 @@ function ScanCard({ n }: { n: string }) {
   return (
     <Card>
       <CardHead>
-        Vulnerabilities <Sub className={HIDE}>Trivy, in the images {onlyOurs.has(n) ? "traefik and the sites run" : "every container runs"}</Sub>
+        Vulnerabilities <Sub className={HIDE}>Trivy, in the images {onlyOurs.has(n) ? "traefik and the apps run" : "every container runs"}</Sub>
         <Actions>
           {st.data && (
-            <label className="dim text-sm flex items-center gap-1.5" title="lf scan --no-others leaves them out: only the images of traefik and the sites">
+            <label className="dim text-sm flex items-center gap-1.5" title="lf scan --no-others leaves them out: only the images of traefik and the apps">
               <input
                 type="checkbox"
                 checked={!onlyOurs.has(n)}
@@ -277,7 +277,7 @@ const EngineLine = ({ have, latest, old, how }: { have: string; latest?: string;
   </>
 );
 
-/** Package upgrades, the Docker engine and compose, and the images of Traefik and the sites. */
+/** Package upgrades, the Docker engine and compose, and the images of Traefik and the apps. */
 export function UpdatesView({ n }: { n: string }) {
   const st = S.updates[n];
   const wait = pending(st, st?.refreshing ? "refreshing package lists…" : "checking packages and images…", () => load(n, "updates", true));
@@ -289,7 +289,7 @@ export function UpdatesView({ n }: { n: string }) {
   const upgrade = (flags: string[], what: string, k: number) =>
     confirmDlg({
       title: `Upgrade ${what} on ${n}?`,
-      text: `${plural(k, "package")} through ${p.mgr}, as root. Package upgrades cannot be undone.${flags.includes("--reboot") ? "\nReboots afterwards if the upgrade needs it: sites are offline for a minute or two." : ""}`,
+      text: `${plural(k, "package")} through ${p.mgr}, as root. Package upgrades cannot be undone.${flags.includes("--reboot") ? "\nReboots afterwards if the upgrade needs it: apps are offline for a minute or two." : ""}`,
       ok: "Upgrade",
       danger: flags.includes("--reboot"),
       onOk: () => run(["update", "--packages", ...flags, ...s, "-y"], { server: n }),
@@ -421,7 +421,7 @@ export function UpdatesView({ n }: { n: string }) {
           </Card>
           <Card>
             <CardHead>
-              Images <Sub>Traefik and sites</Sub>
+              Images <Sub>Traefik and apps</Sub>
               <Actions>
                 {!S.scan[n] &&
                   images.some((i) => i.id) &&

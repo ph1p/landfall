@@ -1,12 +1,12 @@
 import { describe, expect, test } from "vitest";
-import { readSiteLine, type SiteMeta } from "../../src/core/site/meta";
-import { oldReleases } from "../../src/core/site/releases";
+import { readAppLine, type AppMeta } from "../../src/core/app/meta";
+import { oldReleases } from "../../src/core/app/releases";
 
-const site = (current: string, ids: string[]) => ({ name: "blog", current, releases: ids.map((id) => ({ id, at: id, services: [] })) }) as unknown as SiteMeta;
-const ids = (m: SiteMeta, o?: Parameters<typeof oldReleases>[1]) => oldReleases(m, o).map((r) => r.id);
+const app = (current: string, ids: string[]) => ({ name: "blog", current, releases: ids.map((id) => ({ id, at: id, services: [] })) }) as unknown as AppMeta;
+const ids = (m: AppMeta, o?: Parameters<typeof oldReleases>[1]) => oldReleases(m, o).map((r) => r.id);
 
 describe("releases lf release rm deletes", () => {
-  const m = site("20260103000000", ["20260101000000", "20260102000000", "20260103000000", "20260104000000"]);
+  const m = app("20260103000000", ["20260101000000", "20260102000000", "20260103000000", "20260104000000"]);
 
   test("all but the live one, newest first", () => {
     expect(ids(m)).toEqual(["20260104000000", "20260102000000", "20260101000000"]);
@@ -23,14 +23,14 @@ describe("releases lf release rm deletes", () => {
   });
 });
 
-describe("site.json read from the server", () => {
-  test("a broken or foreign one is no site", () => {
-    expect(readSiteLine('SITE\t{"name":"blog","domains":[],"releases":[]}')?.name).toBe("blog");
-    expect(readSiteLine('SITE\t{"name":"blog","domains":[],"releases":{}}')).toBeUndefined();
-    expect(readSiteLine('SITE\t{"releases":[]}')).toBeUndefined();
-    expect(readSiteLine('SITE\t{"name":"blog","domains":[],"releases":[{"id":"1"}]}')).toBeUndefined();
-    expect(readSiteLine("SITE\t[]")).toBeUndefined();
-    expect(readSiteLine("SITE\tnull")).toBeUndefined();
-    expect(readSiteLine('SITE\t{"name":"old"}')).toBeUndefined();
+describe("app.json read from the server", () => {
+  test("a broken or foreign one is no app", () => {
+    expect(readAppLine('APP\t{"name":"blog","domains":[],"releases":[]}')?.name).toBe("blog");
+    expect(readAppLine('APP\t{"name":"blog","domains":[],"releases":{}}')).toBeUndefined();
+    expect(readAppLine('APP\t{"releases":[]}')).toBeUndefined();
+    expect(readAppLine('APP\t{"name":"blog","domains":[],"releases":[{"id":"1"}]}')).toBeUndefined();
+    expect(readAppLine("APP\t[]")).toBeUndefined();
+    expect(readAppLine("APP\tnull")).toBeUndefined();
+    expect(readAppLine('APP\t{"name":"old"}')).toBeUndefined();
   });
 });

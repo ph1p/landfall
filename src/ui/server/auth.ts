@@ -94,10 +94,10 @@ export function guard(req: Request, secret: string): Response | undefined {
     return new Response("Open the link `lf ui` printed (it logs this browser in).", { status: 401, headers: { "content-type": "text/plain" } });
   }
   if (url.pathname.startsWith("/api/")) {
-    // SameSite=Strict still sends the cookie from other ports of 127.0.0.1 (same site), and an <img> sends
-    // no Origin: only this page's own requests (or non-browser clients, which send no Sec-Fetch-Site) get in.
-    const site = req.headers.get("sec-fetch-site");
-    if (site && site !== "same-origin" && site !== "none") return new Response("forbidden", { status: 403 });
+    // SameSite=Strict still sends the cookie from other ports of 127.0.0.1 (same app), and an <img> sends
+    // no Origin: only this page's own requests (or non-browser clients, which send no Sec-Fetch-App) get in.
+    const app = req.headers.get("sec-fetch-app");
+    if (app && app !== "same-origin" && app !== "none") return new Response("forbidden", { status: 403 });
   }
   return undefined;
 }

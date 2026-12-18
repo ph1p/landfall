@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
-import { failedHook, hookLines, hookTimeout, readHooks, releaseHooks, runLocalHook, serverCall, skipper } from "../../src/core/site/hooks";
+import { failedHook, hookLines, hookTimeout, readHooks, releaseHooks, runLocalHook, serverCall, skipper } from "../../src/core/app/hooks";
 
 const dirs: string[] = [];
 const project = (pkg: object, lock = "pnpm-lock.yaml") => {

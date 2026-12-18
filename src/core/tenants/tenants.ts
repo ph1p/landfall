@@ -33,7 +33,7 @@ export interface TenantFile {
 export interface TenantRow extends TenantFile {
   /** Its rootless Docker answers. */
   running: boolean;
-  sites?: number;
+  apps?: number;
   containers?: number;
   /** Bytes its processes use now (its user slice). */
   memory?: number;
@@ -154,7 +154,7 @@ for f in ${TENANTS}/*.json; do
     [ -z "$u" ] || [ ! -S /run/user/$u/docker.sock ] || r=1
     if [ "$LF_LIGHT" != 1 ]; then
       [ "$r" = 0 ] || ct=$(timeout 10 sudo -u "$n" DOCKER_HOST=unix:///run/user/$u/docker.sock docker ps -q 2>/dev/null | wc -l || echo -)
-      st=$(find ${TENANTS}/"$n"/sites -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
+      st=$(find ${TENANTS}/"$n"/apps -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
       [ -z "$u" ] || mem=$(cat /sys/fs/cgroup/user.slice/user-$u.slice/memory.current 2>/dev/null || echo -)
       [ "$LF_SIZES" != 1 ] || dk=$(timeout 30 du -sxk ${TENANTS}/"$n" 2>/dev/null | cut -f1 || echo -)
     fi
@@ -197,8 +197,8 @@ export function parseTenants(out: string): TenantsView {
       v.offState = j;
     } else if (Number.isInteger(j.uid) && Number.isInteger(j.port)) {
       v.raw[name] = body;
-      const [sites, containers, memory, disk] = use.map((x) => (/^\d+$/.test(x) ? Number(x) : undefined));
-      const used = Object.entries({ sites, containers, memory, disk: disk && disk * 1024 }).filter(([, x]) => x !== undefined);
+      const [apps, containers, memory, disk] = use.map((x) => (/^\d+$/.test(x) ? Number(x) : undefined));
+      const used = Object.entries({ apps, containers, memory, disk: disk && disk * 1024 }).filter(([, x]) => x !== undefined);
       const { portDriver: _, limits: rawLimits, ...file } = j;
       const limits = validLimits(rawLimits);
       v.tenants.push({

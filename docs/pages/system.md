@@ -72,7 +72,7 @@ lf log-limit 10m --files 3        # cap Docker's json-file logs per container; -
   They refuse a `.ssh` or `authorized_keys` that is a symlink.
 - All but `swap off` and `services restart` can be undone: `lf undo` stops a started service, puts a removed key back,
   bans an unbanned IP again, or restores the old name, zone or `daemon.json`.
-- The log limit applies to containers created afterwards; Docker restarts only with `--restart`. Redeploy or restart sites to apply it.
+- The log limit applies to containers created afterwards; Docker restarts only with `--restart`. Redeploy or restart apps to apply it.
 
 ## Users
 
@@ -117,8 +117,8 @@ lf keys add --generate -u anna    # new pair at ~/.ssh/<server>_anna, its public
   - firewall, fail2ban, automatic updates, security updates waiting, a pending reboot;
   - kernel network settings (redirects, source routing, SYN cookies, reverse path filter) and kernel info leaks;
   - time sync;
-  - site `.env` files that other accounts can read;
-  - files in each site's live release that should not be there: `.env`, `.git`, private keys, agent settings
+  - app `.env` files that other accounts can read;
+  - files in each app's live release that should not be there: `.env`, `.git`, private keys, agent settings
     (`.claude`, `.cursor`), database dumps, `.DS_Store` and the rest of the [exposure](plugins.md#exposure) list.
 - Security updates waiting are counted from the package manager's cache (apt, dnf, yum, zypper), without network.
 - Most findings have a fix: an `lf harden` part or `lf update --security`.
@@ -131,7 +131,7 @@ lf keys add --generate -u anna    # new pair at ~/.ssh/<server>_anna, its public
 | `kernel` | writes `/etc/sysctl.d/90-landfall.conf` and loads it. The values keep Docker working |
 | `time` | turns on time sync with `timedatectl` (systemd only) |
 | `accounts` | locks empty passwords. The accounts' ssh keys keep working |
-| `secrets` | makes site `.env` files readable by their owner only |
+| `secrets` | makes app `.env` files readable by their owner only |
 
 - `lf undo` takes each part back. For `kernel` it also puts the running values back.
 - Installing security updates (`lf update --security`) cannot be undone.

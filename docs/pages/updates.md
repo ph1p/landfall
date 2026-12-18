@@ -1,6 +1,6 @@
 # Updates
 
-landfall lists and applies updates for the server's packages, the images your sites run and Docker Compose.
+landfall lists and applies updates for the server's packages, the images your apps run and Docker Compose.
 
 ```sh
 lf updates                         # packages (security marked, reboot needed), images, Docker/compose versions
@@ -8,7 +8,7 @@ lf update                          # upgrade packages and pull newer images (ask
 lf update --security               # only security updates (apt, dnf/yum); images stay
 lf update --packages --reboot      # reboot afterwards if needed
 lf update --images                 # Traefik, image and static sites: pull, recreate
-lf update blog --images            # one site
+lf update blog --images            # one app
 lf update --compose                # newest compose, where landfall installed it (on its own, not with other options)
 ```
 
@@ -19,7 +19,7 @@ lf update --compose                # newest compose, where landfall installed it
 | Docker Compose, where landfall installed it | `--compose` | restores the previous version |
 
 - `--security` implies `--packages`. `--reboot` applies to `--packages`.
-- Never touched: images pinned by digest, Dockerfile sites, foreign containers.
+- Never touched: images pinned by digest, Dockerfile apps, foreign containers.
 - Version-pinned tags move to the newest tag of the same shape (`traefik:v3.6` → `traefik:v3.7`).
 
 ## landfall itself
@@ -51,7 +51,7 @@ lf history                         # each run names the landfall version that ma
 - `/opt/landfall/landfall.json` holds two fields: `newest` and `migration`.
 - `newest` is the highest landfall that ever changed the server. It never goes down.
 - `migration` counts the upgrades the server has. Only `lf setup`, `lf server upgrade` and `lf undo` change it.
-- Each release in a site's `site.json` names the landfall that deployed it. `lf sites info` shows it.
+- Each release in an app's `app.json` names the landfall that deployed it. `lf apps info` shows it.
 - When a newer landfall changed the server than the one you run, landfall warns on stderr and keeps going.
   It warns once per command. Update with `npm i -g landfall@latest`.
 - An upgrade changes files landfall wrote before, in the shape a newer landfall expects. Each one is journaled.
@@ -63,13 +63,30 @@ lf history                         # each run names the landfall version that ma
 - When a newer landfall changed the server, the note offers to copy the update command instead.
 - The web UI's history names the landfall version of each run.
 
+### From sites to apps (landfall 1.0)
+
+Before 1.0, landfall called apps "sites". 1.0 renames them everywhere: `lf apps` replaces `lf sites`, and `--json` says `apps`.
+On the server, apps move from `/opt/landfall/sites` to `/opt/landfall/apps`. Upgrade 1 moves them.
+
+```sh
+lf server upgrade                  # moves the apps, tenants' apps included (asks first)
+lf undo                            # moves them back
+```
+
+- Each app's `site.json` becomes `app.json`. Its `autodeploy.sh` and `autoscale.sh` read the new name.
+- `/opt/landfall/sites` stays as a link to `apps`. Cron lines, old undo steps and bind mounts that name it keep working.
+- Until the upgrade runs, landfall refuses other commands on that server. The error says to run `lf server upgrade`.
+  `lf setup` still works: it runs the upgrade too.
+- A tenant cannot upgrade. The admin's `lf server upgrade` moves every tenant's apps too.
+- When `/opt/landfall/apps` already holds files, the upgrade stops and changes nothing. Merge the two folders by hand.
+
 ## Vulnerabilities
 
 ```sh
 lf scan                            # known vulnerabilities in every running container's image
-lf scan blog                       # one site
+lf scan blog                       # one app
 lf scan --all --fixable            # every severity, only what a newer package fixes
-lf scan --no-others                # only traefik and the sites
+lf scan --no-others                # only traefik and the apps
 lf scan --remove                   # delete Trivy's image and databases
 ```
 

@@ -128,7 +128,7 @@ export function StatsView({ n }: { n: string }) {
               head={
                 <>
                   <th>Container</th>
-                  <th className={HIDE}>Site</th>
+                  <th className={HIDE}>App</th>
                   <th className={NUM}>CPU</th>
                   <th className={NUM}>Memory</th>
                   <th className={cx(NUM, HIDE)} title="Received and sent since the container started">
@@ -244,7 +244,7 @@ function pruneFlow(n: string, d: DiskUsage) {
                     name: "all",
                     type: "check" as const,
                     label: `Also ${plural(tagged.length, "unused tagged image")}`,
-                    hint: "Pulled again when a site needs them",
+                    hint: "Pulled again when an app needs them",
                   },
                 ]
               : []),
@@ -253,19 +253,19 @@ function pruneFlow(n: string, d: DiskUsage) {
                   {
                     name: "volumes",
                     type: "check" as const,
-                    label: `Also delete ${[vols.length && plural(vols.length, "unused volume"), left.length && `the backups of ${plural(left.length, "removed site")}`].filter(Boolean).join(" and ")} (${size(totalSize(vols) + totalSize(left))})`,
+                    label: `Also delete ${[vols.length && plural(vols.length, "unused volume"), left.length && `the backups of ${plural(left.length, "removed app")}`].filter(Boolean).join(" and ")} (${size(totalSize(vols) + totalSize(left))})`,
                     hint: `${
                       vols.length
-                        ? `No container mounts these volumes and no site owns them: ${vols
+                        ? `No container mounts these volumes and no app owns them: ${vols
                             .slice(0, 3)
                             .map((x) => shortName(x.name))
                             .join(", ")}${vols.length > 3 ? ", …" : ""}. `
                         : ""
                     }${
                       left.length
-                        ? `Backups lf sites rm kept: ${left
+                        ? `Backups lf apps rm kept: ${left
                             .slice(0, 3)
-                            .map((l) => l.site)
+                            .map((l) => l.app)
                             .join(", ")}${left.length > 3 ? ", …" : ""}. `
                         : ""
                     }Gone for good. lf prune --volumes`,
@@ -298,11 +298,11 @@ function pruneFlow(n: string, d: DiskUsage) {
     );
 }
 
-/** Containers of one site or compose project together: big projects fold into one summed row. */
+/** Containers of one app or compose project together: big projects fold into one summed row. */
 function ContainerRows({ n, list, total }: { n: string; list: ContainerStats[]; total: number }) {
   const groups = new Map<string, ContainerStats[]>();
   for (const x of list) {
-    const k = x.site || x.project || x.name;
+    const k = x.app || x.project || x.name;
     groups.set(k, [...(groups.get(k) ?? []), x]);
   }
   return (
@@ -316,7 +316,7 @@ function ContainerRows({ n, list, total }: { n: string; list: ContainerStats[]; 
         const running = xs.filter((x) => isUp(x.status));
         const sum = (f: (x: ContainerStats) => number) => running.reduce((a, x) => a + f(x), 0);
         const restarts = xs.reduce((a, x) => a + x.restarts, 0);
-        const site = xs[0].site;
+        const app = xs[0].app;
         return (
           <Fragment key={k}>
             <tr className="cursor-pointer hover:[&>td]:bg-hover" onClick={toggle}>
@@ -339,10 +339,10 @@ function ContainerRows({ n, list, total }: { n: string; list: ContainerStats[]; 
                 </Badge>
               </td>
               <td className={HIDE}>
-                {site ? (
+                {app ? (
                   <>
-                    <b>{site}</b>{" "}
-                    <GroupLink n={n} site={site}>
+                    <b>{app}</b>{" "}
+                    <GroupLink n={n} app={app}>
                       group
                     </GroupLink>
                   </>
@@ -375,10 +375,10 @@ function ContainerRow({ n, x, total, child }: { n: string; x: ContainerStats; to
         <div className="faint">{x.image}</div>
       </td>
       <td className={HIDE}>
-        {child ? null : x.site ? (
+        {child ? null : x.app ? (
           <>
-            <b>{x.site}</b>{" "}
-            <GroupLink n={n} site={x.site}>
+            <b>{x.app}</b>{" "}
+            <GroupLink n={n} app={x.app}>
               group
             </GroupLink>
           </>
@@ -421,7 +421,7 @@ function DiskCard({ n }: { n: string }) {
   const st = S.disk[n];
   const head = (acts: ReactNode) => (
     <CardHead>
-      Disk usage <Sub>images, volumes, build cache, sites and logs</Sub>
+      Disk usage <Sub>images, volumes, build cache, apps and logs</Sub>
       <Actions>{acts}</Actions>
     </CardHead>
   );
@@ -501,13 +501,13 @@ function DiskCard({ n }: { n: string }) {
           </Table>
         </>
       )}
-      {d.sites.length > 0 && (
+      {d.apps.length > 0 && (
         <>
           <H3>
-            Sites <span className="faint mono">{S.state.paths.sites}</span>
+            Apps <span className="faint mono">{S.state.paths.apps}</span>
           </H3>
-          <Table cols={[["Site"], ["Files", NUM], ["Releases", NUM]]}>
-            {d.sites.map((x) => (
+          <Table cols={[["App"], ["Files", NUM], ["Releases", NUM]]}>
+            {d.apps.map((x) => (
               <tr key={x.name}>
                 <td>{x.name}</td>
                 <td className={NUM}>{size(x.size)}</td>

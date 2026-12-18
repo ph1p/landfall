@@ -35,7 +35,7 @@ export function php(f: Files): Runtime | undefined {
     build: hasComposer ? "composer install --no-dev --optimize-autoloader --no-interaction" : undefined,
     start: "apache2-foreground",
     secret: laravel ? "APP_KEY" : undefined,
-    note: laravel ? "Laravel needs APP_KEY: lf deploy -e APP_KEY=$(php artisan key:generate --show) (once, it stays in the site's .env)" : undefined,
+    note: laravel ? "Laravel needs APP_KEY: lf deploy -e APP_KEY=$(php artisan key:generate --show) (once, it stays in the app's .env)" : undefined,
     ignore: [".git", "vendor", "node_modules"],
     dockerfile: (o) =>
       dockerfile([

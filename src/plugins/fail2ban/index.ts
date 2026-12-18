@@ -1,7 +1,7 @@
 // fail2ban: what it bans, and banning, unbanning and tuning its jails. A built-in plugin.
 import { definePlugin, type UiBlock } from "../../core/plugins/plugin-api";
 import { IP } from "../../core/server/system";
-import { isCidr } from "../../core/site/x-landfall";
+import { isCidr } from "../../core/app/x-landfall";
 import { BAN, CONFIG, type F2bStatus, JAIL, SETTINGS, TIME, UNBAN, duration, json, needRunning, noroot, status } from "./status";
 import { CDN, NO_IPV6, WEB_JAILS, WEB_OFF, WEB_ON, printWeb, webBlocks, webJailRemove, webStatus } from "./web";
 

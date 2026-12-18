@@ -25,7 +25,7 @@ A hook is a shell command or a list of them.
 ```
 
 - Local hooks (`prebuild`, `postbuild`, `predeploy`, `onfailure`) run with `sh` in the folder of `.landfall.json`.
-- Server hooks run with `sh -c` in the site's container, in its working directory.
+- Server hooks run with `sh -c` in the app's container, in its working directory.
   The command must exist in the image: `php`, `python`, `curl` and so on.
 - Server hooks get no input: their stdin is empty. A command that asks a question gets end of file, so pass its answer as a flag.
 - `lf deploy` keeps the `hooks` key when it updates `.landfall.json`.
@@ -84,7 +84,7 @@ landfall runs them with the project's package manager (from the lockfile): npm, 
 | `onfailure` | when the deploy fails at any step | this machine | a warning |
 | `prerollback` | before `lf rollback` switches | the running (old) release's container | the rollback stops |
 | `postrollback` | after `lf rollback` switched | the restored release's container | a warning |
-| `predestroy` | before `lf sites rm` removes anything | the running container | nothing is removed |
+| `predestroy` | before `lf apps rm` removes anything | the running container | nothing is removed |
 
 A `predeploy` hook can run `lf exposure check`. It stops the deploy when the upload would send secrets, agent settings or database dumps. See [Plugins](plugins.md#exposure).
 
@@ -118,20 +118,20 @@ group rollback "lf rollback" {
   prerollback .server [sub: "old release"] -> switch .server -> postrollback .server [sub: "restored release"]
 }
 
-group destroy "lf sites rm" {
+group destroy "lf apps rm" {
   predestroy .server -> delete "stop and delete" .server
 }
 ```
 
 ## Where server hooks run
 
-`release`, `verify`, `postdeploy`, `prerollback`, `postrollback` and `predestroy` run in the site's container on the server.
-That is the service serving the site's domains, else the one landfall builds.
+`release`, `verify`, `postdeploy`, `prerollback`, `postrollback` and `predestroy` run in the app's container on the server.
+That is the service serving the app's domains, else the one landfall builds.
 Shell commands need their programs in that container's image.
 npm script hooks need the scripts and the package manager, as an app image built from the project has.
 Lacking the package manager, landfall uses `npm`.
 
-A Compose site with several services can name one.
+A Compose app with several services can name one.
 Each file names the service of its own hooks: `hookService` in `.landfall.json`, `landfall.service` in `package.json`.
 
 ```json
@@ -161,7 +161,7 @@ Shell commands from `.landfall.json` can also run on the server, with the tools 
 `release` runs once in a one-off container of the new release (`docker compose run --rm`), however many replicas the service has.
 Traefik never routes to it. Its dependencies, like a database, start first.
 
-Each release keeps its server hooks in the site's `site.json`, so `lf rollback` and `lf sites rm` run them from any folder.
+Each release keeps its server hooks in the app's `app.json`, so `lf rollback` and `lf apps rm` run them from any folder.
 
 ## On a group of servers
 
@@ -193,7 +193,7 @@ Every hook gets these:
 |---|---|
 | `LANDFALL_HOOK` | the hook's name |
 | `LANDFALL_DEPLOYMENT_ID` | the run's id, as `lf history` shows it |
-| `LANDFALL_PROJECT` | the site's name |
+| `LANDFALL_PROJECT` | the app's name |
 | `LANDFALL_SERVER` | the server's name (hooks on this machine, and server hooks in a group deploy) |
 | `LANDFALL_RELEASE` | the release id (server hooks) |
 | `LANDFALL_VERSION` | the git commit; without one, server hooks get the release id |
@@ -224,7 +224,7 @@ The output and the journal (`lf history`) name skipped hooks.
 - Broken hooks show their error there, before the deploy fails on them.
 - Each hook has a box in the dialog. Untick one to skip it this once (`--skip-hook <name>`).
 - Redeploy, Roll back, Switch to this and Delete offer the same boxes for the hooks they would run.
-- A site's details show the live release's hooks; each release row names its hooks.
+- An app's details show the live release's hooks; each release row names its hooks.
 
 ## Output and failures
 
@@ -242,7 +242,7 @@ LANDFALL_HOOK_TIMEOUT=3600 lf deploy
 
 The new release replaces the old one in place; no second copy runs.
 
-- A failing `verify` brings the previous release back. A new site has none: it stays, and `lf undo` removes it.
+- A failing `verify` brings the previous release back. A new app has none: it stays, and `lf undo` removes it.
 - `release` runs while the old release still serves traffic, and a failing `verify` does not undo it.
   Write migrations the previous release can run with: add columns before the code uses them, drop them a release later.
 

@@ -39,10 +39,10 @@ export function SectionButtons({ n, nav }: { n: string; nav?: boolean }) {
   const o = S.overview[n]?.data;
   const tunnels = openTunnels(n).length;
   const badge: Record<string, ReactNode> = {
-    sites: o ? (
+    apps: o ? (
       <>
         {" "}
-        <Badge>{o.sites.length}</Badge>
+        <Badge>{o.apps.length}</Badge>
       </>
     ) : null,
     tunnels: tunnels ? (
@@ -172,7 +172,7 @@ const iconOf = (t: Tab): LucideIcon => {
   return PLUGIN_ICON[icon as PanelIcon] ?? Puzzle;
 };
 const ICON: Record<CoreTab, LucideIcon> = {
-  sites: Globe,
+  apps: Globe,
   tunnels: Cable,
   stats: Gauge,
   traffic: Activity,

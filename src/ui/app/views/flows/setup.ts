@@ -21,7 +21,7 @@ export function setupFlow(args: string[], base = args) {
     after: (j) => {
       if (j.info.code !== 0) return;
       // Synology and other systems without a package manager: nothing for setup to apply.
-      if (rep(j).refuse) return [{ label: "Back to the server", run: () => ((S.job = null), go(args[0], "sites")) }];
+      if (rep(j).refuse) return [{ label: "Back to the server", run: () => ((S.job = null), go(args[0], "apps")) }];
       if (rep(j).needsKey) {
         return [{ label: "Enter the password to install a key", run: () => passwordFor(args, base) }];
       }
@@ -58,7 +58,7 @@ export function setupWizard(base: string[]) {
         label: "Minimal: only Docker and landfall's folder",
         type: "check",
         value: base.includes("--minimal"),
-        hint: "No Traefik, deploy user, packages, firewall or ssh change. Sites serve no domain: reach them through a tunnel.",
+        hint: "No Traefik, deploy user, packages, firewall or ssh change. Apps serve no domain: reach them through a tunnel.",
       },
       {
         legend: "Traefik (reverse proxy, automatic HTTPS)",
@@ -74,7 +74,7 @@ export function setupWizard(base: string[]) {
               { value: "host", label: "Own Traefik on the host network (real client IPs, ufw guards 80/443)" },
               { value: "none", label: "No Traefik (add later with traefik setup)" },
             ],
-            hint: "If the server already runs a Traefik on 80/443, setup routes sites through it instead.",
+            hint: "If the server already runs a Traefik on 80/443, setup routes apps through it instead.",
           },
           {
             name: "email",

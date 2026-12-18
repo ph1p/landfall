@@ -2,7 +2,7 @@ import type { Server } from "../lib/config";
 import { closeMux, runScript, shq } from "./ssh";
 import { ROOT_HINT, rootLogin } from "./privilege";
 import { effectiveSsh } from "./sshconfig";
-import { JOURNAL, PRELUDE, ROOT, SITES, TRAEFIK_DIR } from "./templates";
+import { JOURNAL, PRELUDE, ROOT, APPS, TRAEFIK_DIR } from "./templates";
 import { fail } from "../lib/term";
 
 /** One change landfall made on the server: a line of the journal. */
@@ -59,10 +59,10 @@ export function parseJournal(text: string): Run[] {
 }
 
 const reEsc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const SUBJECT = new RegExp(`${reEsc(SITES)}/[A-Za-z0-9._-]+|${reEsc(TRAEFIK_DIR)}`, "g");
+const SUBJECT = new RegExp(`${reEsc(APPS)}/[A-Za-z0-9._-]+|${reEsc(TRAEFIK_DIR)}`, "g");
 
 /**
- * What an undo shell puts back: site folders, traefik, and files it restores by absolute path.
+ * What an undo shell puts back: app folders, traefik, and files it restores by absolute path.
  * Undos are full snapshots, so two steps on the same subject only undo newest first.
  */
 function subjects(undo: string): Set<string> {
@@ -94,7 +94,7 @@ export function removedUsers(steps: Step[]): string[] {
 }
 
 /**
- * Runs that stay although the user who made them goes: their sites would run on without an owner, nobody
+ * Runs that stay although the user who made them goes: their apps would run on without an owner, nobody
  * could undo them, and landfall could no longer log in.
  */
 export function stillNeeded(runs: Run[], steps: Step[]): { user: string; runs: Run[] }[] {

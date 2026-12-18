@@ -14,7 +14,7 @@ lf setup vps --host 203.0.113.7   # asks the root password once
 2. Installs packages (see [Packages by system](#packages-by-system)).
 3. Creates user `deploy` (docker group) and disables ssh password login. Root keeps key-only access.
 4. Writes `Host vps` to `~/.ssh/config` (created if needed). `ssh vps` now logs in as `deploy`.
-5. Starts Traefik, which gets Let's Encrypt certificates for every site.
+5. Starts Traefik, which gets Let's Encrypt certificates for every app.
 
 Setup shows its changes and asks once (`-y` skips this). It checks key login **before** turning off passwords, so a failed key can't lock you out.
 
@@ -57,7 +57,7 @@ Setup skips a step when:
 
 - Stopped Docker gets started. An existing Docker is never reinstalled.
 - A missing compose, or the old v1 `docker-compose`, is replaced with the newest release.
-- Existing sites are never touched.
+- Existing apps are never touched.
 - In a terminal, setup asks about each conflict (default no). `-y` never accepts a conflict; only `--force` does.
 
 Rerunning setup is safe. If root can no longer log in (you turned it off yourself), setup logs in as the first run's sudo user.
@@ -76,10 +76,10 @@ lf setup vps                     # later: full setup
 lf traefik setup -s vps          # later: only Traefik
 ```
 
-Without Traefik, sites get no domain and `lf deploy` asks for none. Use a tunnel:
+Without Traefik, apps get no domain and `lf deploy` asks for none. Use a tunnel:
 
 ```sh
-lf tunnel my-site                # site on a local port, over ssh
+lf tunnel my-app                # app on a local port, over ssh
 lf tunnel postgres --port 5432   # any container or Compose project
 ```
 
@@ -150,8 +150,8 @@ lines whose file is gone, and backs up to `~/.ssh/config.landfall-bak`.
 
 ```sh
 lf stats                 # CPU, memory, disks, network, top processes, per-container usage
-lf stats blog -w         # one site's containers, refreshed every 5s (--interval)
-lf disk                  # space by images, volumes, build cache, sites, container logs
+lf stats blog -w         # one app's containers, refreshed every 5s (--interval)
+lf disk                  # space by images, volumes, build cache, apps, container logs
 ```
 
 With [tenants](tenants.md), `stats` also shows each tenant's CPU and memory against its limits. A tenant sees only its own.
@@ -163,7 +163,7 @@ With [tenants](tenants.md), `stats` also shows each tenant's CPU and memory agai
 - unused images and build cache: `lf prune`, `lf prune --all`
 - volumes no container mounts: `lf prune --volumes --dry-run` (check the list before you delete)
 - container logs and the systemd journal: `lf prune --logs`, then `lf log-limit 10m`
-- a site with many releases: `lf release rm <site> --keep 2`
+- an app with many releases: `lf release rm <app> --keep 2`
 
 A disk over 85% full comes first, as a warning.
 
@@ -182,16 +182,16 @@ They use `sudo -n` when it works without a password.
 lf prune                 # remove unused images, build cache, unused networks (--all: unused tagged images too)
 lf prune --dry-run       # show what would go
 lf prune --logs          # also empty container logs; keep the systemd journal's newest 100M
-lf prune --volumes       # also volumes no site owns and removed sites' backups
+lf prune --volumes       # also volumes no app owns and removed apps' backups
 ```
 
 `prune` keeps containers, landfall's proxy network (even when empty), images any container uses (stopped too),
-images built for a site release (rollback runs them without rebuilding) and images a journal undo puts back.
+images built for an app release (rollback runs them without rebuilding) and images a journal undo puts back.
 
 `--logs` truncates live container logs and deletes rotated ones. It needs root, passwordless sudo or root's key login.
 
-`--volumes` deletes volumes no container mounts (stopped ones count), except an existing site's.
-`lf sites rm` keeps a site's volumes; they go here. The data is lost for good, so you type the server name (`-y` skips).
+`--volumes` deletes volumes no container mounts (stopped ones count), except an existing app's.
+`lf apps rm` keeps an app's volumes; they go here. The data is lost for good, so you type the server name (`-y` skips).
 
 ### Cloud providers
 
@@ -240,9 +240,9 @@ In the web UI:
 // what lf setup leaves under /opt/landfall
 opt "/opt/landfall" [caps: true, meta: "plain files"] {
   traefik/ || docker-compose.yml, dynamic/, letsencrypt/acme.json
-  sites/<site>/ || site.json, .env, volumes/, backups/
-  sites/<site>/releases/ || the newest 5 releases
-  sites/<site>/current || symlink to the live release
+  apps/<app>/ || app.json, .env, volumes/, backups/
+  apps/<app>/releases/ || the newest 5 releases
+  apps/<app>/current || symlink to the live release
   ---
   journal.log || every change and how to undo it
   landfall.json || newest landfall, upgrades done
@@ -254,7 +254,7 @@ opt "/opt/landfall" [caps: true, meta: "plain files"] {
 - `/opt/landfall/landfall.json` names the newest landfall that changed the server and the upgrades it has. `lf server info` shows it; `lf server upgrade` brings the server up to date ([Servers and landfall versions](updates.md#servers-and-landfall-versions)).
 - Packages: Docker, rsync, curl, ca-certificates; ufw, fail2ban, unattended-upgrades where they apply ([Packages by system](#packages-by-system)).
 - On apt, `apt-get clean` runs after each install.
-- A deploy keeps the newest 5 releases of a site (`--keep`), removes untagged images and trims the build cache.
+- A deploy keeps the newest 5 releases of an app (`--keep`), removes untagged images and trims the build cache.
 - File backups for `lf undo` are capped at 10 per file.
 - `lf prune` frees the rest.
 
@@ -331,4 +331,4 @@ A separate deploy user still helps: without a sudo password it can't install pac
 and `lf history` shows its actions under its name.
 
 To let someone deploy without that power, make them a [tenant](tenants.md) instead: a user with its own rootless
-Docker, sites and Traefik, limited to the domains you give it.
+Docker, apps and Traefik, limited to the domains you give it.

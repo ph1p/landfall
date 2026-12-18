@@ -1,8 +1,8 @@
 import { ACCESS_LOG_READ, parseAccessLog, parseProxyLog } from "./accesslog";
 import type { Server } from "../lib/config";
-import { currentRelease, SITE_LINES, readSiteLine, type SiteMeta } from "../site/meta";
-import { MATCH_SUFFIX, routerName } from "../site/traefik-labels";
-import { matchText, siteHosts, splitGroups } from "../site/routing";
+import { currentRelease, APP_LINES, readAppLine, type AppMeta } from "../app/meta";
+import { MATCH_SUFFIX, routerName } from "../app/traefik-labels";
+import { matchText, appHosts, splitGroups } from "../app/routing";
 import { runScript, shq } from "../ssh/ssh";
 import { F2B_WEB_JAIL, PROXY_FILE, PROXY_PRELUDE } from "../ssh/templates";
 import { fail } from "../lib/term";
@@ -36,7 +36,7 @@ function bucket(ms) { return ms < 1 ? 0 : int(log(ms) / L2 * 4) + 1 }`;
 const AWK_COMMON = String.raw`/^[0-9a-fA-F.:]+ - [^ ]+ \[[^]]+\] "/ { common++ }`;
 
 /** The access log format from a script's `N <json lines> <common lines>` line. */
-const logFormat = (f: string[]): SiteServiceTraffic["format"] => (Number(f[1]) ? "json" : Number(f[2]) ? "common" : "none");
+const logFormat = (f: string[]): AppServiceTraffic["format"] => (Number(f[1]) ? "json" : Number(f[2]) ? "common" : "none");
 
 /**
  * Traefik's JSON access log, aggregated on the server: only counts cross ssh, never a line per request.
@@ -51,7 +51,7 @@ ${PROXY_PRELUDE}
 # No sudo here, it runs on every refresh: the log's size only when this login can read it (root).
 S=""
 ${ACCESS_LOG_READ}
-${SITE_LINES}
+${APP_LINES}
 T=$(printf '\t')
 docker logs --since ${secs}s "$P" 2>&1 | LC_ALL=C awk -v B=${bucketLen(secs)} '
 ${AWK_JSON}
@@ -97,24 +97,24 @@ function buckets(secs: number, now: Date): string[] {
   return out;
 }
 
-/** Which site answers a host: exact domains first, then wildcard ones (`*.example.com`). */
-function siteOf(sites: Map<string, string>, host: string): string | undefined {
-  return sites.get(host) ?? sites.get(`*.${host.slice(host.indexOf(".") + 1)}`);
+/** Which app answers a host: exact domains first, then wildcard ones (`*.example.com`). */
+function appOf(apps: Map<string, string>, host: string): string | undefined {
+  return apps.get(host) ?? apps.get(`*.${host.slice(host.indexOf(".") + 1)}`);
 }
 
-/** Each site domain (lowercase) and the site that answers it, from the SITE_LINES output. */
-export function hostSites(out: string): Map<string, string> {
-  const sites = new Map<string, string>();
+/** Each app domain (lowercase) and the app that answers it, from the APP_LINES output. */
+export function hostApps(out: string): Map<string, string> {
+  const apps = new Map<string, string>();
   for (const line of out.split("\n")) {
-    const meta = readSiteLine(line);
-    if (meta) for (const d of siteHosts(meta)) sites.set(d.toLowerCase(), meta.name);
+    const meta = readAppLine(line);
+    if (meta) for (const d of appHosts(meta)) apps.set(d.toLowerCase(), meta.name);
   }
-  return sites;
+  return apps;
 }
 
 export function parseTraffic(out: string, secs: number, now = new Date()): Traffic {
   const keys = buckets(secs, now);
-  const sites = hostSites(out);
+  const apps = hostApps(out);
   const hosts = new Map<
     string,
     Omit<HostTraffic, keyof Summary | "series"> & { codes: Record<string, number>; bytes: number; series: Map<string, Record<StatusClass, number>> }
@@ -126,7 +126,7 @@ export function parseTraffic(out: string, secs: number, now = new Date()): Traff
         h,
         (x = {
           host: h,
-          ...(siteOf(sites, h) && { site: siteOf(sites, h) }),
+          ...(appOf(apps, h) && { app: appOf(apps, h) }),
           codes: {},
           bytes: 0,
           hist: {},
@@ -149,7 +149,7 @@ export function parseTraffic(out: string, secs: number, now = new Date()): Traff
     accessLog: parseAccessLog(out),
     log: parseProxyLog(out),
     total: mergeHosts([], keys),
-    sites: [],
+    apps: [],
     hosts: [],
   };
   for (const line of out.split("\n")) {
@@ -183,14 +183,14 @@ export function parseTraffic(out: string, secs: number, now = new Date()): Traff
     .map((x) => ({ ...x, ...summarize(x.codes, x.hist), series: keys.map((at) => ({ at, ...(x.series.get(at) ?? zero()) })) }))
     .sort((a, b) => b.requests - a.requests);
   t.total = mergeHosts(t.hosts, keys);
-  const bySite = Map.groupBy(
-    t.hosts.filter((h) => h.site),
-    (h) => h.site!,
+  const byApp = Map.groupBy(
+    t.hosts.filter((h) => h.app),
+    (h) => h.app!,
   );
-  t.sites = [...bySite]
-    .map(([site, hs]) => {
+  t.apps = [...byApp]
+    .map(([app, hs]) => {
       const { paths, ips, errors, series, ...sum } = mergeHosts(hs, keys);
-      return { site, hosts: hs.map((h) => h.host), ...sum };
+      return { app, hosts: hs.map((h) => h.host), ...sum };
     })
     .sort((a, b) => b.requests - a.requests);
   return t;
@@ -208,18 +208,18 @@ export interface ServiceTraffic extends Omit<Summary, "bytes"> {
   matched: number;
 }
 
-export interface SiteServiceTraffic {
+export interface AppServiceTraffic {
   proxy: boolean;
   format: Traffic["format"];
   services: ServiceTraffic[];
 }
 
-/** Per Traefik service of one site (their names start with "<site>_"): status codes, a latency histogram, requests through a -match router. */
-export const SERVICE_TRAFFIC = (site: string, secs: number) => String.raw`
+/** Per Traefik service of one app (their names start with "<app>_"): status codes, a latency histogram, requests through a -match router. */
+export const SERVICE_TRAFFIC = (app: string, secs: number) => String.raw`
 ${PROXY_PRELUDE}
-docker logs --since ${secs}s "$P" 2>&1 | LC_ALL=C awk -v pre=${shq(`${site}_`)} '
+docker logs --since ${secs}s "$P" 2>&1 | LC_ALL=C awk -v pre=${shq(`${app}_`)} '
 ${AWK_JSON}
-# A plain substring test skips lines of other sites before any regex runs.
+# A plain substring test skips lines of other apps before any regex runs.
 index($0, "\"ServiceName\":\"" pre) {
   # str() sets v: keep the service in its own variable.
   name = str("ServiceName"); sub(/@.*/, "", name)
@@ -239,8 +239,8 @@ END {
 exit 0
 `;
 
-export function parseServiceTraffic(out: string): SiteServiceTraffic {
-  const r: SiteServiceTraffic = { proxy: true, format: "none", services: [] };
+export function parseServiceTraffic(out: string): AppServiceTraffic {
+  const r: AppServiceTraffic = { proxy: true, format: "none", services: [] };
   const by = new Map<string, { codes: Record<string, number>; hist: Record<string, number>; matched: number }>();
   const svc = (name: string) => by.get(name) ?? (by.set(name, { codes: {}, hist: {}, matched: 0 }), by.get(name)!);
   for (const line of out.split("\n")) {
@@ -255,9 +255,9 @@ export function parseServiceTraffic(out: string): SiteServiceTraffic {
   return r;
 }
 
-/** lf weight --stats: what each Traefik service of a site served, from the access log. */
-export async function serviceTraffic(s: Server, site: string, secs: number): Promise<SiteServiceTraffic> {
-  const { stdout } = await runScript(s, SERVICE_TRAFFIC(site, secs), { capture: true });
+/** lf weight --stats: what each Traefik service of an app served, from the access log. */
+export async function serviceTraffic(s: Server, app: string, secs: number): Promise<AppServiceTraffic> {
+  const { stdout } = await runScript(s, SERVICE_TRAFFIC(app, secs), { capture: true });
   return parseServiceTraffic(stdout);
 }
 
@@ -276,8 +276,8 @@ export interface SplitStat {
   p95: number;
 }
 
-/** The split members of a site's live release, each with its requests from the access log. */
-export function splitStats(meta: SiteMeta, t: SiteServiceTraffic): SplitStat[] {
+/** The split members of an app's live release, each with its requests from the access log. */
+export function splitStats(meta: AppMeta, t: AppServiceTraffic): SplitStat[] {
   const by = new Map(t.services.map((x) => [x.name, x]));
   return splitGroups(meta, currentRelease(meta)?.services ?? []).flatMap((g) =>
     g.members.map(({ service: s, weight }) => {

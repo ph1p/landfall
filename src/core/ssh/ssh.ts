@@ -8,8 +8,8 @@ import { bytes } from "../lib/format";
 import type { Entry } from "../deploy/ignore";
 import { LATEST_MIGRATION } from "./migrations";
 import { shq } from "../lib/quote";
-import { remotePath, tenantEnv } from "./paths";
-import { ROOT } from "./templates";
+import { paths, remotePath, tenantEnv } from "./paths";
+import { OLD_APPS, ROOT } from "./templates";
 import { c, childOut, CliError, fail, REPORT } from "../lib/term";
 import { updateCommand, VERSION } from "../lib/version";
 
@@ -288,6 +288,8 @@ export interface ScriptOpts {
   codes?: number[];
   /** Never prompt for a password, give up after 10s without a connection: for reads that are only a side note. */
   batch?: boolean;
+  /** Runs on a server whose apps still sit in the layout of landfall before 1.0 (setup, its probes, lf server upgrade). */
+  oldLayout?: boolean;
 }
 
 /**
@@ -325,6 +327,10 @@ async function shared<T>(s: Server, run: () => Promise<T>): Promise<T> {
 // polling web UI never lets happen. So a script first compares its groups with the user's, before it changes anything.
 const STALE = "landfall:stale";
 const STALE_CODE = 213;
+/** Exit code of OLD_LAYOUT: the server keeps its apps where landfall before 1.0 did. */
+const OLD_LAYOUT_CODE = 214;
+/** A server still in the old layout would get a second copy of each app it deploys: refuse until lf server upgrade. */
+const OLD_LAYOUT = `if [ -d ${OLD_APPS} ] && [ ! -L ${OLD_APPS} ]; then exit ${OLD_LAYOUT_CODE}; fi`;
 /**
  * bash -s reads the script from stdin as it runs, so a command in it that reads stdin (ssh, docker exec, read)
  * would eat the rest of the script. One { } group is parsed whole before it runs, and its stdin is /dev/null.
@@ -359,7 +365,10 @@ export async function runScript(s: Server, script: string, o: ScriptOpts = {}): 
     shared(s, () =>
       spawnP("ssh", [...sshArgs(s, { batch: o.batch }), o.sudo && !sudoPassword ? "sudo -n bash -s" : "bash -s"], {
         input: withSudo(
-          stdinSafe(`${check}\n${waitFor ? `echo ${STARTED} >&2\n` : ""}${remotePath(s, script)}`, `set -euo pipefail\n${remoteEnv(s)}\n${header}`),
+          stdinSafe(
+            `${check}\n${waitFor ? `echo ${STARTED} >&2\n` : ""}${remotePath(s, o.oldLayout ? script : `${OLD_LAYOUT}\n${script}`)}`,
+            `set -euo pipefail\n${remoteEnv(s)}\n${header}`,
+          ),
           o.sudo,
         ),
         capture: o.capture,
@@ -377,6 +386,10 @@ export async function runScript(s: Server, script: string, o: ScriptOpts = {}): 
   // Quiet runs capture stderr: pass the script's report lines on all the same. A waited-for run showed them already.
   const lines = waitFor ? [] : res.stderr.trim().split("\n");
   for (const l of lines) if (l.startsWith(REPORT)) process.stderr.write(l + "\n");
+  if (res.code === OLD_LAYOUT_CODE && !o.oldLayout && !o.codes?.includes(res.code))
+    fail(
+      `${s.host} keeps its apps in ${paths(s).root}/sites, as landfall before 1.0 did: ${s.tenant ? "ask its admin to run" : "run"} \`lf server upgrade\` first`,
+    );
   if (res.code !== 0 && !o.codes?.includes(res.code)) {
     const why = lines.filter((l) => !l.startsWith(REPORT)).at(-1);
     fail(`remote command failed on ${s.host} (exit ${res.code})${why ? `: ${why}` : ""}`);
