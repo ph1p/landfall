@@ -9,6 +9,7 @@ import type { Entry } from "../deploy/ignore";
 import { LATEST_MIGRATION } from "./migrations";
 import { shq } from "../lib/quote";
 import { paths, remotePath, tenantEnv } from "./paths";
+import { effectiveSsh } from "./sshconfig";
 import { OLD_APPS, ROOT } from "./templates";
 import { c, childOut, CliError, fail, REPORT } from "../lib/term";
 import { updateCommand, VERSION } from "../lib/version";
@@ -244,12 +245,34 @@ export const journal = {
 };
 
 let sudoPassword: string | undefined;
+/** Passwords for one machine each, by sudoKey: what `lf ui` was given per server. They win over the run's own. */
+const sudoByLogin = new Map<string, string>();
+/**
+ * One machine, whatever the user: the password given for a server also serves its admin login (`admin`), which is
+ * the one that sudoes when the deploy login may not. A root login needs none; the shim leaves root alone.
+ */
+function sudoKey(s: Server) {
+  // As ssh resolves it: an alias, the address and the root login for one machine share the password.
+  const e = effectiveSsh(s);
+  return `${e.hostname}:${e.port}`;
+}
 /**
  * The login's sudo password for this run (-K, $LANDFALL_SUDO_PASSWORD). It stays in memory: never stored,
  * never in argv; each script gets it on ssh's stdin and hands it to sudo through an askpass helper.
  */
 export const setSudoPassword = (pw: string | undefined) => void (sudoPassword = pw || undefined);
-export const hasSudoPassword = () => !!sudoPassword;
+/** One server's sudo password, for as long as this process runs (`lf ui`); undefined forgets it. */
+export function setServerSudoPassword(s: Server, pw: string | undefined) {
+  if (pw) sudoByLogin.set(sudoKey(s), pw);
+  else sudoByLogin.delete(sudoKey(s));
+}
+/** Where the password a script on `s` gets comes from: given for this server, the run's own, or none. */
+export const sudoSource = (s: Server): "server" | "run" | undefined => (serverSudoPassword(s) ? "server" : sudoPassword ? "run" : undefined);
+/** The password given for this server alone, not the run's. */
+export const serverSudoPassword = (s: Server) => (sudoByLogin.size ? sudoByLogin.get(sudoKey(s)) : undefined);
+/** The password scripts on `s` get: its own, else the run's (no server: the run's). */
+export const givenSudoPassword = (s: Server | undefined) => (s && serverSudoPassword(s)) || sudoPassword;
+export const hasSudoPassword = (s: Server) => !!givenSudoPassword(s);
 
 /**
  * Shell that makes `sudo` and `sudo -n` answer with the password: a function in front of sudo whose askpass helper
@@ -273,9 +296,9 @@ export const sudoShim = (pw: string) =>
   ].join("\n");
 
 /** The script with the sudo shim in front; run as root (o.sudo) it becomes a heredoc fed to sudo bash. */
-function withSudo(input: string, asRoot?: boolean): string {
-  if (!sudoPassword) return input;
-  const shim = `set -euo pipefail\n${sudoShim(sudoPassword)}\n`;
+function withSudo(input: string, pw: string | undefined, asRoot?: boolean): string {
+  if (!pw) return input;
+  const shim = `set -euo pipefail\n${sudoShim(pw)}\n`;
   return asRoot ? `${shim}sudo bash -s <<'__LANDFALL_SUDO__'\n${input}__LANDFALL_SUDO__\n` : shim + input;
 }
 
@@ -361,14 +384,16 @@ export async function runScript(s: Server, script: string, o: ScriptOpts = {}): 
     .map(([k, v]) => `${k}=${shq(typeof v === "boolean" ? (v ? 1 : 0) : v!)}`)
     .join("\n");
   const waitFor = o.capture && process.stderr.isTTY && !quiet ? s.host : undefined;
+  const pw = givenSudoPassword(s);
   const attempt = (check: string) =>
     shared(s, () =>
-      spawnP("ssh", [...sshArgs(s, { batch: o.batch }), o.sudo && !sudoPassword ? "sudo -n bash -s" : "bash -s"], {
+      spawnP("ssh", [...sshArgs(s, { batch: o.batch }), o.sudo && !pw ? "sudo -n bash -s" : "bash -s"], {
         input: withSudo(
           stdinSafe(
             `${check}\n${waitFor ? `echo ${STARTED} >&2\n` : ""}${remotePath(s, o.oldLayout ? script : `${OLD_LAYOUT}\n${script}`)}`,
             `set -euo pipefail\n${remoteEnv(s)}\n${header}`,
           ),
+          pw,
           o.sudo,
         ),
         capture: o.capture,

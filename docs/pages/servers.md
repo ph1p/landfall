@@ -316,6 +316,9 @@ LANDFALL_SUDO_PASSWORD=… lf reboot -s vps -y   # without a terminal
 ```
 
 - A terminal prompts by itself when root work has no other way. The web UI offers **Give the sudo password** and reruns.
+- With an admin login (`admin` in the server's config), root work goes through it, and the password is the admin's.
+  An admin login counts only if it may sudo: without a password, or with the one given.
+- The password belongs to the machine: it serves the server's login and its admin login alike.
 - It stays in memory for that command, never in config, journal or log.
 - It travels in the script on ssh's stdin, never in a command line. An askpass helper (no secret, removed at the end) hands it to `sudo`.
 

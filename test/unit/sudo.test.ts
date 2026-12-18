@@ -6,22 +6,25 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 const scripts: string[] = [];
 let answer = "";
+/** rootVia's answer for one ssh user, where it differs from `answer`; a user listed here also logs in by key. */
+const byUser: Record<string, string> = {};
 vi.mock("../../src/core/ssh/ssh", async (orig) => ({
   ...(await orig<typeof import("../../src/core/ssh/ssh")>()),
-  canLogin: vi.fn(async () => false),
-  runScript: vi.fn(async (_s: unknown, script: string) => (scripts.push(script), { code: 0, stdout: answer, stderr: "" })),
+  canLogin: vi.fn(async (s: { user?: string }) => !!s.user && s.user in byUser),
+  runScript: vi.fn(async (s: { user?: string }, script: string) => (scripts.push(script), { code: 0, stdout: byUser[s.user ?? ""] ?? answer, stderr: "" })),
 }));
 
 const dir = fs.mkdtempSync(join(tmpdir(), "lf-sudo-"));
 process.env.LANDFALL_CONFIG_DIR = dir;
 process.env.LANDFALL_SSH_CONFIG = join(dir, "ssh");
-const { setSudoPassword, sudoShim } = await import("../../src/core/ssh/ssh");
+const { setServerSudoPassword, setSudoPassword, sudoShim } = await import("../../src/core/ssh/ssh");
 const { adminLogin, ensureTools, rootVia } = await import("../../src/core/ssh/privilege");
 const { PRELUDE } = await import("../../src/core/ssh/templates");
 
 afterEach(() => {
   setSudoPassword(undefined);
   scripts.length = 0;
+  for (const k of Object.keys(byUser)) delete byUser[k];
 });
 
 /** Runs the shim, then `body`, with a fake sudo that prints what the askpass helper says and the args it got. */
@@ -98,6 +101,21 @@ describe("sudo password", () => {
     })();
     expect(r).toContain("installing jq needs root");
     expect(r).toContain("apk add jq");
+  });
+
+  test("an admin login whose sudo wants a password is no root login: adminLogin asks for its password", async () => {
+    // ops logs in by key, but may sudo only with a password: running root work through it would fail at sudo.
+    byUser.ops = "";
+    const s = { host: "gw", user: "deploy", admin: "ops" };
+    await expect(adminLogin(s, "hardening")).rejects.toThrow(/ops is not root and may not sudo without a password/);
+    // With the password for this machine, ops sudoes: the root work runs through it.
+    byUser.ops = "sudo";
+    setServerSudoPassword(s, "pw");
+    try {
+      expect(await adminLogin(s, "hardening")).toEqual({ ...s, user: "ops" });
+    } finally {
+      setServerSudoPassword(s, undefined);
+    }
   });
 
   test("adminLogin keeps the login when sudo works", async () => {

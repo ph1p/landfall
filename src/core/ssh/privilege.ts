@@ -1,16 +1,17 @@
 import type { Server } from "../lib/config";
 import { shq } from "../lib/quote";
-import { canLogin, hasSudoPassword, noRoot, runScript, setSudoPassword } from "./ssh";
+import { canLogin, hasSudoPassword, noRoot, runScript, serverSudoPassword, setServerSudoPassword, setSudoPassword } from "./ssh";
 import { effectiveSsh, sameMachineLogins } from "./sshconfig";
 import { PRELUDE } from "./templates";
 import { askSecret, c, fail, info, interactive } from "../lib/term";
 
 /**
  * The first key login that works for root work and is not the login s already is: the alias s.rootAlias names,
- * root, the sudo admin, then other ~/.ssh/config aliases for the same machine (root first).
+ * root, the sudo admin, then other ~/.ssh/config aliases for the same machine (root first). A login counts only
+ * if it is root or may sudo: without a password, or with the one given for this machine.
  */
 export function rootLogin(s: Server, o: { fresh?: boolean } = {}): Promise<Server | undefined> {
-  const key = JSON.stringify([s.host, s.port, s.user, s.admin, s.key, s.rootAlias]);
+  const key = JSON.stringify([s.host, s.port, s.user, s.admin, s.key, s.rootAlias, hasSudoPassword(s)]);
   const hit = tried.get(key);
   if (hit && !o.fresh && Date.now() - hit.at < TRIED_TTL) return hit.login;
   const login = tryRoot(s).catch((e) => (tried.delete(key), Promise.reject(e)));
@@ -25,14 +26,22 @@ const tried = new Map<string, { at: number; login: Promise<Server | undefined> }
 async function tryRoot(s: Server): Promise<Server | undefined> {
   // Another alias brings its own user, port and key from ~/.ssh/config.
   const via = (alias: string): Server => ({ ...s, host: alias, user: undefined, port: undefined, key: undefined });
-  if (s.rootAlias && (await canLogin(via(s.rootAlias)))) return via(s.rootAlias);
+  // A key that logs in is not enough: an admin whose sudo wants a password would fail at the first sudo.
+  const rootWork = async (l: Server) => (await canLogin(l)) && ["root", "sudo"].includes(await rootVia(l));
+  if (s.rootAlias && (await rootWork(via(s.rootAlias)))) return via(s.rootAlias);
   const me = effectiveSsh(s).user;
   for (const user of ["root", s.admin]) {
-    if (user && user !== me && (await canLogin({ ...s, user }))) return { ...s, user };
+    if (user && user !== me && (await rootWork({ ...s, user }))) return { ...s, user };
   }
   for (const { alias } of sameMachineLogins(s)) {
-    if (alias !== s.rootAlias && (await canLogin(via(alias)))) return via(alias);
+    if (alias !== s.rootAlias && (await rootWork(via(alias)))) return via(alias);
   }
+}
+
+/** The server's admin login (`admin`), when it is another user than s's own and its key logs in. */
+async function sudoAdmin(s: Server): Promise<Server | undefined> {
+  const admin: Server = { ...s, user: s.admin };
+  return s.admin && s.admin !== effectiveSsh(s).user && (await canLogin(admin)) ? admin : undefined;
 }
 
 /** Where to point landfall at a login that has root, for error messages. */
@@ -71,13 +80,42 @@ export async function adminLogin(s: Server, what: string): Promise<Server> {
       fail(
         `${what} needs root: ${me} is not root and ${s.host} has no sudo; add a Host for root in ~/.ssh/config, or name one with lf server config --root-login <ssh-alias>`,
       );
+    // The admin login sudoes for s: its password is the one to ask for, not that of s's own login.
+    const admin = await sudoAdmin(s);
+    if (admin) {
+      await askSudo(admin, what, `no root key login works either; ${ROOT_HINT}`);
+      return (sudoNote(what, admin), admin);
+    }
     await askSudo(s, what, `no root key login works either; ${ROOT_HINT}`);
   }
-  return (sudoNote(what, me), s);
+  return (sudoNote(what, s), s);
+}
+
+/**
+ * The login on s that sudoes with the password given for s: s's own, else its admin login. Undefined when
+ * neither does (a wrong password, or no sudo for them), and for a root login, which needs none.
+ */
+export async function sudoWith(s: Server): Promise<string | undefined> {
+  if ((await rootVia(s)) === "sudo") return effectiveSsh(s).user;
+  const admin = await sudoAdmin(s);
+  if (admin && (await rootVia(admin)) === "sudo") return effectiveSsh(admin).user;
+}
+
+/**
+ * Keep pw as s's own sudo password (`lf ui`, until it stops) if sudo takes it: the login that sudoes with it, else
+ * undefined, and the password s had before stays.
+ */
+export async function keepSudoPassword(s: Server, pw: string): Promise<string | undefined> {
+  const before = serverSudoPassword(s);
+  setServerSudoPassword(s, pw);
+  const user = await sudoWith(s).catch(() => undefined);
+  if (!user) setServerSudoPassword(s, before);
+  return user;
 }
 
 /** Says, before it runs, that `what` gets root through sudo. */
-export const sudoNote = (what: string, me: string) => info(c.dim(`${what} runs as root: sudo as ${me}${hasSudoPassword() ? " with the password given" : ""}`));
+export const sudoNote = (what: string, s: Server) =>
+  info(c.dim(`${what} runs as root: sudo as ${effectiveSsh(s).user}${hasSudoPassword(s) ? " with the password given" : ""}`));
 
 /**
  * For a login that may not sudo without a password: ask once for its sudo password and check it.
@@ -86,8 +124,8 @@ export const sudoNote = (what: string, me: string) => info(c.dim(`${what} runs a
 export async function askSudo(s: Server, what: string, how = ROOT_HINT) {
   noRoot(s, what);
   const me = effectiveSsh(s).user;
-  if (hasSudoPassword() || !interactive())
-    fail(`${what} needs root: ${me} is not root and may not sudo${hasSudoPassword() ? " with the password given" : " without a password"}; ${how}`);
+  if (hasSudoPassword(s) || !interactive())
+    fail(`${what} needs root: ${me} is not root and may not sudo${hasSudoPassword(s) ? " with the password given" : " without a password"}; ${how}`);
   setSudoPassword(await askSecret(`${what} needs root. sudo password for ${me}@${s.host} (kept for this run only):`));
   if ((await rootVia(s)) === "sudo") return;
   setSudoPassword(undefined);

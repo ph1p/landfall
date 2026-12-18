@@ -202,7 +202,7 @@ dashboard unless given as flags.`,
     // Setup changes the system, so it needs root. Without it: ask for the sudo password, or stop before any change.
     if (probe.values.sudo !== "1")
       await askSudo(login, "setup", "log in as root or a sudo user (-u <user>), or give the sudo password with -K or $LANDFALL_SUDO_PASSWORD");
-    if (eff.user !== "root") sudoNote("setup", eff.user);
+    if (eff.user !== "root") sudoNote("setup", login);
     const apply = await decide(checks, o.force);
     const firstTraefik = ownTraefik && traefik.status === "todo" && interactive();
     let domain = o.domain ? checkDomain(o.domain) : existing && mainDomain(existing);
