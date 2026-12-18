@@ -158,6 +158,14 @@ export function TraefikView({ n }: { n: string }) {
         ),
     });
   const dash = o?.dashboard ?? { hosts: x.traefik.dashboard ? [x.traefik.dashboard] : [], tunnel: false };
+  const removeDashboard = () =>
+    confirmDlg({
+      title: `Take the Traefik dashboard off ${dash.hosts.join(", ")}?`,
+      text: "The domain stops serving the dashboard and its login goes. The dashboard stays reachable through the SSH tunnel only: it answers the server itself, never the internet, and lf edge reads Traefik through it.\nRuns lf traefik setup --dashboard off, which reconfigures landfall's Traefik. Put on a domain brings it back, with a new password unless you give one.",
+      ok: "Remove from domain",
+      danger: true,
+      onOk: () => run(["traefik", "setup", ...sv(n), "--dashboard", "off"], reload),
+    });
   const dashArgv = ["traefik", "dashboard", ...sv(n)];
   return (
     <>
@@ -168,6 +176,11 @@ export function TraefikView({ n }: { n: string }) {
             {!foreign && (
               <Btn cls="sm" on={dashboard}>
                 {dash.hosts.length ? "Domain & login" : "Put on a domain"}
+              </Btn>
+            )}
+            {!foreign && x.traefik.dashboard && (
+              <Btn cls="sm" title="lf traefik setup --dashboard off: the domain stops serving it; the SSH tunnel stays" on={removeDashboard}>
+                Remove from domain
               </Btn>
             )}
           </Actions>

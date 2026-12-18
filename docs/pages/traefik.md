@@ -83,6 +83,8 @@ lf redirect rm old.example.com                             # asks first; lf undo
   - `lf traefik setup` keeps the password. `lf tenant off` removes it.
 - `--dashboard <domain>` also serves it on a domain behind a login.
 - The password is generated and printed once. `--dashboard-password` sets your own, `--dashboard-user` the user (default `admin`).
+- `--dashboard off` takes it off its domain and drops the login. The tunnel stays: it answers the server only, and `lf edge` reads Traefik through it.
+- In `lf ui`: a server's Traefik page, Dashboard → **Remove from domain**.
 
 With your own Traefik, `lf traefik dashboard` tunnels to the entrypoint of the router serving the dashboard on a domain, and sends that domain (TLS name and Host), so its login applies. Without such a router, `--port 8080` tunnels to its API port (api.insecure).
 

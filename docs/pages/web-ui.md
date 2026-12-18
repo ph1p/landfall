@@ -57,7 +57,7 @@ lf -> browser: "output, live" [dashed]
 | System      | `lf system`, `lf security` (a button per fix; Harden… picks the `lf harden` parts), `services`, `keys`, `swap`, `hostname`, `timezone`, `log-limit` |
 | Plugins     | one per plugin with a section, e.g. *Analytics* (`lf analytics`, `analytics enable`/`disable`/`funnel`, under Monitoring), *fail2ban* (`lf fail2ban`, `fail2ban ban`/`unban`/`config`), *Trivy* (`lf trivy`, `trivy images`/`files`/`rm`). See [Plugins](plugins.md) |
 | History     | `lf history`, `lf undo` |
-| Settings    | `lf server add -u` (Change login, under SSH), `lf server config` (`--cloud`: Change next to provider, or the provider in the header; `--private-ip`: Change next to private address), `server domain`, `traefik setup` (Settings…, Dashboard…), `traefik dashboard`, `lf registries`, `registry login`/`logout` |
+| Settings    | `lf server add -u` (Change login, under SSH), `lf server config` (`--cloud`: Change next to provider, or the provider in the header; `--private-ip`: Change next to private address), `server domain`, `traefik setup` (Settings…, Dashboard…, Remove from domain), `traefik dashboard`, `lf registries`, `registry login`/`logout` |
 
 ## Servers and deploys
 
