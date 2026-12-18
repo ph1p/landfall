@@ -3,11 +3,20 @@
 See how your apps are used and whether they answer. Traffic comes from Traefik's access log on the server. Checks run from your machine.
 
 ```sh
-lf traffic                          # last 24h per app: requests, 4xx/5xx, median and 95% response time, bytes sent
-lf traffic blog --since 1h          # one app (or a host): requests per minute, busiest paths, failing requests, clients
-lf certs                            # each domain's certificate (apps and server redirects): days left, issuer, why getting one failed
-lf check                            # request every app over HTTPS from this machine; exits 1 when one fails
-lf check example.com --resolve 198.51.100.4   # one domain, against an address before DNS points there
+# last 24h per app: requests, 4xx/5xx, median and 95% response time, bytes sent
+lf traffic
+
+# one app (or a host): requests per minute, busiest paths, failing requests, clients
+lf traffic blog --since 1h
+
+# each domain's certificate (apps and server redirects): days left, issuer, why getting one failed
+lf certs
+
+# request every app over HTTPS from this machine; exits 1 when one fails
+lf check
+
+# one domain, against an address before DNS points there
+lf check example.com --resolve 198.51.100.4
 ```
 
 ```yuhwa
@@ -45,11 +54,20 @@ check -> apps: like a visitor
 The access log is Traefik's container log. Manage it with `lf traefik access-log`:
 
 ```sh
-lf traefik access-log -s vps                   # on or off, the log's size on disk and its size cap
-lf traefik access-log on -s vps                # turn on the JSON log; Traefik restarts once; lf undo reverts it
-lf traefik access-log off -s vps               # turn it off; lf traffic then has nothing to count
-lf traefik access-log clear -s vps             # empty the log now; old traffic is gone, cannot be undone
-lf log-limit 20m -s vps                        # cap every container log, Traefik's too (see System)
+# on or off, the log's size on disk and its size cap
+lf traefik access-log -s vps
+
+# turn on the JSON log; Traefik restarts once; lf undo reverts it
+lf traefik access-log on -s vps
+
+# turn it off; lf traffic then has nothing to count
+lf traefik access-log off -s vps
+
+# empty the log now; old traffic is gone, cannot be undone
+lf traefik access-log clear -s vps
+
+# cap every container log, Traefik's too (see System)
+lf log-limit 20m -s vps
 ```
 
 - The web UI has the same actions in the Traffic tab, under "Access log". Its footer shows the log's size cap.

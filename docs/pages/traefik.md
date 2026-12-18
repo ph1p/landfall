@@ -3,14 +3,29 @@
 Traefik is the reverse proxy in front of your apps. It routes each domain to its app and gets the HTTPS certificates. `lf setup` installs it; these commands show and change it.
 
 ```sh
-lf traefik status                              # container state, routes, mode (--json)
-lf traefik logs -f                             # certificate errors show up here (--access adds requests)
-lf traefik setup --email you@example.com       # reconfigure (safe to re-run)
-lf traefik setup --dashboard traefik           # dashboard at traefik.<main domain> behind a login; `off` removes it
-lf traefik dashboard                           # the dashboard on localhost through an SSH tunnel, no domain needed
-lf traefik setup --host-network                # bind 80/443 on the host (--no-host-network switches back)
-lf traefik setup --no-http3                    # turn HTTP/3 off (on by default)
-lf traefik setup --no-access-log               # no JSON access log, so no lf traffic (on by default)
+# container state, routes, mode (--json)
+lf traefik status
+
+# certificate errors show up here (--access adds requests)
+lf traefik logs -f
+
+# reconfigure (safe to re-run)
+lf traefik setup --email you@example.com
+
+# dashboard at traefik.<main domain> behind a login; `off` removes it
+lf traefik setup --dashboard traefik
+
+# the dashboard on localhost through an SSH tunnel, no domain needed
+lf traefik dashboard
+
+# bind 80/443 on the host (--no-host-network switches back)
+lf traefik setup --host-network
+
+# turn HTTP/3 off (on by default)
+lf traefik setup --no-http3
+
+# no JSON access log, so no lf traffic (on by default)
+lf traefik setup --no-access-log
 ```
 
 landfall's Traefik is the container `traefik` from `/opt/landfall/traefik/docker-compose.yml`. Setup remembers image, network mode, HTTP/3, access log, e-mail, staging and dashboard per server, so re-running it keeps them. In `lf ui`: a server's settings, Traefik → Settings….
@@ -57,10 +72,17 @@ traefik --> refused: no certificate
 **Server redirects.** A host can redirect to any URL with no app behind it:
 
 ```sh
-lf redirect add old.example.com https://example.com/blog   # old.example.com/a?b=1 → https://example.com/blog/a?b=1
-lf redirect add promo https://shop.example.com/sale --no-path --temporary   # promo.<main domain>, always to that URL, 302
-lf redirects                                               # the list, DNS- and HTTPS-checked (--json)
-lf redirect rm old.example.com                             # asks first; lf undo brings it back
+# old.example.com/a?b=1 → https://example.com/blog/a?b=1
+lf redirect add old.example.com https://example.com/blog
+
+# promo.<main domain>, always to that URL, 302
+lf redirect add promo https://shop.example.com/sale --no-path --temporary
+
+# the list, DNS- and HTTPS-checked (--json)
+lf redirects
+
+# asks first; lf undo brings it back
+lf redirect rm old.example.com
 ```
 
 - The redirects live in `/opt/landfall/traefik/dynamic/redirects.yml`, read by Traefik's file provider.
@@ -107,9 +129,14 @@ lf traefik use proxy-traefik-1 -s vps          # or name it
 Without `sniStrict`, your Traefik answers a hostname no app serves with its self-signed `TRAEFIK DEFAULT CERT`. With a wildcard DNS record, any typo then shows a certificate warning. `lf traefik strict-tls` turns `sniStrict` on, like landfall's own Traefik:
 
 ```sh
-lf traefik strict-tls -s vps                   # what port 443 answers for an unknown hostname
-lf traefik strict-tls on -s vps                # refuse them; browsers say the app cannot be reached
-lf traefik strict-tls off -s vps               # answer them with the default certificate again
+# what port 443 answers for an unknown hostname
+lf traefik strict-tls -s vps
+
+# refuse them; browsers say the app cannot be reached
+lf traefik strict-tls on -s vps
+
+# answer them with the default certificate again
+lf traefik strict-tls off -s vps
 ```
 
 - `on` writes `landfall-tls.yml` into the folder of Traefik's file provider (`--providers.file.directory`).

@@ -211,8 +211,11 @@ Server hooks also get the service's own environment, so `release` reaches the ap
 ## Skipping hooks
 
 ```sh
-lf deploy --skip-hook verify            # without the verify hook; repeatable, any hook
-lf deploy --skip-hooks                  # without any hook
+# without the verify hook; repeatable, any hook
+lf deploy --skip-hook verify
+
+# without any hook
+lf deploy --skip-hooks
 lf rollback --skip-hook prerollback
 ```
 

@@ -81,9 +81,12 @@ error: vps cannot have tenants: it runs OpenRC, and tenants need systemd. …
 ## Add a tenant (admin)
 
 ```sh
-lf tenant add anna -s vps --key ~/anna.pub --domain anna.dev --domain '*.anna.dev'   # create the tenant
+# create the tenant
+lf tenant add anna -s vps --key ~/anna.pub --domain anna.dev --domain '*.anna.dev'
 lf tenant add bob -s vps --key "ssh-ed25519 AAAA… bob@laptop" --domain bob.example.com --memory 2G --cpu 200%
-lf tenant add carl -s box --key ~/carl.pub --domain carl.dev --provider-firewall   # no ufw: the provider's firewall keeps ports closed
+
+# no ufw: the provider's firewall keeps ports closed
+lf tenant add carl -s box --key ~/carl.pub --domain carl.dev --provider-firewall
 ```
 
 - `--key` is a public key line or a `.pub` file. It is the tenant's only way in: the user has no password.
@@ -100,9 +103,14 @@ the tenant its invite.
 ### Invite the tenant
 
 ```sh
-lf tenant invite anna -s vps                         # what to send anna
-lf tenant invite anna -s vps | pbcopy                # straight to the clipboard (macOS)
-lf tenant invite anna -s vps --host vps.example.com  # a name instead of the address in your ssh config
+# what to send anna
+lf tenant invite anna -s vps
+
+# straight to the clipboard (macOS)
+lf tenant invite anna -s vps | pbcopy
+
+# a name instead of the address in your ssh config
+lf tenant invite anna -s vps --host vps.example.com
 ```
 
 The invite is plain text, in five steps:
@@ -155,10 +163,17 @@ Run `lf tenant off` to take back what was changed, then add the tenant again.
 The tenant works from its own computer, with its own key:
 
 ```sh
-lf server add vps --host 203.0.113.7 -u anna -i ~/.ssh/anna   # register the server; landfall sees it is a tenant
-lf traefik setup -s vps                                       # start your own Traefik
-lf server domain vps anna.dev                                 # optional: apps default to <app>.anna.dev
-lf deploy -s vps -d blog.anna.dev                             # deploy as usual
+# register the server; landfall sees it is a tenant
+lf server add vps --host 203.0.113.7 -u anna -i ~/.ssh/anna
+
+# start your own Traefik
+lf traefik setup -s vps
+
+# optional: apps default to <app>.anna.dev
+lf server domain vps anna.dev
+
+# deploy as usual
+lf deploy -s vps -d blog.anna.dev
 ```
 
 Without a main domain, apps default to a name under the tenant's first `*.` domain.
@@ -204,17 +219,38 @@ container logs and leaves the system journal to the admin.
 ## Manage tenants (admin)
 
 ```sh
-lf tenant ls -s vps                                   # every tenant, its state, apps, use and limits
-lf tenant ls -s vps --sizes                           # add disk use per tenant (slower: du over its files)
-lf tenant ls -s vps --json                            # the same as JSON
-lf tenant domains anna -s vps --add shop.anna.dev     # give a domain
-lf tenant domains anna -s vps --rm old.anna.dev       # take one back
-lf tenant limits anna -s vps --memory 4G --cpu none   # change limits; none removes one
-lf tenant rights anna -s vps --open 25565/tcp         # open a public port for anna's containers
-lf tenant rights anna -s vps --no-cron                # no crontab for anna
-lf tenant rights anna -s vps                          # what anna may do
-lf tenant stop anna -s vps                            # stop its Docker: its apps go offline (asks first)
-lf tenant start anna -s vps                           # start it again
+# every tenant, its state, apps, use and limits
+lf tenant ls -s vps
+
+# add disk use per tenant (slower: du over its files)
+lf tenant ls -s vps --sizes
+
+# the same as JSON
+lf tenant ls -s vps --json
+
+# give a domain
+lf tenant domains anna -s vps --add shop.anna.dev
+
+# take one back
+lf tenant domains anna -s vps --rm old.anna.dev
+
+# change limits; none removes one
+lf tenant limits anna -s vps --memory 4G --cpu none
+
+# open a public port for anna's containers
+lf tenant rights anna -s vps --open 25565/tcp
+
+# no crontab for anna
+lf tenant rights anna -s vps --no-cron
+
+# what anna may do
+lf tenant rights anna -s vps
+
+# stop its Docker: its apps go offline (asks first)
+lf tenant stop anna -s vps
+
+# start it again
+lf tenant start anna -s vps
 ```
 
 - `domains` refuses to remove the last domain, and refuses a domain that overlaps another tenant's.
@@ -248,9 +284,14 @@ Rights are what a tenant may do beyond its domains and limits. By default it may
 | `--close 25565/tcp` | closes it again (repeats) | ufw |
 
 ```sh
-lf tenant rights anna -s vps --open 25565/tcp --open 25565/udp   # a game server
-lf tenant rights anna -s vps --close 25565/udp                   # take one back
-lf tenant rights anna -s vps --json                              # {"cron": true, "ports": ["25565/tcp"]}
+# a game server
+lf tenant rights anna -s vps --open 25565/tcp --open 25565/udp
+
+# take one back
+lf tenant rights anna -s vps --close 25565/udp
+
+# {"cron": true, "ports": ["25565/tcp"]}
+lf tenant rights anna -s vps --json
 ```
 
 - A port is a number from 1024 to 65535 with `/tcp` or `/udp`. Rootless Docker cannot publish ports below 1024.
@@ -271,9 +312,14 @@ outgoing mail is a network question: block port 25 at the provider if you need t
 ## Remove a tenant
 
 ```sh
-lf tenant rm anna -s vps             # deactivate: logins, Docker and routes stop; data stays
-lf tenant restore anna -s vps        # bring it back as it was
-lf tenant rm anna -s vps --purge     # delete the user and all its data (type the name)
+# deactivate: logins, Docker and routes stop; data stays
+lf tenant rm anna -s vps
+
+# bring it back as it was
+lf tenant restore anna -s vps
+
+# delete the user and all its data (type the name)
+lf tenant rm anna -s vps --purge
 ```
 
 `lf tenant rm` without `--purge`:
@@ -296,10 +342,17 @@ type the name; `-y` skips that.
 ## Turn tenants off
 
 ```sh
-lf tenant off -s vps                         # undo what the first tenant changed
-lf tenant off -s vps --rm-tenants            # deactivate the remaining tenants first
-lf tenant off -s vps --remove-packages       # also remove the packages it installed
-lf tenant off -s vps --purge                 # delete everything tenants left on the server
+# undo what the first tenant changed
+lf tenant off -s vps
+
+# deactivate the remaining tenants first
+lf tenant off -s vps --rm-tenants
+
+# also remove the packages it installed
+lf tenant off -s vps --remove-packages
+
+# delete everything tenants left on the server
+lf tenant off -s vps --purge
 ```
 
 `tenant off` reverses the first tenant's changes from `state.json`, newest first: the ufw rules it added, your

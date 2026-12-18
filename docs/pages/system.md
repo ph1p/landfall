@@ -6,13 +6,22 @@ Every change is journaled; [History and undo](history.md) says what can be undon
 ## Firewall
 
 ```sh
-lf firewall -s vps                       # rules + each listening port: open, limited, blocked, localhost only
+# rules + each listening port: open, limited, blocked, localhost only
+lf firewall -s vps
 lf firewall allow 51820/udp
 lf firewall allow 5432 --from 10.0.0.0/8 --comment "db, lan only"
-lf firewall deny 8080                    # goes before the allow rules, so it wins
-lf firewall update 3 --action deny       # numbers as `lf firewall` prints them
-lf firewall rm 3                         # or by text: lf firewall rm "allow 8080"
-lf firewall enable | disable             # enable installs ufw if needed and allows ssh first
+
+# goes before the allow rules, so it wins
+lf firewall deny 8080
+
+# numbers as `lf firewall` prints them
+lf firewall update 3 --action deny
+
+# or by text: lf firewall rm "allow 8080"
+lf firewall rm 3
+
+# enable installs ufw if needed and allows ssh first
+lf firewall enable | disable
 ```
 
 - Changes run as root or with sudo.
@@ -51,20 +60,43 @@ nat --> local: not from outside
 ## Server system
 
 ```sh
-lf system                         # host name, time zone, clock, swap, Docker log limit, services, keys, whether fail2ban runs
-lf services                       # what landfall relies on (docker, ssh, fail2ban …) and failed ones; --all for every one
-lf services restart docker        # also start, stop; asks first for docker, refuses ssh without --force
-lf services logs fail2ban -f      # journald, else the service's log file; -n lines
-lf keys                           # who may log in, per user; ★ is the key this machine uses
-lf keys add ~/.ssh/anna.pub       # to the login user; --user root for another
-lf keys rm anna@laptop            # by comment or (part of) the fingerprint
-lf bans                           # what fail2ban blocks, per jail (lf fail2ban, a built-in plugin)
-lf unban 203.0.113.9              # lf fail2ban also bans, and sets ban times; see plugins.md
-lf fail2ban web on                # also ban web scanners from Traefik's access log; see plugins.md
-lf swap 2G                        # a swap file at /swapfile, on at boot; lf swap off removes it
+# host name, time zone, clock, swap, Docker log limit, services, keys, whether fail2ban runs
+lf system
+
+# what landfall relies on (docker, ssh, fail2ban …) and failed ones; --all for every one
+lf services
+
+# also start, stop; asks first for docker, refuses ssh without --force
+lf services restart docker
+
+# journald, else the service's log file; -n lines
+lf services logs fail2ban -f
+
+# who may log in, per user; ★ is the key this machine uses
+lf keys
+
+# to the login user; --user root for another
+lf keys add ~/.ssh/anna.pub
+
+# by comment or (part of) the fingerprint
+lf keys rm anna@laptop
+
+# what fail2ban blocks, per jail (lf fail2ban, a built-in plugin)
+lf bans
+
+# lf fail2ban also bans, and sets ban times; see plugins.md
+lf unban 203.0.113.9
+
+# also ban web scanners from Traefik's access log; see plugins.md
+lf fail2ban web on
+
+# a swap file at /swapfile, on at boot; lf swap off removes it
+lf swap 2G
 lf hostname web-1
 lf timezone Europe/Berlin
-lf log-limit 10m --files 3        # cap Docker's json-file logs per container; --restart applies it now
+
+# cap Docker's json-file logs per container; --restart applies it now
+lf log-limit 10m --files 3
 ```
 
 - They need root or passwordless sudo, else root's key login. Services work with systemd and OpenRC.
@@ -79,13 +111,26 @@ lf log-limit 10m --files 3        # cap Docker's json-file logs per container; -
 One account per person or deploy job, with its own SSH keys, password and sudo:
 
 ```sh
-lf users                                   # root and uid 1000+: sudo, password set or not, keys; --json
-lf users add anna --key ~/anna.pub --sudo  # or --generate-key (a pair at ~/.ssh/<server>_anna), --password
-lf users add ci --key "ssh-ed25519 AAAA…"  # key only, no sudo
-lf users passwd anna                       # asks twice; --generate prints a new one once, --remove: key login only
-lf users sudo anna --nopasswd              # landfall's rule in /etc/sudoers.d (checked with visudo); --off takes it away
-lf users rm anna                           # with its home (--keep-home keeps it); asks you to type the name
-lf keys add ~/anna2.pub -u anna            # more keys, as for any user
+# root and uid 1000+: sudo, password set or not, keys; --json
+lf users
+
+# or --generate-key (a pair at ~/.ssh/<server>_anna), --password
+lf users add anna --key ~/anna.pub --sudo
+
+# key only, no sudo
+lf users add ci --key "ssh-ed25519 AAAA…"
+
+# asks twice; --generate prints a new one once, --remove: key login only
+lf users passwd anna
+
+# landfall's rule in /etc/sudoers.d (checked with visudo); --off takes it away
+lf users sudo anna --nopasswd
+
+# with its home (--keep-home keeps it); asks you to type the name
+lf users rm anna
+
+# more keys, as for any user
+lf keys add ~/anna2.pub -u anna
 ```
 
 - They need root or sudo, as above, plus `useradd` or busybox's `adduser`.
@@ -98,11 +143,20 @@ lf keys add ~/anna2.pub -u anna            # more keys, as for any user
 ## Security
 
 ```sh
-lf security                       # what is open on the server, and how to close it
-lf harden                         # ssh (keys only), fail2ban and updates; or name the parts
-lf harden ssh                     # asks first; refuses while a user logs in with a password only (--force)
-lf harden kernel time             # parts that run only when named
-lf keys add --generate -u anna    # new pair at ~/.ssh/<server>_anna, its public key on the server
+# what is open on the server, and how to close it
+lf security
+
+# ssh (keys only), fail2ban and updates; or name the parts
+lf harden
+
+# asks first; refuses while a user logs in with a password only (--force)
+lf harden ssh
+
+# parts that run only when named
+lf harden kernel time
+
+# new pair at ~/.ssh/<server>_anna, its public key on the server
+lf keys add --generate -u anna
 ```
 
 - `lf security` doesn't warn about ufw being off behind an AWS, Google Cloud, Azure, Oracle or Alibaba firewall, nor about missing fail2ban with keys only.

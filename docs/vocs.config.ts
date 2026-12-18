@@ -30,6 +30,14 @@ export default defineConfig({
   srcDir: ".",
   outDir: "dist",
   renderStrategy: "full-static",
+  // The brand of lf ui: the >landfall wordmark, signal indigo as the accent.
+  accentColor: "light-dark(#4f46e5, #818cf8)",
+  logoUrl: { light: "/logo-light.svg", dark: "/logo-dark.svg" },
+  iconUrl: "/icon.svg",
+  // GitHub Pages serves no /api/og: link previews use one static card.
+  ogImageUrl: "https://ph1p.github.io/landfall/og.png",
+  // A link to a page that does not exist fails the build.
+  checkDeadlinks: true,
   codeHighlight: { langs: codeLangs({ pagesDir: `${import.meta.dirname}/pages` }) },
   // ```yuhwa blocks become light and dark SVG figures at build time; a broken diagram fails the build.
   // Diagrams pan and zoom in a small viewer (drag, Ctrl/⌘ + wheel); the script wires up the marked figures.
@@ -70,7 +78,7 @@ export default defineConfig({
     {
       text: "Servers",
       items: [
-        { text: "Servers", link: "/servers" },
+        { text: "Set up and manage", link: "/servers" },
         { text: "Server administration", link: "/system" },
         { text: "Tenants", link: "/tenants" },
         { text: "Updates", link: "/updates" },

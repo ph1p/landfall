@@ -1,4 +1,4 @@
-# Servers
+# Set up and manage servers
 
 Prepare servers, register existing ones, and look after them.
 
@@ -32,7 +32,8 @@ Setup shows its changes and asks once (`-y` skips this). It checks key login **b
 `lf deploy` sets up a new server first, then deploys.
 
 ```sh
-lf deploy -s vps --host 203.0.113.7     # asks the root password (--password-stdin, $LANDFALL_PASSWORD)
+# asks the root password (--password-stdin, $LANDFALL_PASSWORD)
+lf deploy -s vps --host 203.0.113.7
 ```
 
 Without `--host`, it offers setup when a configured server isn't set up (or takes no key yet).
@@ -115,20 +116,43 @@ The e-mail is optional: Let's Encrypt no longer sends expiry mails.
 ### Register and configure
 
 ```sh
-lf server add vps                                       # register an existing ssh alias
+# register an existing ssh alias
+lf server add vps
 lf server add box --host 198.51.100.4 -u ubuntu -i ~/.ssh/box --default
-lf server add web --host 198.51.100.5 -u admin          # asks the password once, installs ~/.ssh/landfall_web
-lf server add vps -u root                               # log in to vps as root from now on (address and key stay)
-lf server config vps                                    # show entry, Traefik settings, ssh login, keys, Host block
-lf server list --all --check                            # which servers accept a login now
+
+# asks the password once, installs ~/.ssh/landfall_web
+lf server add web --host 198.51.100.5 -u admin
+
+# log in to vps as root from now on (address and key stay)
+lf server add vps -u root
+
+# show entry, Traefik settings, ssh login, keys, Host block
+lf server config vps
+
+# which servers accept a login now
+lf server list --all --check
 lf server use vps
-lf server config vps --private-ip 10.0.0.2              # its address in a private network, for an edge
-lf config --tunnel-only --keep 3                        # defaults for all servers; also lists landfall's paths
-lf server rm vps                                        # forget locally
-lf server uninstall vps                                 # remove landfall from the server (type the name)
-lf ssh vps -- docker ps                                 # one command on vps
-lf ssh vps -t -- htop                                   # -t: a TTY even without a local terminal
-lf reboot                                               # reboot, wait, check containers run again
+
+# its address in a private network, for an edge
+lf server config vps --private-ip 10.0.0.2
+
+# defaults for all servers; also lists landfall's paths
+lf config --tunnel-only --keep 3
+
+# forget locally
+lf server rm vps
+
+# remove landfall from the server (type the name)
+lf server uninstall vps
+
+# one command on vps
+lf ssh vps -- docker ps
+
+# -t: a TTY even without a local terminal
+lf ssh vps -t -- htop
+
+# reboot, wait, check containers run again
+lf reboot
 ```
 
 To change the user landfall logs in with, run `lf server add <name> -u <user>` again.
@@ -149,9 +173,14 @@ lines whose file is gone, and backs up to `~/.ssh/config.landfall-bak`.
 ### Usage and disk space
 
 ```sh
-lf stats                 # CPU, memory, disks, network, top processes, per-container usage
-lf stats blog -w         # one app's containers, refreshed every 5s (--interval)
-lf disk                  # space by images, volumes, build cache, apps, container logs
+# CPU, memory, disks, network, top processes, per-container usage
+lf stats
+
+# one app's containers, refreshed every 5s (--interval)
+lf stats blog -w
+
+# space by images, volumes, build cache, apps, container logs
+lf disk
 ```
 
 With [tenants](tenants.md), `stats` also shows each tenant's CPU and memory against its limits. A tenant sees only its own.
@@ -179,10 +208,17 @@ They use `sudo -n` when it works without a password.
 ### Prune
 
 ```sh
-lf prune                 # remove unused images, build cache, unused networks (--all: unused tagged images too)
-lf prune --dry-run       # show what would go
-lf prune --logs          # also empty container logs; keep the systemd journal's newest 100M
-lf prune --volumes       # also volumes no app owns and removed apps' backups
+# remove unused images, build cache, unused networks (--all: unused tagged images too)
+lf prune
+
+# show what would go
+lf prune --dry-run
+
+# also empty container logs; keep the systemd journal's newest 100M
+lf prune --logs
+
+# also volumes no app owns and removed apps' backups
+lf prune --volumes
 ```
 
 `prune` keeps containers, landfall's proxy network (even when empty), images any container uses (stopped too),
@@ -299,8 +335,10 @@ Host vps-root
 ```
 
 ```sh
-lf server config vps --root-login vps-root   # use vps-root for root work (tests it once)
-lf server config vps --root-login auto       # back to the order above
+# use vps-root for root work (tests it once)
+lf server config vps --root-login vps-root
+# back to the order above
+lf server config vps --root-login auto
 ```
 
 Web UI: Change next to *root work* in the server's Settings lists Hosts that reach the same machine.

@@ -5,17 +5,19 @@ Deploy any folder to your own Linux server, with HTTPS, in two commands.
 landfall (`lf`) is a CLI. It sets up a server over ssh and runs your apps on it as Docker Compose projects behind [Traefik](https://traefik.io).
 Certificates are automatic. Nothing of landfall's runs on the server.
 
-```yuhwa file="../diagrams/landfall.yu"
-```
-
 ## Quickstart
 
 You need a server with a root login (any VPS with Ubuntu or Debian works) and Node.js 22.4+ on your machine.
 
 ```sh
-npm i -g landfall                   # installs both lf and landfall (lf is short for landfall)
-lf setup vps --host 203.0.113.7     # fresh Ubuntu/Debian box → Docker, firewall, Traefik, ssh key
-cd my-app && lf deploy -s vps      # live at https://my-app.203-0-113-7.sslip.io
+# installs lf (short for landfall)
+npm i -g landfall
+
+# fresh Ubuntu/Debian box → Docker, firewall, Traefik, ssh key
+lf setup vps --host 203.0.113.7
+
+# live at https://my-app.203-0-113-7.sslip.io
+cd my-app && lf deploy -s vps
 ```
 
 - The first deploy needs no DNS. The app gets a free sslip.io name with a real certificate.
@@ -23,10 +25,15 @@ cd my-app && lf deploy -s vps      # live at https://my-app.203-0-113-7.sslip.io
 - `lf deploy` works out what the folder is: a `compose.yaml`, a `Dockerfile`, an app (Node.js, Python, Go and others) or static files.
 - Later deploys need no flags. `lf deploy` reads the server and name from `./.landfall.json`.
 
-```yuhwa file="../diagrams/deploy.yu"
+**No server yet?** [Try it locally](try-locally.md) runs the same commands against Docker containers on your machine, in about 10 minutes.
+
+## How it works
+
+```yuhwa file="../diagrams/landfall.yu"
 ```
 
-**No server yet?** [Try it locally](try-locally.md) runs the same commands against Docker containers on your machine, in about 10 minutes.
+```yuhwa file="../diagrams/deploy.yu"
+```
 
 ## What you get
 

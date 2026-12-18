@@ -5,10 +5,17 @@ The same `compose.yaml` runs locally (`docker compose up`) and on the server (`l
 `lf init` writes one for an existing project:
 
 ```sh
-lf init --postgres                 # compose.yaml (app + db + volume) and compose.override.yaml (local ports)
-echo POSTGRES_PASSWORD=dev > .env  # local only
-docker compose up --build          # http://localhost:3000
-echo POSTGRES_PASSWORD=$(openssl rand -hex 16) | lf deploy --dotenv -   # the first time; later just lf deploy
+# compose.yaml (app + db + volume) and compose.override.yaml (local ports)
+lf init --postgres
+
+# local only
+echo POSTGRES_PASSWORD=dev > .env
+
+# http://localhost:3000
+docker compose up --build
+
+# the first time; later just lf deploy
+echo POSTGRES_PASSWORD=$(openssl rand -hex 16) | lf deploy --dotenv -
 ```
 
 A compose file next to an app holding only a database or cache is not a Compose app:

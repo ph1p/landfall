@@ -5,20 +5,47 @@ An app's data lives in its named volumes.
 `lf volume` copies their data in and out as plain `.tar.gz` files.
 
 ```sh
-lf volume add /app/data            # keep the app's /app/data across deploys (volume app-data); then lf deploy
-lf volume add web:/data/content --as content     # a service of compose.yaml, with the volume's name
-lf volume add /app/cache --local   # a group: each server keeps its own copy, starting empty
-lf volume rm content               # unmount it again; the data stays on the server, listed as unused
-lf volume rm content --data        # delete an unused volume's data (backed up first, lf undo brings it back)
-lf volumes                         # the app's volumes: size, which service mounts them where, backups
-lf volume backup                   # every volume to /opt/landfall/apps/<app>/backups/<volume>-<time>.tar.gz
-lf volume backup content           # one volume (its name in compose.yaml, or Docker's blog_content)
-lf volume pull content             # download it as ./<app>-content-<time>.tar.gz (-o file)
-lf volume pull content --into ./content          # unpack into a folder, e.g. to run the app locally with its data
-lf volume pull content --backup latest           # a backup instead of the live volume
-lf volume push content ./content   # replace the volume with a local folder (or a .tar.gz)
-lf volume restore content          # replace it with its newest backup (or name one)
-lf volume backup rm content-20261027-181500.tar.gz   # delete a backup (cannot be undone)
+# keep the app's /app/data across deploys (volume app-data); then lf deploy
+lf volume add /app/data
+
+# a service of compose.yaml, with the volume's name
+lf volume add web:/data/content --as content
+
+# a group: each server keeps its own copy, starting empty
+lf volume add /app/cache --local
+
+# unmount it again; the data stays on the server, listed as unused
+lf volume rm content
+
+# delete an unused volume's data (backed up first, lf undo brings it back)
+lf volume rm content --data
+
+# the app's volumes: size, which service mounts them where, backups
+lf volumes
+
+# every volume to /opt/landfall/apps/<app>/backups/<volume>-<time>.tar.gz
+lf volume backup
+
+# one volume (its name in compose.yaml, or Docker's blog_content)
+lf volume backup content
+
+# download it as ./<app>-content-<time>.tar.gz (-o file)
+lf volume pull content
+
+# unpack into a folder, e.g. to run the app locally with its data
+lf volume pull content --into ./content
+
+# a backup instead of the live volume
+lf volume pull content --backup latest
+
+# replace the volume with a local folder (or a .tar.gz)
+lf volume push content ./content
+
+# replace it with its newest backup (or name one)
+lf volume restore content
+
+# delete a backup (cannot be undone)
+lf volume backup rm content-20261027-181500.tar.gz
 ```
 
 ## Where the data lives
@@ -87,7 +114,8 @@ For a readable dump, use the database's own tool (`docker compose exec db pg_dum
 ## Scheduled backups
 
 ```sh
-lf volume backup --schedule daily --keep 14      # every volume from cron (or hourly, weekly); newest 14 kept (default 7)
+# every volume from cron (or hourly, weekly); newest 14 kept (default 7)
+lf volume backup --schedule daily --keep 14
 lf volume backup --schedule off
 ```
 
@@ -120,6 +148,8 @@ For an app this machine deploys, **Add…** and **Remove…** run `lf volume add
 Each command prints the `docker` line it runs. By hand:
 
 ```sh
-docker run --rm -v blog_content:/v:ro alpine:3 tar czf - -C /v . > content.tar.gz   # back up a volume
-docker run --rm -i -v blog_content:/v alpine:3 sh -c 'find /v -mindepth 1 -delete && tar xzf - -C /v' < content.tar.gz   # restore it
+# back up a volume
+docker run --rm -v blog_content:/v:ro alpine:3 tar czf - -C /v . > content.tar.gz
+# restore it
+docker run --rm -i -v blog_content:/v alpine:3 sh -c 'find /v -mindepth 1 -delete && tar xzf - -C /v' < content.tar.gz
 ```

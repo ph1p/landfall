@@ -36,11 +36,20 @@ lf deploy -E prod --tag latest  # the newest tag prod's rule allows
 ## Rules: which refs an environment deploys
 
 ```sh
-lf git track -E dev --branch develop                      # dev deploys develop
-lf git track -E test --branch main --branch 'release/*'   # test deploys main and release branches
-lf git track -E prod --tag 'v*' --require-clean           # prod deploys version tags, committed files only
-lf git track                                              # print every rule
-lf git track -E prod --off                                # prod deploys anything again
+# dev deploys develop
+lf git track -E dev --branch develop
+
+# test deploys main and release branches
+lf git track -E test --branch main --branch 'release/*'
+
+# prod deploys version tags, committed files only
+lf git track -E prod --tag 'v*' --require-clean
+
+# print every rule
+lf git track
+
+# prod deploys anything again
+lf git track -E prod --off
 ```
 
 The rules live in `.landfall.json`, per environment:
@@ -227,9 +236,14 @@ lf deploy --git gh:acme/shop -E prod --tag latest
 ### Deploy keys
 
 ```sh
-lf git key                          # the project's repository (git.url, else origin)
-lf git key gh:acme/shop -s web      # a repository by URL
-lf git key gh:acme/shop --rm        # remove the server's key
+# the project's repository (git.url, else origin)
+lf git key
+
+# a repository by URL
+lf git key gh:acme/shop -s web
+
+# remove the server's key
+lf git key gh:acme/shop --rm
 ```
 
 - A private repository needs a deploy key. `lf git key` makes an ed25519 key on the server, once, and prints its public key.
@@ -243,12 +257,23 @@ lf git key gh:acme/shop --rm        # remove the server's key
 ## Auto-deploy: the server deploys new commits
 
 ```sh
-lf autodeploy -E test --every 5m       # test deploys new commits of its branch rule
-lf autodeploy -E prod --every 15m      # prod deploys newer tags of its tag rule
-lf autodeploy -E test                  # what it follows, what it saw last, the log
-lf autodeploy -E test --now            # check once, now, and print what it did
-lf autodeploy -E test --off            # stop
-lf autodeploy shop-test -s web --every 1h --branch main   # an app by name, outside its folder
+# test deploys new commits of its branch rule
+lf autodeploy -E test --every 5m
+
+# prod deploys newer tags of its tag rule
+lf autodeploy -E prod --every 15m
+
+# what it follows, what it saw last, the log
+lf autodeploy -E test
+
+# check once, now, and print what it did
+lf autodeploy -E test --now
+
+# stop
+lf autodeploy -E test --off
+
+# an app by name, outside its folder
+lf autodeploy shop-test -s web --every 1h --branch main
 ```
 
 Each run of the script checks, in this order:

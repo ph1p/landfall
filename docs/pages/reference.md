@@ -310,5 +310,6 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 - `lf config` and the web UI's *Overview* list all of these places.
 
 ```sh
-cd -P /opt/landfall/apps/blog/current && docker compose ps   # plain Compose works as usual
+# plain Compose works as usual
+cd -P /opt/landfall/apps/blog/current && docker compose ps
 ```

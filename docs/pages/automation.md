@@ -187,19 +187,29 @@ A server from nothing to a live app:
 
 ```sh
 printf '%s' "$ROOT_PW" | lf setup box --host 203.0.113.7 --password-stdin -y
-lf server domain box example.com -y         # new apps get <app>.example.com
-lf deploy ./dist -n blog -s box -y          # → https://blog.example.com
-lf check blog -s box --json                 # exit 1 if it does not answer over HTTPS
+
+# new apps get <app>.example.com
+lf server domain box example.com -y
+
+# → https://blog.example.com
+lf deploy ./dist -n blog -s box -y
+
+# exit 1 if it does not answer over HTTPS
+lf check blog -s box --json
 lf ls -s box --json
 lf history -s box --json
-lf undo -s box -y                           # revert the last run
+
+# revert the last run
+lf undo -s box -y
 ```
 
 Redeploy and verify:
 
 ```sh
-lf deploy -y                                # name, server and domains from ./.landfall.json
-lf check --json                             # every app on the server, as a visitor sees it
+# name, server and domains from ./.landfall.json
+lf deploy -y
+# every app on the server, as a visitor sees it
+lf check --json
 ```
 
 A failed start puts the previous release back and exits `1`, so a deploy never leaves an app down.
@@ -207,11 +217,20 @@ A failed start puts the previous release back and exits `1`, so a deploy never l
 Diagnose an app that does not answer:
 
 ```sh
-lf apps info blog --json                   # services, state, domains, live release
-lf logs blog -n 200                         # all services; lf logs blog db for one
-lf domains blog --json                      # where DNS points, whether HTTPS answers
-lf certs --json                             # certificate state and recent ACME errors
-lf rollback blog -y                         # back to the previous release (undoable)
+# services, state, domains, live release
+lf apps info blog --json
+
+# all services; lf logs blog db for one
+lf logs blog -n 200
+
+# where DNS points, whether HTTPS answers
+lf domains blog --json
+
+# certificate state and recent ACME errors
+lf certs --json
+
+# back to the previous release (undoable)
+lf rollback blog -y
 ```
 
 Change configuration safely:

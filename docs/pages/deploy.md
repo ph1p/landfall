@@ -8,16 +8,36 @@ No domain yet? Leave out `-d`: landfall offers `<name>.<ip-with-dashes>.sslip.io
 
 ```sh
 cd my-app
-lf deploy -d example.com -d www.example.com -s vps      # static, name = folder name (-n to override)
-lf deploy -b "npm run build"                            # build locally first (a detected Vite/Astro/… build runs anyway)
-lf deploy --start "node server.js" --port 8080          # an app: landfall writes its Dockerfile (Node.js, Python, Go, Java…)
-lf deploy --start "python bot.py" --worker --volume /app/data   # a worker, no domain; /app/data outlives deploys
-lf deploy -d app.example.com --dotenv .env.production   # Dockerfile app, env from a file (keeps secrets out of argv)
-lf deploy -n api --image ghcr.io/me/api:1.4 -d api.example.com                        # image: routes the port it EXPOSEs
-lf deploy -n api --image ghcr.io/me/api:1.5                                            # later: the new tag replaces the old one
-lf deploy --no-domain                                   # no domain yet: reach it with lf tunnel, add one later with lf domains --add
-lf deploy -s box                                        # box has no Traefik (lf setup --minimal): deployed with no domain, like --no-domain
-lf deploy                                               # later: redeploy using ./.landfall.json
+
+# static, name = folder name (-n to override)
+lf deploy -d example.com -d www.example.com -s vps
+
+# build locally first (a detected Vite/Astro/… build runs anyway)
+lf deploy -b "npm run build"
+
+# an app: landfall writes its Dockerfile (Node.js, Python, Go, Java…)
+lf deploy --start "node server.js" --port 8080
+
+# a worker, no domain; /app/data outlives deploys
+lf deploy --start "python bot.py" --worker --volume /app/data
+
+# Dockerfile app, env from a file (keeps secrets out of argv)
+lf deploy -d app.example.com --dotenv .env.production
+
+# image: routes the port it EXPOSEs
+lf deploy -n api --image ghcr.io/me/api:1.4 -d api.example.com
+
+# later: the new tag replaces the old one
+lf deploy -n api --image ghcr.io/me/api:1.5
+
+# no domain yet: reach it with lf tunnel, add one later with lf domains --add
+lf deploy --no-domain
+
+# box has no Traefik (lf setup --minimal): deployed with no domain, like --no-domain
+lf deploy -s box
+
+# later: redeploy using ./.landfall.json
+lf deploy
 ```
 
 ## What kind of app
@@ -286,8 +306,10 @@ lf deploy --skip-hook verify
 - In the web UI, **Deploy folder…** has a link for an image; image apps have a **Redeploy** button.
 
 ```sh
-lf deploy -n uptime --image louislam/uptime-kuma:1 --volume /app/data -d status.example.com   # an off-the-shelf app with its data kept
-lf deploy -n api --image ghcr.io/me/api:1.4 -e LOG_LEVEL=info --port 8080              # env and a port the image does not EXPOSE
+# an off-the-shelf app with its data kept
+lf deploy -n uptime --image louislam/uptime-kuma:1 --volume /app/data -d status.example.com
+# env and a port the image does not EXPOSE
+lf deploy -n api --image ghcr.io/me/api:1.4 -e LOG_LEVEL=info --port 8080
 ```
 
 A private registry needs one login on the server.
@@ -295,9 +317,14 @@ Credentials go to the deploy user's `~/.docker/config.json` there, base64 encode
 Use a token that can only read packages.
 
 ```sh
-echo "$GHCR_TOKEN" | lf registry login ghcr.io -u me --password-stdin -s vps   # pull private images from ghcr.io
-lf registries -s vps                                                           # the registries docker on vps is logged in to
-lf registry logout ghcr.io -s vps                                              # remove the stored credentials
+# pull private images from ghcr.io
+echo "$GHCR_TOKEN" | lf registry login ghcr.io -u me --password-stdin -s vps
+
+# the registries docker on vps is logged in to
+lf registries -s vps
+
+# remove the stored credentials
+lf registry logout ghcr.io -s vps
 ```
 
 ### Images from this machine
@@ -309,8 +336,12 @@ An image only this machine's Docker has goes over `docker save | gzip | ssh dock
 
 ```sh
 docker build -t myapp:dev .
-lf deploy -n app --image myapp:dev -d app.example.com   # sends myapp:dev to the server and runs it
-lf deploy --send-image                                  # pick one of this machine's images from a list
+
+# sends myapp:dev to the server and runs it
+lf deploy -n app --image myapp:dev -d app.example.com
+
+# pick one of this machine's images from a list
+lf deploy --send-image
 ```
 
 - landfall first compares the image's platform with the server's (`uname -m`). An `arm64` image for an `amd64` server fails with the `docker build --platform` command that fixes it.
@@ -321,7 +352,8 @@ lf deploy --send-image                                  # pick one of this machi
 ## Deploy from CI
 
 ```sh
-lf ci init      # write a GitHub Actions or GitLab CI job, give it its own ssh key, set its secrets
+# write a GitHub Actions or GitLab CI job, give it its own ssh key, set its secrets
+lf ci init
 ```
 
 `lf ci init` does the steps below for you. See [Set up CI](git.md#set-up-ci-with-lf-ci-init).
@@ -355,8 +387,10 @@ jobs:
 ### Read the result with `--json`
 
 ```sh
-lf deploy --json -y                         # stdout: one JSON object; progress and build output: stderr
-lf deploy --json -y | jq -r .url            # just the URL, e.g. https://shop.example.com
+# stdout: one JSON object; progress and build output: stderr
+lf deploy --json -y
+# just the URL, e.g. https://shop.example.com
+lf deploy --json -y | jq -r .url
 ```
 
 ```json
@@ -388,9 +422,14 @@ Without a main domain it gets `<name>-<branch>.<ip>.sslip.io`.
 The next run of the same branch deploys the same app, so the URL stays the same.
 
 ```sh
-lf server domain vps example.com            # once: new apps get <app>.example.com
-lf deploy -E feature-login --json -y        # app shop-feature-login → https://shop-feature-login.example.com
-lf apps rm shop-feature-login -y           # the branch is merged: remove its app
+# once: new apps get <app>.example.com
+lf server domain vps example.com
+
+# app shop-feature-login → https://shop-feature-login.example.com
+lf deploy -E feature-login --json -y
+
+# the branch is merged: remove its app
+lf apps rm shop-feature-login -y
 ```
 
 GitLab shows the URL on the merge request and under *Operate → Environments*, when the job hands it over as a `dotenv` report:
@@ -471,8 +510,11 @@ The first deploy prints the upload's size and largest entries, and asks above 10
 Named environments (staging, preview…) each deploy as their own app, with own `.env`, secrets, domains and releases, on any server.
 
 ```sh
-lf deploy -E staging -d staging.example.com -s test-vps   # app shop-staging; saved under environments.staging
-lf env -E staging API_URL=https://staging-api.example.com # every app command takes -E (or LANDFALL_ENV=staging)
+# app shop-staging; saved under environments.staging
+lf deploy -E staging -d staging.example.com -s test-vps
+
+# every app command takes -E (or LANDFALL_ENV=staging)
+lf env -E staging API_URL=https://staging-api.example.com
 lf logs -E staging
 ```
 
@@ -534,11 +576,18 @@ Nothing on the server needs the CLI. Each app is a folder for plain `docker comp
 (`/opt/landfall/README` on the server says the same):
 
 ```sh
-cd -P /opt/landfall/apps/blog/current          # -P: into the release folder itself
-docker compose ps                               # or logs -f, restart, up -d, down
-cd /opt/landfall/apps/blog                     # roll back by hand: point current at an older release …
+# -P: into the release folder itself
+cd -P /opt/landfall/apps/blog/current
+
+# or logs -f, restart, up -d, down
+docker compose ps
+
+# roll back by hand: point current at an older release …
+cd /opt/landfall/apps/blog
 ln -sfn releases/20260122143005 current
-cd -P current && docker compose up -d           # … and bring it up
+
+# … and bring it up
+cd -P current && docker compose up -d
 ```
 
 An app on [several servers](multi-server.md) has a folder like this on each one.
@@ -567,18 +616,41 @@ A project you started yourself behind landfall's Traefik shows in `lf apps` as n
 ## Main domains
 
 ```sh
-lf server domain vps example.com            # checks DNS for example.com and *.example.com
-lf deploy                                   # app "blog" → blog.example.com
-lf deploy -d shop                           # no dot → shop.example.com
-lf domains blog --add www                   # www.example.com
-lf deploy -d @                              # @ → example.com itself
-lf domains blog --add @                     # blog also serves example.com
-lf domains blog --redirect www              # www.<blog's first domain> redirects to it (see Apps: Redirects)
-lf deploy -d @ --redirect www               # the same on deploy; --no-redirect drops the redirects
-lf server domain vps --add other.org        # more main domains; the first stays primary
-lf server domain vps --primary other.org    # switch the primary
-lf server domain vps --rm other.org         # drop one; --clear drops all (back to sslip.io)
-lf server domain vps --tunnel-only          # new apps get no domain unless -d: reach them with lf tunnel (--no-tunnel-only undoes)
+# checks DNS for example.com and *.example.com
+lf server domain vps example.com
+
+# app "blog" → blog.example.com
+lf deploy
+
+# no dot → shop.example.com
+lf deploy -d shop
+
+# www.example.com
+lf domains blog --add www
+
+# @ → example.com itself
+lf deploy -d @
+
+# blog also serves example.com
+lf domains blog --add @
+
+# www.<blog's first domain> redirects to it (see Apps: Redirects)
+lf domains blog --redirect www
+
+# the same on deploy; --no-redirect drops the redirects
+lf deploy -d @ --redirect www
+
+# more main domains; the first stays primary
+lf server domain vps --add other.org
+
+# switch the primary
+lf server domain vps --primary other.org
+
+# drop one; --clear drops all (back to sslip.io)
+lf server domain vps --rm other.org
+
+# new apps get no domain unless -d: reach them with lf tunnel (--no-tunnel-only undoes)
+lf server domain vps --tunnel-only
 ```
 
 `server domain` prints the A records to add: the domain and a wildcard `*.example.com`.

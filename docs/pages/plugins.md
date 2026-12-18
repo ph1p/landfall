@@ -33,12 +33,23 @@ script -> journal: changes
 ## Using plugins
 
 ```sh
-lf plugins                        # every plugin, its commands and web UI section
-lf plugin add ./disk-alert.mjs    # install a file, or a folder with index.mjs or package.json "main"
-lf plugin add ./disk-alert.mjs --force   # replace an installed plugin of that name
-lf plugin rm disk-alert           # remove it; says what it keeps on this computer
-lf plugin new disk-alert          # write a starter to ~/.config/landfall/plugins/disk-alert.mjs
-lf plugin new disk-alert --out ./disk-alert.mjs   # write it elsewhere; install later with lf plugin add
+# every plugin, its commands and web UI section
+lf plugins
+
+# install a file, or a folder with index.mjs or package.json "main"
+lf plugin add ./disk-alert.mjs
+
+# replace an installed plugin of that name
+lf plugin add ./disk-alert.mjs --force
+
+# remove it; says what it keeps on this computer
+lf plugin rm disk-alert
+
+# write a starter to ~/.config/landfall/plugins/disk-alert.mjs
+lf plugin new disk-alert
+
+# write it elsewhere; install later with lf plugin add
+lf plugin new disk-alert --out ./disk-alert.mjs
 ```
 
 - `lf plugin add` loads the plugin first and refuses a broken one, or one with a built-in plugin's name.
@@ -53,10 +64,17 @@ Plugins run with your user's rights on this computer. Install only plugins you t
 ### analytics
 
 ```sh
-lf analytics enable blog          # count visitors of blog with a collector on the server
-lf analytics report               # visitors, pages, sources, journeys, funnels, events, web vitals
-lf analytics disable blog         # stop collecting; --purge also deletes the data
-lf analytics uninstall            # remove the collector and its data from the server; --keep-data keeps the data
+# count visitors of blog with a collector on the server
+lf analytics enable blog
+
+# visitors, pages, sources, journeys, funnels, events, web vitals
+lf analytics report
+
+# stop collecting; --purge also deletes the data
+lf analytics disable blog
+
+# remove the collector and its data from the server; --keep-data keeps the data
+lf analytics uninstall
 ```
 
 - Off until you enable it for an app. No cookie and no stored IP address by default.
@@ -70,9 +88,14 @@ Finds what a deploy should not show the internet: files that do not belong on a 
 `lf security` checks the same files in the apps already on the server.
 
 ```sh
-lf exposure check                 # check this project before a deploy; exits 1 on a high or medium finding
-lf exposure check --strict        # also exit 1 on low findings (.DS_Store, logs, editor folders)
-lf exposure check --allow .claude/ --allow-port 25565   # accept a path (.gitignore syntax) or a port
+# check this project before a deploy; exits 1 on a high or medium finding
+lf exposure check
+
+# also exit 1 on low findings (.DS_Store, logs, editor folders)
+lf exposure check --strict
+
+# accept a path (.gitignore syntax) or a port
+lf exposure check --allow .claude/ --allow-port 25565
 ```
 
 What it flags:
@@ -106,11 +129,20 @@ The deploy dialog of `lf ui` shows what `lf exposure check` finds in the folder,
 ### fail2ban
 
 ```sh
-lf fail2ban                       # jails, their settings and banned IPs (alias: lf bans)
-lf fail2ban ban 203.0.113.9       # ban in the sshd jail; --jail for another
-lf fail2ban unban 203.0.113.9     # unban in every jail (alias: lf unban)
-lf fail2ban config sshd --bantime 1h --maxretry 3   # also --findtime; -1 bans for good
-lf fail2ban install               # same as lf harden fail2ban
+# jails, their settings and banned IPs (alias: lf bans)
+lf fail2ban
+
+# ban in the sshd jail; --jail for another
+lf fail2ban ban 203.0.113.9
+
+# unban in every jail (alias: lf unban)
+lf fail2ban unban 203.0.113.9
+
+# also --findtime; -1 bans for good
+lf fail2ban config sshd --bantime 1h --maxretry 3
+
+# same as lf harden fail2ban
+lf fail2ban install
 ```
 
 - `config` writes `/etc/fail2ban/jail.d/50-landfall-<jail>.local`, keeps settings you do not give, and reloads fail2ban.
@@ -144,12 +176,23 @@ flood -> bridge, host
 ```
 
 ```sh
-lf fail2ban web                                  # on or off, flood, ignored networks, banned IPs (--json)
-lf fail2ban web on                               # ban clients with 30 answers 400-405 in 2 minutes, for 1 hour
-lf fail2ban web on --flood                       # also ban clients that send 600 requests in 1 minute
-lf fail2ban web on --ignore 198.51.100.0/24      # never ban these addresses or networks (comma-separated)
-lf fail2ban config landfall-http --maxretry 50   # tune a jail; landfall-http-flood for the flood jail
-lf fail2ban web off                              # remove the web jails
+# on or off, flood, ignored networks, banned IPs (--json)
+lf fail2ban web
+
+# ban clients with 30 answers 400-405 in 2 minutes, for 1 hour
+lf fail2ban web on
+
+# also ban clients that send 600 requests in 1 minute
+lf fail2ban web on --flood
+
+# never ban these addresses or networks (comma-separated)
+lf fail2ban web on --ignore 198.51.100.0/24
+
+# tune a jail; landfall-http-flood for the flood jail
+lf fail2ban config landfall-http --maxretry 50
+
+# remove the web jails
+lf fail2ban web off
 ```
 
 - The jail `landfall-http` counts answers 400 to 405: scanners probing for `/.env`, `/wp-login.php` and the like.
@@ -181,11 +224,20 @@ Tenants get no Ban button: the jails watch the central Traefik, and banning need
 ### trivy
 
 ```sh
-lf trivy                          # what Trivy keeps on the server, what the last scans found
-lf trivy images                   # scan running images, keep a summary (lf scan lists every vulnerability)
-lf trivy files                    # scan apps' current releases for secrets and misconfigurations
-lf trivy files blog               # only some apps
-lf trivy rm                       # remove Trivy's image and databases from the server
+# what Trivy keeps on the server, what the last scans found
+lf trivy
+
+# scan running images, keep a summary (lf scan lists every vulnerability)
+lf trivy images
+
+# scan apps' current releases for secrets and misconfigurations
+lf trivy files
+
+# only some apps
+lf trivy files blog
+
+# remove Trivy's image and databases from the server
+lf trivy rm
 ```
 
 - The first scan downloads Trivy and its databases (several GB). landfall asks first.
@@ -235,12 +287,23 @@ Now `lf disk-alert --help` shows its options, `lf disk-alert -s web1` runs it, a
 ### Develop and test
 
 ```sh
-lf plugin new disk-alert          # write ~/.config/landfall/plugins/disk-alert.mjs
-lf plugins                        # is it loaded? a broken plugin shows its error here
-lf disk-alert --help              # its options, as landfall parsed them
-lf disk-alert -s web1             # run it against a server
-lf disk-alert -s web1 --json | jq # results only on stdout
-lf ui                             # its section on each server's page
+# write ~/.config/landfall/plugins/disk-alert.mjs
+lf plugin new disk-alert
+
+# is it loaded? a broken plugin shows its error here
+lf plugins
+
+# its options, as landfall parsed them
+lf disk-alert --help
+
+# run it against a server
+lf disk-alert -s web1
+
+# results only on stdout
+lf disk-alert -s web1 --json | jq
+
+# its section on each server's page
+lf ui
 ```
 
 - landfall imports every plugin each time `lf` starts. Edits take effect on the next run.

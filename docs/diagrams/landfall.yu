@@ -2,7 +2,7 @@
 // Render with `pnpm docs:diagrams`; edit visually with `pnpm dlx yuhwa edit docs/diagrams/landfall.yu`.
 title: Bare server to HTTPS in **two commands**
 subtitle: One CLI sets up Linux servers over ssh and deploys Docker Compose apps behind Traefik, with your domains and automatic certificates.
-direction: right
+direction: down
 accent: indigo
 footer: **No agent** on the server | **Plain Compose** under /opt/landfall | **Every run journaled**, most undoable | **Failed releases** roll back
 

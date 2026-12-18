@@ -3,13 +3,26 @@
 landfall lists and applies updates for the server's packages, the images your apps run and Docker Compose.
 
 ```sh
-lf updates                         # packages (security marked, reboot needed), images, Docker/compose versions
-lf update                          # upgrade packages and pull newer images (asks first)
-lf update --security               # only security updates (apt, dnf/yum); images stay
-lf update --packages --reboot      # reboot afterwards if needed
-lf update --images                 # Traefik, image and static sites: pull, recreate
-lf update blog --images            # one app
-lf update --compose                # newest compose, where landfall installed it (on its own, not with other options)
+# packages (security marked, reboot needed), images, Docker/compose versions
+lf updates
+
+# upgrade packages and pull newer images (asks first)
+lf update
+
+# only security updates (apt, dnf/yum); images stay
+lf update --security
+
+# reboot afterwards if needed
+lf update --packages --reboot
+
+# Traefik, image and static sites: pull, recreate
+lf update --images
+
+# one app
+lf update blog --images
+
+# newest compose, where landfall installed it (on its own, not with other options)
+lf update --compose
 ```
 
 | part | flag | `lf undo` |
@@ -25,8 +38,10 @@ lf update --compose                # newest compose, where landfall installed it
 ## landfall itself
 
 ```sh
-npm i -g landfall@latest           # update the CLI (pnpm add -g, bun add -g where you installed it that way)
-LANDFALL_NO_UPDATE_CHECK=1 lf ls   # one run without the check; export it to turn the check off
+# update the CLI (pnpm add -g, bun add -g where you installed it that way)
+npm i -g landfall@latest
+# one run without the check; export it to turn the check off
+LANDFALL_NO_UPDATE_CHECK=1 lf ls
 ```
 
 - Once a day, landfall asks the npm registry for its newest version.
@@ -39,11 +54,20 @@ LANDFALL_NO_UPDATE_CHECK=1 lf ls   # one run without the check; export it to tur
 ## Servers and landfall versions
 
 ```sh
-lf server info                     # the row "landfall": version that changed the server last, its upgrades
-lf server upgrade                  # run the upgrades this server lacks (asks first)
-lf server upgrade --dry-run        # only list them
-lf server upgrade --json           # version, newest, migration, pending, newer
-lf history                         # each run names the landfall version that made it
+# the row "landfall": version that changed the server last, its upgrades
+lf server info
+
+# run the upgrades this server lacks (asks first)
+lf server upgrade
+
+# only list them
+lf server upgrade --dry-run
+
+# version, newest, migration, pending, newer
+lf server upgrade --json
+
+# each run names the landfall version that made it
+lf history
 ```
 
 - Each line of the server journal names the landfall version that wrote it.
@@ -69,8 +93,10 @@ Before 1.0, landfall called apps "sites". 1.0 renames them everywhere: `lf apps`
 On the server, apps move from `/opt/landfall/sites` to `/opt/landfall/apps`. Upgrade 1 moves them.
 
 ```sh
-lf server upgrade                  # moves the apps, tenants' apps included (asks first)
-lf undo                            # moves them back
+# moves the apps, tenants' apps included (asks first)
+lf server upgrade
+# moves them back
+lf undo
 ```
 
 - Each app's `site.json` becomes `app.json`. Its `autodeploy.sh` and `autoscale.sh` read the new name.
@@ -83,11 +109,20 @@ lf undo                            # moves them back
 ## Vulnerabilities
 
 ```sh
-lf scan                            # known vulnerabilities in every running container's image
-lf scan blog                       # one app
-lf scan --all --fixable            # every severity, only what a newer package fixes
-lf scan --no-others                # only traefik and the apps
-lf scan --remove                   # delete Trivy's image and databases
+# known vulnerabilities in every running container's image
+lf scan
+
+# one app
+lf scan blog
+
+# every severity, only what a newer package fixes
+lf scan --all --fixable
+
+# only traefik and the apps
+lf scan --no-others
+
+# delete Trivy's image and databases
+lf scan --remove
 ```
 
 `lf scan` runs [Trivy](https://trivy.dev) (`aquasec/trivy`, pinned) on the server and changes nothing. Each image goes in as a `docker save` stream; the scanner gets no Docker socket.
