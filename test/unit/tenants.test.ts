@@ -362,6 +362,22 @@ describe("tenant scripts", () => {
     }
   });
 
+  test("the AppArmor profile is left out when another one covers rootlesskit", () => {
+    const fn = scripts.add.script.match(/^aa_covered\(\) .*$/m)?.[0];
+    expect(fn).toBeDefined();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lf-aa-"));
+    try {
+      const covered = () => spawnSync("bash", ["-c", `${fn}\naa_covered ${dir}`]).status;
+      expect(covered()).toBe(1);
+      fs.writeFileSync(path.join(dir, "landfall-rootlesskit"), '"/usr/bin/rootlesskit" flags=(unconfined) {}');
+      expect(covered()).toBe(1);
+      fs.writeFileSync(path.join(dir, "rootlesskit"), "profile rootlesskit /usr/bin/rootlesskit flags=(unconfined) {}");
+      expect(covered()).toBe(0);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("fail2ban's web jails follow the central Traefik to and from the host network", () => {
     for (const s of [scripts.add.script, scripts.off.script]) {
       const body = s.slice(PRELUDE.length);

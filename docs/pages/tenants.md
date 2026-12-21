@@ -133,6 +133,7 @@ The first `lf tenant add` on a server prepares it. It shows this and asks first.
 2. Installs the packages rootless Docker needs: `docker-ce-rootless-extras` and `slirp4netns`, plus `uidmap` and
    `dbus-user-session` on apt, or `shadow-utils` on dnf.
 3. Where AppArmor restricts user namespaces (Ubuntu 24.04 and later), writes `/etc/apparmor.d/landfall-rootlesskit`.
+   Ubuntu 25.04 and later ship a profile for rootlesskit: then landfall writes none.
 4. Writes `/etc/systemd/system/user@.service.d/landfall-delegate.conf`, so limits per user work.
 5. Closes `/opt/landfall` to other users: they may enter it, but only `tenants/` is open to them.
    While tenants are on, every landfall command closes again what was added or opened there since, `lf setup` included.

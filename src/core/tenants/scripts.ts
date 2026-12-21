@@ -135,8 +135,10 @@ case "$PM" in apt-get|dnf) ;; *) log "tenants need apt or dnf: Docker's rootless
 for p in docker.io moby-engine; do pkg_has "$p" && { log "Docker from distro packages ($p) has no rootless extras; install docker-ce from download.docker.com"; exit 1; }; done
 pkg_has docker-ce || { log "tenants need docker-ce from download.docker.com"; exit 1; }
 [ "$FIREWALL" != ufw ] || ufw_on || { log "tenants can open their own ports; enable the firewall first (lf firewall enable)"; exit 1; }
+# Ubuntu 25.04 and later ship a rootlesskit profile; a second one for the same binary makes AppArmor refuse its exec.
+aa_covered() { for f in "$1"/*; do [ -f "$f" ] && [ "$(basename "$f")" != landfall-rootlesskit ] && grep -qs '/usr/bin/rootlesskit' "$f" && return 0; done; return 1; }
 APPARMOR=0
-[ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" != 1 ] || APPARMOR=1
+[ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" != 1 ] || aa_covered /etc/apparmor.d || APPARMOR=1
 host_net() { docker inspect -f '{{.HostConfig.NetworkMode}}' traefik 2>/dev/null | grep -qx host; }
 
 if [ ! -f ${STATE_FILE} ]; then
