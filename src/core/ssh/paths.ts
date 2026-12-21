@@ -2,8 +2,9 @@ import type { Server } from "../lib/config";
 import { shq } from "../lib/quote";
 import { JOURNAL, PROXY_FILE, ROOT, APPS, STAMP_FILE, TRAEFIK_DIR } from "./templates";
 
-// Not where /tenants/ follows: a path already under a tenant root stays as it is.
-const OWN = /\/opt\/landfall(?!\/tenants\/)(?![\w.-])/g;
+// Not where /tenants/ follows: a path already under a tenant root stays as it is. Nor the stamp (landfall.json): it
+// describes the whole server, so a tenant reads the server's.
+const OWN = /\/opt\/landfall(?!\/tenants\/)(?!\/landfall\.json)(?![\w.-])/g;
 
 // writeFileCmd's payload: a path in a written file (cron scripts, compose files) moves too.
 const PAYLOAD = /printf %s '([A-Za-z0-9+/=]*)' \| base64 -d/g;

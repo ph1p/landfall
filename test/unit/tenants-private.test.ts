@@ -29,6 +29,8 @@ test("with tenants on, every script closes what others could read under the root
   fs.mkdirSync(join(root, "tenants", "anna"), { recursive: true, mode: 0o755 });
   fs.mkdirSync(join(root, "repos"), { mode: 0o755 });
   fs.writeFileSync(join(root, "journal.log"), "", { mode: 0o644 });
+  // An older landfall closed the stamp too.
+  fs.writeFileSync(join(root, "landfall.json"), "{}", { mode: 0o640 });
   fs.chmodSync(root, 0o755);
   fs.chmodSync(join(root, "tenants"), 0o755);
 
@@ -41,6 +43,8 @@ test("with tenants on, every script closes what others could read under the root
   expect(mode(root)).toBe("751");
   expect(mode(join(root, "repos"))).toBe("750");
   expect(mode(join(root, "journal.log"))).toBe("640");
+  // The stamp opens: tenants read which landfall changed the server.
+  expect(mode(join(root, "landfall.json"))).toBe("644");
   // tenants/ stays open: tenants find their own dir there.
   expect(mode(join(root, "tenants"))).toBe("755");
 });

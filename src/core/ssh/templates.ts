@@ -21,8 +21,9 @@ _stamp_get() { [ -f ${STAMP_FILE} ] || return 0; sed -n "s/.*\"$1\": *\"\{0,1\}\
 # _stamp_level: the migrations applied. Without landfall.json: $_stamp_fresh, which setup sets on a fresh server (nothing to migrate), else 0.
 _stamp_fresh=
 _stamp_level() { local l=$_stamp_fresh; [ ! -f ${STAMP_FILE} ] || l=$(_stamp_get migration); case "$l" in ''|*[!0-9]*) l=0 ;; esac; printf %s "$l"; }
-# _stamp_write <level> <newest>: never fails a script.
+# _stamp_write <level> <newest>: never fails a script. A tenant leaves the server's stamp to its admin.
 _stamp_write() {
+  [ -z "${"${LANDFALL_TENANT:-}"}" ] || return 0
   printf '{"newest":"%s","migration":%s}\n' "$2" "$1" | _put ${STAMP_FILE} 2>/dev/null || log "warning: could not write ${STAMP_FILE}"
 }
 # _stamp: _journal calls it after a script's first change. Warns once per lf run (an earlier script of the run journaled
@@ -365,8 +366,9 @@ ufw_enable() {
   esac
 }
 ${F2B_WEB_SH}
-# With tenants on, others may enter ${ROOT} but nothing in it besides tenants/ (the first tenant set this).
-# An entry made since, or a mode reset by setup's install -d, is closed again: each script starts with it.
+# With tenants on, others may enter ${ROOT} but nothing in it besides tenants/ and the stamp (the first tenant set this).
+# An entry made since, or a mode reset by setup's install -d, is closed again: each script starts with it. A stamp an
+# older landfall closed opens again: tenants read it.
 tenants_private() {
   [ -f ${TENANTS_STATE} ] || return 0
   local e m me
@@ -374,6 +376,7 @@ tenants_private() {
   for e in ${ROOT} ${ROOT}/* ${ROOT}/.[!.]*; do
     [ -e "$e" ] && [ ! -L "$e" ] && [ "$e" != ${TENANTS} ] || continue
     [ "$me" = 0 ] || [ -O "$e" ] || continue
+    if [ "$e" = ${STAMP_FILE} ]; then chmod a+r "$e"; continue; fi
     m=$(stat -c %a "$e" 2>/dev/null) || continue
     if [ "$e" = ${ROOT} ]; then
       case "$m" in *[01]) ;; *) chmod o-rw "$e" ;; esac

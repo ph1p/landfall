@@ -1,7 +1,7 @@
 // The scripts that change tenants: add, domains, limits, rights, stop/start, off and purge. Each returns a Job for asRoot.
 import { ini, lines, managed, MANAGED_MARK } from "../lib/confgen";
 import { shq } from "../lib/quote";
-import { NETWORK, PRELUDE, USER_PUT, ROOT, APPS, TENANTS, TENANTS_STATE as STATE_FILE, TRAEFIK_DIR } from "../ssh/templates";
+import { NETWORK, PRELUDE, USER_PUT, ROOT, APPS, STAMP_FILE, TENANTS, TENANTS_STATE as STATE_FILE, TRAEFIK_DIR } from "../ssh/templates";
 import { TUNNEL_AUTH_FILE, TUNNEL_AUTH_SH, TUNNEL_LOCKED, TUNNEL_PASSWORD } from "../traefik/compose";
 import { cleanRights, rightsText, type Rights } from "./policy";
 import { checkLimits, routeYaml, tenantJson, type Job, type Limits, type TenantFile, type TenantsState } from "./tenants";
@@ -191,8 +191,9 @@ if [ ! -f ${STATE_FILE} ]; then
   fi
 
   chmod 0751 ${ROOT}
-  for e in ${ROOT}/* ${ROOT}/.[!.]*; do [ -e "$e" ] && [ ! -L "$e" ] && [ "$e" != ${TENANTS} ] && chmod o-rwx "$e" || true; done
-  record "other users may enter ${ROOT} but see only tenants/" "$UNDO_MODES"
+  # The stamp stays readable: tenants read which landfall changed the server.
+  for e in ${ROOT}/* ${ROOT}/.[!.]*; do [ -e "$e" ] && [ ! -L "$e" ] && [ "$e" != ${TENANTS} ] && [ "$e" != ${STAMP_FILE} ] && chmod o-rwx "$e" || true; done
+  record "other users may enter ${ROOT} but see only tenants/ and landfall.json" "$UNDO_MODES"
 
   if ufw_on; then
     for r in 80/tcp 443/tcp 443/udp; do
@@ -528,7 +529,7 @@ fi
 undo="chmod 0751 ${ROOT};"
 printf '%s\n' "$MODES" | while read -r m n; do [ -z "$n" ] || [ ! -e ${ROOT}/"$n" ] || chmod "$m" ${ROOT}/"$n"; done
 chmod "$ROOT_MODE" ${ROOT}
-for e in ${ROOT}/* ${ROOT}/.[!.]*; do [ -e "$e" ] && [ ! -L "$e" ] && [ "$e" != ${TENANTS} ] && undo="$undo chmod o-rwx $(printf %q "$e");" || true; done
+for e in ${ROOT}/* ${ROOT}/.[!.]*; do [ -e "$e" ] && [ ! -L "$e" ] && [ "$e" != ${TENANTS} ] && [ "$e" != ${STAMP_FILE} ] && undo="$undo chmod o-rwx $(printf %q "$e");" || true; done
 record "modes under ${ROOT} back as before the first tenant" "$undo"
 if [ "$AA" = true ] && [ -f ${APPARMOR} ]; then
   undo="$(saved ${APPARMOR}) && apparmor_parser -r ${APPARMOR}"

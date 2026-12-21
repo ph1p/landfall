@@ -89,6 +89,22 @@ describe("a tenant server", () => {
     expect(remotePath(anna, "/opt/landfall/tenants/anna/x /opt/landfall-old")).toBe("/opt/landfall/tenants/anna/x /opt/landfall-old");
   });
 
+  test("the stamp stays the server's: a tenant reads it and never writes it", async () => {
+    const { remotePath } = await import("../../src/core/ssh/paths");
+    const { READ_STAMP } = await import("../../src/core/ssh/migrations");
+    const { PRELUDE } = await import("../../src/core/ssh/templates");
+    const read = remotePath(anna, READ_STAMP);
+    expect(read).toContain("< /opt/landfall/landfall.json");
+    expect(read).toContain("/opt/landfall/tenants/anna/journal");
+    const { spawnSync } = await vi.importActual<typeof import("node:child_process")>("node:child_process");
+    const r = spawnSync("bash", ["-c", `set -euo pipefail\n${PRELUDE}\n_stamp_write 1 9.9.9; echo done`], {
+      env: { ...process.env, LANDFALL_TENANT: "vps" },
+      encoding: "utf8",
+    });
+    expect(r.stdout.trim()).toBe("done");
+    expect(r.stderr).not.toContain("could not write");
+  });
+
   test("the PRELUDE refuses $SUDO and can_root is false", async () => {
     const { PRELUDE } = await import("../../src/core/ssh/templates");
     const { spawnSync } = await vi.importActual<typeof import("node:child_process")>("node:child_process");
