@@ -358,6 +358,12 @@ describe("tenant scripts", () => {
     expect(undos.map((v) => bashOk(v).status)).toEqual(undos.map(() => 0));
   });
 
+  test("a row from lf tenant ls writes back only the tenant file", () => {
+    const row = { ...anna2, running: true, apps: 2, containers: 3, memory: 1024, disk: 2048 };
+    expect(JSON.parse(T.tenantJson(row))).toEqual(anna2);
+    expect(T.domainsScript(row, was, ["anna.dev"]).env.JSON).toBe(T.tenantJson({ ...anna2, domains: ["anna.dev"] }));
+  });
+
   test("every record but purge's says how to undo it", () => {
     for (const [name, { script }] of Object.entries(scripts)) {
       const body = script.slice(script.indexOf("flock -w 60 9"));
@@ -419,7 +425,7 @@ describe("tenant scripts", () => {
     expect(scripts.off.script).toContain("changed meanwhile");
   });
 
-  test("a domain clashes with another tenant's and with the admin's apps", () => {
+  test("a domain clashes with another tenant's and with the admin's own", () => {
     const s = scripts.domains.script;
     const block = s.slice(s.indexOf("bt=$(printf"), s.indexOf("\ntrue\n", s.indexOf("bt=$(printf")));
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lf-clash-"));
@@ -429,8 +435,9 @@ describe("tenant scripts", () => {
     fs.writeFileSync(path.join(dir, "tenants/bob.json"), '{"domains": ["bob.dev"]}');
     const code = `log() { echo "$*"; }\n${block.replaceAll("/opt/landfall/", `${dir}/`)}\ntrue`;
     const clash = (d: string) => spawnSync("bash", ["-c", code], { env: { ...process.env, U: "anna", DOMAINS: d }, encoding: "utf8" });
-    expect(clash("*.x.dev").stdout).toContain("reaches a domain of an app of the admin");
-    expect(clash("sub.x.dev").status).toBe(1);
+    expect(clash("sub.x.dev").stdout).toContain("is a domain of an app of the admin");
+    // A wildcard over the admin's hosts is allowed: lf leaves them out of the route.
+    expect(clash("*.x.dev").status).toBe(0);
     expect(clash("bob.dev").stdout).toContain("belongs to tenant bob");
     for (const d of ["x.dev", "*.y.dev", "subxdev"]) expect(clash(d).status, d).toBe(0);
   });

@@ -7,7 +7,7 @@ import { scaleView, scales, type ScaleRow } from "../app/scale";
 import { runScript, shq } from "../ssh/ssh";
 import { ctrPs, PROXY_CTR, PROXY_FILE, APPS, TRAEFIK_DIR, TUNNEL_ROUTER } from "../ssh/templates";
 import { warn } from "../lib/term";
-import { mineLine, mineOf } from "../tenants/login";
+import { keptOf, mineLine, mineOf } from "../tenants/login";
 import { REDIRECTS_STATE, redirectsStateOf, type RedirectsState } from "../traefik/server-redirects";
 import { traefikStateOf, type TraefikState } from "../traefik/traefik";
 import { parseEdge, type EdgeState } from "../traefik/edge";
@@ -70,10 +70,12 @@ export interface Overview {
   redirects: RedirectsState;
   /** Who runs the Traefik: an adopted proxy's container, whose compose file is in landfall's Traefik folder. */
   owner: Omit<TraefikState, "apps">;
-  /** The domains the central Traefik passes to tenants: no app here may route them. */
-  tenants?: { user: string; domains: string[] }[];
+  /** The domains the central Traefik passes to tenants, but `except`, the admin's hosts under their wildcards. */
+  tenants?: { user: string; domains: string[]; except?: string[] }[];
   /** A tenant login: the domains its admin gave it. */
   mine?: string[];
+  /** A tenant login: hosts under its wildcards its admin's own apps keep. */
+  kept?: string[];
   /** The apps this server is the edge of (lf edge add): their state, from each edge file's first line. */
   edges?: EdgeState[];
   /** With `envOf`: that app's .env by checksum, "none" when it has none or an empty one; unset when the login cannot read it. */
@@ -194,7 +196,7 @@ ${APP_LINES}${
         : ""
     }
 ${REDIRECTS_STATE}
-for _f in ${TRAEFIK_DIR}/dynamic/tenant-*.yml; do [ ! -r "$_f" ] || printf 'TENANT\\t%s\\t%s\\n' "$(basename "$_f" .yml)" "$(sed -n 's/^# domains: //p' "$_f")"; done
+for _f in ${TRAEFIK_DIR}/dynamic/tenant-*.yml; do [ ! -r "$_f" ] || printf 'TENANT\\t%s\\t%s\\t%s\\n' "$(basename "$_f" .yml)" "$(sed -n 's/^# domains: //p' "$_f")" "$(sed -n 's/^# except: //p' "$_f")"; done
 for _f in ${TRAEFIK_DIR}/dynamic/edge-*.yml; do [ ! -r "$_f" ] || printf 'EDGE\\t%s\\n' "$(head -n1 "$_f")"; done
 ${ctrPs(true)} 2>/dev/null || true
 # Docker is there but does not answer (no access to its socket, daemon down): say why, an empty list would lie.
@@ -218,7 +220,7 @@ ids=$(docker ps -aq 2>/dev/null) || { ids=; ! command -v docker >/dev/null 2>&1 
     unrouted: [],
     redirects: redirectsStateOf(stdout),
     owner: traefikStateOf(stdout),
-    ...(s.tenant && { mine: mineOf(stdout) }),
+    ...(s.tenant && { mine: mineOf(stdout), kept: keptOf(stdout) }),
   };
   const ctrs: Unrouted[] = [];
   for (const line of stdout.split("\n")) {
@@ -230,7 +232,10 @@ ids=$(docker ps -aq 2>/dev/null) || { ids=; ! command -v docker >/dev/null 2>&1 
       const st = parseEdge(a);
       if (st) (o.edges ??= []).push(st);
     }
-    if (kind === "TENANT") (o.tenants ??= []).push({ user: a.replace(/^tenant-/, ""), domains: b.split(" ").filter(Boolean) });
+    if (kind === "TENANT") {
+      const except = project.split(" ").filter(Boolean);
+      (o.tenants ??= []).push({ user: a.replace(/^tenant-/, ""), domains: b.split(" ").filter(Boolean), ...(except.length && { except }) });
+    }
     if (kind === "TRAEFIK") {
       o.traefik = a;
       o.proxy = b || "traefik";

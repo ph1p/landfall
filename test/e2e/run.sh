@@ -1662,6 +1662,12 @@ lf tenant add ben -s tbox --key "$WORK/ben.pub" -d ben.test -y >"$WORK/tn.log" 2
 out=$(lf tenant add carl -s tbox --key "$WORK/ben.pub" -d blog.anna.test -y 2>&1) && die "a domain of another tenant"
 has "of tenant anna" <<<"$out" || die "domain clash: $out"
 pass "tenant add: two tenants, a domain only once, central Traefik on the host network"
+lf tenant domains ben -s tbox --add ben2.test >"$WORK/tn.log" 2>&1 || { cat "$WORK/tn.log"; die "tenant domains --add"; }
+lf tenant ls -s tbox --json | has '"ben2.test"' || die "tenant ls shows the added domain"
+tn grep -q ben2.test /opt/landfall/traefik/dynamic/tenant-ben.yml || die "the route passes the added domain"
+lf tenant domains ben -s tbox --rm ben2.test >"$WORK/tn.log" 2>&1 || { cat "$WORK/tn.log"; die "tenant domains --rm"; }
+lf tenant ls -s tbox --json | has '"ben2.test"' && die "tenant ls still shows the removed domain"
+pass "tenant domains: add and remove a domain"
 
 for u in anna ben; do
   lf server add "$u" --host 127.0.0.1 --port "$TN_SSH" --user "$u" -i "$WORK/$u" </dev/null >"$WORK/tn.log" 2>&1 || { cat "$WORK/tn.log"; die "server add $u"; }
@@ -1674,6 +1680,21 @@ mkdir -p "$WORK/tapp/dist" && echo '<h1>anna blog</h1>' > "$WORK/tapp/dist/index
 (cd "$WORK/tapp" && lf deploy -s anna -d blog.anna.test -y >"$WORK/tn.log" 2>&1) || { cat "$WORK/tn.log"; die "deploy as anna"; }
 texpect blog.anna.test "anna blog"
 pass "a tenant sets up its Traefik and deploys; the central Traefik passes its domain through"
+
+# The admin takes a host under anna's wildcard: anna's route leaves it out, her other hosts stay hers.
+trust_test_hosts "$NAME-tn"
+mkdir -p "$WORK/tadm/dist" && echo '<h1>admin site</h1>' > "$WORK/tadm/dist/index.html"
+(cd "$WORK/tadm" && lf deploy -s tbox -d adm.anna.test -y >"$WORK/tn.log" 2>&1) || { cat "$WORK/tn.log"; die "the admin deploys under anna's wildcard"; }
+has "leaves out adm.anna.test" "$WORK/tn.log" || { cat "$WORK/tn.log"; die "deploy says anna's route leaves the host out"; }
+texpect adm.anna.test "admin site"
+texpect blog.anna.test "anna blog"
+lf tenant ls -s tbox --json | has '"except"' || die "tenant ls shows the admin's host"
+lf tenant domains anna -s tbox --add anna2.test >"$WORK/tn.log" 2>&1 || { cat "$WORK/tn.log"; die "tenant domains with an admin host"; }
+tn grep -q '!HostSNI(`adm.anna.test`)' /opt/landfall/traefik/dynamic/tenant-anna.yml || die "tenant domains keeps the admin's host out"
+lf tenant domains anna -s tbox --rm anna2.test >/dev/null 2>&1 || die "tenant domains --rm anna2.test"
+out=$(cd "$WORK/tapp" && lf deploy -s anna --name adm -d adm.anna.test -y 2>&1) && die "anna deploys on the admin's host"
+has "serves an app of the admin" <<<"$out" || die "anna on the admin's host: $out"
+pass "the admin keeps a host under a tenant's wildcard; the tenant's route leaves it out"
 
 lf prune -s anna --logs -y >"$WORK/tn.log" 2>&1 || { cat "$WORK/tn.log"; die "prune --logs as a tenant"; }
 pass "a tenant empties its own container logs"

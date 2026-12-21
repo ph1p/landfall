@@ -5,7 +5,22 @@ import { ifOk, run } from "../lib/jobs";
 import { ACTS, Actions, Badge, Btn, Card, CardHead, Empty, HIDE, MONO, Note, PRE, SR, Sub, cx, pending, Table } from "../ui/kit";
 import { MenuBtn } from "../ui/menu";
 import { sudoDialog } from "./flows/server-dialogs";
-import { closeDialog, confirmDlg, DBTNS, DFORM, dialog, DTEXT, DTITLE, domainOk, keyError, openDialog, userNameError, words, type Values } from "../ui/dialog";
+import {
+  closeDialog,
+  confirmDlg,
+  DBTNS,
+  DFORM,
+  dialog,
+  DTEXT,
+  DTITLE,
+  domainOk,
+  keyError,
+  openDialog,
+  userNameError,
+  words,
+  type Field,
+  type Values,
+} from "../ui/dialog";
 import { bytes } from "../../../core/lib/format";
 import { copy, toast } from "../ui/toast";
 import { LIMIT_RULES, publicPortError, rightsText, tenantInvite } from "../../../core/tenants/policy";
@@ -17,6 +32,43 @@ const domainsError = (x: string) => {
   const bad = words(x).find((d) => !domainOk(d));
   return bad && `${bad} is not a domain`;
 };
+// The domains as one text, with a button for each main domain of the admin (and its wildcard) that adds or drops it.
+const domainsField = (value: string, grants: string[], extra: Partial<Field> = {}): Field => ({
+  name: "domains",
+  label: "Domains",
+  value,
+  type: "custom",
+  required: true,
+  check: (x) => domainsError(String(x)),
+  render: (x, set) => {
+    const list = words(String(x ?? ""));
+    const flip = (d: string) => set((list.includes(d) ? list.filter((w) => w !== d) : [...list, d]).join(" "));
+    return (
+      <>
+        <input
+          className="mono"
+          type="text"
+          value={String(x ?? "")}
+          placeholder={extra.placeholder}
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          onChange={(e) => set(e.target.value)}
+        />
+        {grants.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {grants.map((d) => (
+              <Btn key={d} cls={cx("sm", list.includes(d) && "primary")} on={() => flip(d)}>
+                <span className={MONO}>{d}</span>
+              </Btn>
+            ))}
+          </div>
+        )}
+      </>
+    );
+  },
+  ...extra,
+});
 
 const LIMITS = { memory: ["Memory", "2G", ""], cpu: ["CPU", "200%", "100% is one core."], tasks: ["Processes and threads", "2000", ""] } as const;
 const LIMIT_KEYS = Object.keys(LIMIT_RULES) as (keyof typeof LIMIT_RULES)[];
@@ -93,7 +145,7 @@ export function TenantsView({ n }: { n: string }) {
             items={[
               t.active && { label: "Invite…", hint: "lf tenant invite", run: () => inviteDlg(n, t) },
               t.active && "-",
-              t.active && { label: "Domains…", hint: "lf tenant domains", run: () => domainsDlg(n, t) },
+              t.active && { label: "Domains…", hint: "lf tenant domains", run: () => domainsDlg(n, t, v.grants) },
               t.active && { label: "Limits…", hint: "lf tenant limits", run: () => limitsDlg(n, t) },
               t.active && { label: "Rights…", hint: "lf tenant rights", run: () => rightsDlg(n, v, t) },
               t.active && "-",
@@ -268,16 +320,10 @@ function addDlg(n: string, v: Tenants) {
         hint: "The tenant's own key: it logs in with it. lf keygen makes one.",
         check: (x) => keyError(String(x)),
       },
-      {
-        name: "domains",
-        label: "Domains",
-        value: "",
+      domainsField("", v.grants, {
         placeholder: "anna.dev *.anna.dev",
-        mono: true,
-        required: true,
-        hint: "Separated by spaces. *.anna.dev covers every subdomain.",
-        check: (x) => domainsError(String(x)),
-      },
+        hint: `Separated by spaces. *.anna.dev covers every subdomain.${v.grants.length ? " The buttons hand over one of your main domains; your own apps under it stay yours." : ""}`,
+      }),
       ...limitFields(),
       ...(v.ufw
         ? []
@@ -345,11 +391,14 @@ function inviteDlg(n: string, t: Pick<TenantRow, "user" | "domains" | "rights">)
   );
 }
 
-function domainsDlg(n: string, t: TenantRow) {
+function domainsDlg(n: string, t: TenantRow, grants: string[]) {
+  const kept = t.except?.length ? ` Your own apps keep ${t.except.join(", ")}: the tenant's route leaves them out.` : "";
   dialog({
     title: `Domains of ${t.user}`,
-    text: "The central Traefik passes these to the tenant's own Traefik. Removing one takes it offline for the tenant.",
-    fields: [{ name: "domains", label: "Domains", value: t.domains.join(" "), mono: true, required: true, check: (x) => domainsError(String(x)) }],
+    text: `The central Traefik passes these to the tenant's own Traefik. Removing one takes it offline for the tenant.${kept}`,
+    fields: [
+      domainsField(t.domains.join(" "), grants, { hint: grants.length ? "The buttons hand over one of your main domains, or take it back." : undefined }),
+    ],
     ok: "Save",
     onOk: (x) => {
       const want = words(String(x.domains));

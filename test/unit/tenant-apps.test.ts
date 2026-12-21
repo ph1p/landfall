@@ -5,7 +5,7 @@ import type { Overview } from "../../src/core/server/overview";
 const { claimDomains } = await import("../../src/core/app/claim");
 const { traefikCompose } = await import("../../src/core/traefik/compose");
 const { relayScript } = await import("../../src/core/ssh/tunnel");
-const { routeYaml } = await import("../../src/core/tenants/tenants");
+const { routeYaml, sharedHosts } = await import("../../src/core/tenants/tenants");
 const { covers } = await import("../../src/core/lib/domain-match");
 
 const bashOk = (script: string) => execFileSync("bash", ["-n"], { input: script });
@@ -27,10 +27,19 @@ describe("domains on a server with tenants", () => {
   });
 
   test("the admin cannot route what a tenant holds", async () => {
-    const all = empty([{ user: "anna", domains: ["anna.dev", "*.anna.dev"] }]);
-    await expect(claimDomains({ host: "vps" }, "vps", { app: "x" }, ["shop.anna.dev"], proxy, { overview: all })).rejects.toThrow(
-      /shop\.anna\.dev belongs to tenant anna; lf tenant domains anna --rm/,
+    const all = empty([{ user: "anna", domains: ["anna.dev", "*.anna.dev"], except: ["blog.anna.dev"] }]);
+    await expect(claimDomains({ host: "vps" }, "vps", { app: "x" }, ["anna.dev"], proxy, { overview: all })).rejects.toThrow(
+      /anna\.dev belongs to tenant anna; lf tenant domains anna --rm/,
     );
+    // Under a wildcard: the admin may take a host, after a question; the tenant's route leaves it out then.
+    await expect(claimDomains({ host: "vps" }, "vps", { app: "x" }, ["shop.anna.dev"], proxy, { overview: all })).rejects.toThrow(
+      /shop\.anna\.dev is under a wildcard of tenant anna\. Leave it out of its route/,
+    );
+    await expect(claimDomains({ host: "vps" }, "vps", { app: "x" }, ["shop.anna.dev"], proxy, { overview: all, refuse: "deploy with -d" })).rejects.toThrow(
+      /under a wildcard of tenant anna; deploy with -d/,
+    );
+    // A host the route leaves out already is the admin's.
+    await expect(claimDomains({ host: "vps" }, "vps", { app: "x" }, ["blog.anna.dev"], proxy, { overview: all })).resolves.toBeTypeOf("function");
     await expect(claimDomains({ host: "vps" }, "vps", "redirect", ["admin.dev"], proxy, { overview: all })).resolves.toBeTypeOf("function");
   });
 
@@ -43,6 +52,25 @@ describe("domains on a server with tenants", () => {
 
   test("the route says its domains in a line the admin's overview reads", () => {
     expect(routeYaml("anna", 20000, ["anna.dev", "*.anna.dev"])).toContain("\n# domains: anna.dev *.anna.dev\n");
+  });
+
+  test("the route leaves out the admin's hosts under the tenant's wildcards", () => {
+    const y = routeYaml("anna", 20000, ["anna.dev", "*.anna.dev"], ["blog.anna.dev"]);
+    expect(y).toContain("\n# except: blog.anna.dev\n");
+    expect(y).toContain('rule: "(HostSNI(`anna.dev`) || HostSNIRegexp(`^[a-z0-9-]+\\\\.anna\\\\.dev$`)) && !HostSNI(`blog.anna.dev`)"');
+    expect(routeYaml("anna", 20000, ["anna.dev"])).not.toContain("except");
+    expect(sharedHosts(["anna.dev", "*.anna.dev"], ["blog.anna.dev", "anna.dev", "a.b.anna.dev", "x.dev", "blog.anna.dev"])).toEqual({
+      except: ["blog.anna.dev"],
+      clash: ["anna.dev"],
+    });
+  });
+
+  test("a tenant cannot route what its admin keeps", async () => {
+    const kept = { ...annas, kept: ["blog.anna.dev"] } as Overview;
+    await expect(claimDomains(anna, "vps", { app: "blog" }, ["blog.anna.dev"], proxy, { overview: kept })).rejects.toThrow(
+      /blog\.anna\.dev serves an app of the admin of vps/,
+    );
+    await expect(claimDomains(anna, "vps", { app: "blog" }, ["shop.anna.dev"], proxy, { overview: kept })).resolves.toBeTypeOf("function");
   });
 });
 

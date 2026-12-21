@@ -8,11 +8,16 @@ import { TENANTS } from "../ssh/templates";
 export const mineLine = (s: Server) => (s.tenant ? `printf 'MINE\\t%s\\n' "$(tr -d '\\n' < ${TENANTS}/"$(id -un)".json 2>/dev/null)"` : "");
 
 /** The domains the admin gave this tenant, from mineLine's output; undefined when the file is gone or unreadable. */
-export function mineOf(stdout: string): string[] | undefined {
+export const mineOf = (stdout: string) => listOf(stdout, "domains");
+
+/** The hosts under the tenant's wildcards that its admin's own apps keep (except in its file). */
+export const keptOf = (stdout: string) => listOf(stdout, "except");
+
+function listOf(stdout: string, key: "domains" | "except"): string[] | undefined {
   const line = stdout.split("\n").find((l) => l.startsWith("MINE\t"));
   try {
-    const { domains } = JSON.parse(line!.slice(5)) as { domains?: unknown };
-    return Array.isArray(domains) ? domains.filter((d): d is string => typeof d === "string") : [];
+    const list = (JSON.parse(line!.slice(5)) as Record<string, unknown>)[key];
+    return Array.isArray(list) ? list.filter((d): d is string => typeof d === "string") : [];
   } catch {
     return;
   }

@@ -28,6 +28,8 @@ export interface TenantFile {
   created?: string;
   limits?: Limits;
   rights?: Rights;
+  /** Hosts under the tenant's wildcards that the admin's own apps serve: its route skips them. */
+  except?: string[];
 }
 
 export interface TenantRow extends TenantFile {
@@ -113,16 +115,30 @@ export function nextPort(used: Iterable<number>): number {
 
 const sniRule = (d: string) => (d.startsWith("*.") ? `HostSNIRegexp(\`^[a-z0-9-]+\\.${d.slice(2).replaceAll(".", "\\.")}$\`)` : `HostSNI(\`${d}\`)`);
 
-/** The central Traefik's route to a tenant: TLS passes through untouched, the client address in a PROXY header. */
-export function routeYaml(user: string, port: number, domains: string[]): string {
+/**
+ * The admin's hosts under the tenant's domains: `except`, under one of its wildcards, the route skips;
+ * `clash`, one of its own domains, cannot be the admin's and the tenant's at once.
+ */
+export function sharedHosts(domains: string[], hosts: string[]): { except: string[]; clash: string[] } {
+  const all = [...new Set(hosts)].sort();
+  const clash = all.filter((h) => domains.includes(h));
+  return { except: all.filter((h) => !clash.includes(h) && domains.some((d) => d.startsWith("*.") && covers(d, h))), clash };
+}
+
+/**
+ * The central Traefik's route to a tenant: TLS passes through untouched, the client address in a PROXY header.
+ * TCP routers go before HTTP ones: the admin's hosts in `except` are left out, or the tenant would get them.
+ */
+export function routeYaml(user: string, port: number, domains: string[], except: string[] = []): string {
   const id = `tenant-${user}`;
+  const rule = domains.map(sniRule).join(" || ");
   return `${managed("rewritten by `lf tenant domains`")}
-# domains: ${domains.join(" ")}
+# domains: ${domains.join(" ")}${except.length ? `\n# except: ${except.join(" ")}` : ""}
 tcp:
   routers:
     ${id}:
       entryPoints: [websecure]
-      rule: ${JSON.stringify(domains.map(sniRule).join(" || "))}
+      rule: ${JSON.stringify(except.length ? `(${rule}) && ${except.map((h) => `!HostSNI(\`${h}\`)`).join(" && ")}` : rule)}
       service: ${id}
       tls:
         passthrough: true
@@ -139,7 +155,11 @@ tcp:
 `;
 }
 
-export const tenantJson = (t: TenantFile) => JSON.stringify(t, null, 2) + "\n";
+/** The tenant file: what `lf tenant ls` adds to a row (running, apps, containers, memory, disk) stays out. */
+export function tenantJson(t: TenantFile | TenantRow): string {
+  const { running: _r, apps: _a, containers: _c, memory: _m, disk: _d, ...file } = t as TenantRow;
+  return JSON.stringify(file, null, 2) + "\n";
+}
 
 const REC = "\x1e";
 
@@ -223,8 +243,11 @@ export async function readTenants(admin: Server, o: { sizes?: boolean; light?: b
   return parseTenants(stdout);
 }
 
-/** lf tenant ls --json: what the web UI's Tenants section reads. */
-export async function tenantsView(s: Server, sizes = false): Promise<Omit<TenantsView, "raw">> {
+/** What the admin can hand a tenant from its own main domains: each one and its wildcard. */
+export const grantChoices = (mains: string[]) => mains.flatMap((d) => [`*.${d}`, d]);
+
+/** lf tenant ls --json: what the web UI's Tenants section reads. grants: the admin's main domains to pick from. */
+export async function tenantsView(s: Server, sizes = false): Promise<Omit<TenantsView, "raw"> & { grants: string[] }> {
   const { raw: _raw, ...v } = await readTenants(await usersLogin(s), { sizes });
-  return v;
+  return { ...v, grants: grantChoices(s.domains ?? []) };
 }

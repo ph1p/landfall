@@ -9,6 +9,7 @@ import { dropRedirects } from "../traefik/server-redirects";
 import type { Proxy } from "../ssh/templates";
 import { c, confirmRemoval, fail, info, warn } from "../lib/term";
 import { covers } from "../lib/domain-match";
+import { keepFromTenants, underWildcard } from "../tenants/share";
 
 /**
  * Domains others answer that `by` is about to: asks to move them, and returns what takes them away,
@@ -36,13 +37,24 @@ export async function claimDomains(
       fail(
         `${outside.join(", ")} ${oneOrMany(outside.length, "is", "are")} not among your domains on ${serverName} (${mayUse.join(", ")}); ask its admin to add ${oneOrMany(outside.length, "it", "them")}`,
       );
+    const kept = domains.filter((d) => all.kept?.includes(d));
+    if (kept.length) fail(`${kept.join(", ")} ${oneOrMany(kept.length, "serves", "serve")} an app of the admin of ${serverName}; pick another name`);
   }
+  // Under a tenant's wildcard the admin may still take a host: the tenant's route leaves it out then.
+  const fromTenants: string[] = [];
   for (const t of all.tenants ?? []) {
-    const held = domains.filter((d) => t.domains.some((w) => covers(w, d)));
-    if (held.length)
+    const own = domains.filter((d) => t.domains.includes(d));
+    if (own.length)
       fail(
-        `${held.join(", ")} ${oneOrMany(held.length, "belongs", "belong")} to tenant ${t.user}; lf tenant domains ${t.user} --rm hands ${oneOrMany(held.length, "it", "them")} back`,
+        `${own.join(", ")} ${oneOrMany(own.length, "belongs", "belong")} to tenant ${t.user}; lf tenant domains ${t.user} --rm hands ${oneOrMany(own.length, "it", "them")} back`,
       );
+    const wild = underWildcard(t, domains);
+    if (!wild.length) continue;
+    if (refuse) fail(`${wild.join(", ")} ${oneOrMany(wild.length, "is", "are")} under a wildcard of tenant ${t.user}; ${refuse}`);
+    await confirmRemoval(
+      `${wild.join(", ")} ${oneOrMany(wild.length, "is", "are")} under a wildcard of tenant ${t.user}. Leave ${oneOrMany(wild.length, "it", "them")} out of its route, so ${app ?? "the redirect"} gets ${oneOrMany(wild.length, "it", "them")}? An app of ${t.user} there goes offline.`,
+    );
+    fromTenants.push(...wild);
   }
   const to = app ?? "a server redirect";
   const mine = (hosts: string[]) => hosts.filter((d) => domains.includes(d));
@@ -84,6 +96,7 @@ export async function claimDomains(
 
   const redirects = all.redirects;
   return async () => {
+    if (fromTenants.length) await keepFromTenants(server, serverName, fromTenants);
     // Each app is its own change: they run side by side, and report in order.
     const moved = await Promise.all(
       others.map(({ m, taken }) =>

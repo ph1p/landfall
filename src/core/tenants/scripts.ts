@@ -117,9 +117,10 @@ for d in $DOMAINS; do
     case "$f" in ${TENANTS}/"$U".json|${TENANTS}/state.json) continue ;; esac
     grep -qF "\"$d\"" "$f" && { log "$d belongs to tenant $(basename "$f" .json)"; exit 1; }
   done
-  h=$(printf '%s' "$d" | sed 's/^[*]//; s/[.]/[.]/g')
-  case "$d" in \*.*) re="$bt[^$bt.]+$h$bt" ;; *) re="$bt$h$bt" ;; esac
-  [ -d ${APPS} ] && grep -rqsE "$re" ${APPS} && { log "$d reaches a domain of an app of the admin under ${APPS}"; exit 1; }
+  # A wildcard may cover the admin's hosts: lf passes them as EXCEPT, and the route skips them.
+  case "$d" in \*.*) continue ;; esac
+  h=$(printf '%s' "$d" | sed 's/[.]/[.]/g')
+  [ -d ${APPS} ] && grep -rqsE "$bt$h$bt" ${APPS} && { log "$d is a domain of an app of the admin under ${APPS}"; exit 1; }
 done
 true
 `;
@@ -288,6 +289,8 @@ export interface AddTenant {
   user: string;
   key: string;
   domains: string[];
+  /** The admin's hosts under its wildcards (sharedHosts): its route skips them. */
+  except?: string[];
   port: number;
   limits: Limits;
   /** "ufw", or the provider firewall in front of the server. */
@@ -309,6 +312,7 @@ export function addScript(t: AddTenant) {
     uid: 0,
     port: t.port,
     domains: t.domains,
+    ...(t.except?.length ? { except: t.except } : {}),
     active: true,
     trustedIP: "@TRUSTED@",
     created: new Date().toISOString(),
@@ -320,7 +324,7 @@ export function addScript(t: AddTenant) {
     PORT: String(t.port),
     DOMAINS: t.domains.join(" "),
     JSON: tenantJson(file).replace('"uid": 0', '"uid": @UID@'),
-    ROUTE: routeYaml(t.user, t.port, t.domains),
+    ROUTE: routeYaml(t.user, t.port, t.domains, t.except),
     LIMITS: limitProps(t.limits),
     FIREWALL: t.firewall,
     OFF: offShell(t.user),
@@ -341,11 +345,19 @@ undo="$(saved ${TENANTS}/"$U".json); $(saved "$R")"
 printf %s "$JSON" | _put ${TENANTS}/"$U".json 640
 chgrp "$U" ${TENANTS}/"$U".json
 printf %s "$ROUTE" | _put "$R" 644
-record "tenant $U: domains $DOMAINS" "$undo"
+record "tenant $U: domains $SUMMARY" "$undo"
 `;
 
-export const domainsScript = (t: TenantFile, was: string, domains: string[]) =>
-  job(DOMAINS_SET, { U: t.user, WAS: was, DOMAINS: domains.join(" "), JSON: tenantJson({ ...t, domains }), ROUTE: routeYaml(t.user, t.port, domains) });
+/** New domains for a tenant; `except`: the admin's hosts under its wildcards (sharedHosts). */
+export const domainsScript = (t: TenantFile, was: string, domains: string[], except: string[] = []) =>
+  job(DOMAINS_SET, {
+    U: t.user,
+    WAS: was,
+    DOMAINS: domains.join(" "),
+    SUMMARY: domains.join(" ") + (except.length ? ` except ${except.join(" ")}` : ""),
+    JSON: tenantJson({ ...t, domains, except: except.length ? except : undefined }),
+    ROUTE: routeYaml(t.user, t.port, domains, except),
+  });
 
 const LIMITS_SET = String.raw`
 ${UNCHANGED}

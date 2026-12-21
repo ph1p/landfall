@@ -91,7 +91,9 @@ lf tenant add carl -s box --key ~/carl.pub --domain carl.dev --provider-firewall
 
 - `--key` is a public key line or a `.pub` file. It is the tenant's only way in: the user has no password.
 - `--domain` repeats. A tenant needs at least one. Tenants' domains cannot overlap. A domain one of your apps
-  uses cannot go to a tenant, and neither can a wildcard that covers one (`*.x.dev` when an app uses `sub.x.dev`).
+  uses cannot go to a tenant.
+- A wildcard can cover your own apps. `--domain '*.x.dev'` works while your app uses `sub.x.dev`: the tenant's
+  route leaves `sub.x.dev` out, so your app keeps it. See [Share a wildcard](#share-a-wildcard).
 - `--port` picks the tenant Traefik's local port. The default is the first free one from 20000–20999.
 - `--memory`, `--cpu` and `--tasks` set limits (see [Limits](#limits)).
 - The name is lowercase letters, digits, `_` and `-`, up to 31 characters. `root` and `state` are taken.
@@ -260,6 +262,23 @@ lf tenant start anna -s vps
 - Your Traefik's route for the tenant changes at once. The tenant's `lf` reads the new list on its next deploy,
   domain change or `lf traefik setup`.
 - `stop` and `start` refuse a removed tenant.
+
+### Share a wildcard
+
+You can hand a tenant a wildcard of your own main domain and keep your apps under it.
+
+```sh
+# anna gets every subdomain of example.com, except the ones your apps use
+lf tenant domains anna -s vps --add '*.example.com'
+```
+
+- The tenant's route leaves out each host your apps serve under the wildcard. `lf tenant ls --json` lists them as
+  `except`.
+- When you later deploy an app under the wildcard, `lf deploy` asks first: `… is under a wildcard of tenant anna`.
+  Yes takes the host out of the tenant's route, so your app gets it. An app of the tenant on that host goes offline.
+- This needs root on the server, like every tenant command.
+- The tenant cannot deploy on a host you keep. `lf deploy` says `… serves an app of the admin of vps; pick another name`.
+- In the web UI, the Domains dialog has a button for each of your main domains and its wildcard.
 
 ### Limits
 

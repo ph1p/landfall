@@ -34,10 +34,12 @@ import {
   stopScript,
 } from "../../core/tenants/scripts";
 import { serverTarget } from "../target";
+import { adminHosts } from "../../core/tenants/share";
+import { sharedHosts } from "../../core/tenants/tenants";
 import { LIMIT_RULES, publicPortError, tenantInvite } from "../../core/tenants/policy";
 import { effectiveSsh } from "../../core/ssh/sshconfig";
 import { TENANTS } from "../../core/ssh/templates";
-import { checkInt } from "../../core/lib/config";
+import { checkInt, type Server } from "../../core/lib/config";
 
 const json = { type: "boolean", desc: "machine-readable output" } as const;
 const limitOpts = {
@@ -69,6 +71,14 @@ function limitsFrom(o: Record<string, any>): Limits {
 function checkFree(v: TenantsView, user: string, domains: string[]) {
   for (const d of domains)
     for (const t of v.tenants) if (t.user !== user) for (const e of t.domains) if (overlaps(d, e)) fail(`${d} overlaps ${e} of tenant ${t.user}`);
+}
+
+/** The admin's own hosts under the tenant's wildcards, which its route leaves out; refuses one of the tenant's own domains. */
+async function keptHosts(admin: Server, name: string, domains: string[]): Promise<string[]> {
+  const { except, clash } = sharedHosts(domains, await adminHosts(admin));
+  if (clash.length) fail(`${clash.join(", ")} ${clash.length > 1 ? "serve apps" : "serves an app"} of yours on ${name}; a tenant cannot have it too`);
+  if (except.length) info(c.dim(`your apps keep ${except.join(", ")}: the tenant's route leaves ${except.length > 1 ? "them" : "it"} out`));
+  return except;
 }
 
 export const tenantAdd = defineCommand({
@@ -106,6 +116,7 @@ the server. lf tenant off undoes all of it.`,
       );
     if (view.tenants.some((t) => t.user === user)) fail(`${user} is a tenant already`);
     checkFree(view, user, domains);
+    const except = await keptHosts(admin, name, domains);
     const used = view.tenants.map((t) => t.port);
     const port = o.port ? checkInt(o.port, "--port", 1024, 65535) : nextPort(used);
     if (used.includes(port)) fail(`port ${port} belongs to another tenant`);
@@ -122,7 +133,16 @@ the server. lf tenant off undoes all of it.`,
     if (!view.on && !(o.force || (await confirmRisky(`${outage[0].toUpperCase()}${outage.slice(1)}. Go on?`)))) fail(`${outage}; pass --force to go on`);
     await asRoot(
       admin,
-      addScript({ user, key, domains, port, limits, firewall, traefik: view.on ? undefined : { ...centralCompose(server), auth: await newTunnelAuth() } }),
+      addScript({
+        user,
+        key,
+        domains,
+        except,
+        port,
+        limits,
+        firewall,
+        traefik: view.on ? undefined : { ...centralCompose(server), auth: await newTunnelAuth() },
+      }),
     );
     ok(`added tenant ${user} to ${name} (port ${port})`);
     info(`lf tenant invite ${user} prints what to send ${user}`);
@@ -179,7 +199,7 @@ export const tenantDomains = defineCommand({
     const domains = [...new Set([...t.domains.filter((d) => !rm.has(d)), ...add])];
     if (!domains.length) fail(`${user} needs at least one domain; lf tenant rm ${user} removes the tenant`);
     checkFree(view, user, add);
-    await asRoot(admin, domainsScript(t, view.raw[user], domains));
+    await asRoot(admin, domainsScript(t, view.raw[user], domains, await keptHosts(admin, name, domains)));
     ok(`${user} on ${name}: ${domains.join(" ")}`);
   },
 });
