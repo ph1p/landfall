@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import { defineCommand, runWith } from "../cmd";
 import { checkDomain, checkEmail, defaults, loadConfig, mainDomain, withPrimary, updateConfig, patchServer, tildify, type Server } from "../../core/lib/config";
-import { securityNotes } from "../../core/server/security";
+import { allowEnv, securityNotes } from "../../core/server/security";
+import { parseAllow } from "../../core/server/password-logins";
 import { migrateScript } from "../../core/ssh/migrations";
 import { canLogin, runScript } from "../../core/ssh/ssh";
 import { effectiveSsh, hasManagedBlock, sshAliases } from "../../core/ssh/sshconfig";
@@ -82,7 +83,9 @@ missing. Steps that would break services already running there are skipped:
     (host services, or container ports when Docker's NAT doesn't skip ufw),
     or if the provider's firewall is always in front (AWS, Google Cloud, Azure,
     Oracle, Alibaba): then ufw is not installed at all (--firewall adds it)
-  - ssh hardening, if other users still log in with a password
+  - ssh hardening, if other users still log in with a password, or a client
+    (a monitoring probe, a backup job) did in the last 7 days: --allow-password
+    <user>@<address> keeps passwords for that client alone
   - traefik, if ports 80/443 or the name are taken by something else;
     a Traefik already running there is used instead (lf traefik use)
 Use --check to only see that report, --force to apply firewall/hardening anyway.
@@ -102,6 +105,11 @@ dashboard unless given as flags.`,
     "deploy-user": { type: "string", desc: "user landfall deploys as (empty = keep login user; default: deploy)" },
     email: { type: "string", desc: "contact e-mail for the Let's Encrypt account (optional)" },
     harden: { type: "boolean", desc: "disable ssh password auth (--no-harden to skip)" },
+    "allow-password": {
+      type: "string",
+      multiple: true,
+      desc: "keep ssh password login for this client only, user@address or user@network/bits (e.g. a monitoring probe)",
+    },
     firewall: { type: "boolean", desc: "enable ufw (--no-firewall to skip); skipped by default behind a provider firewall (AWS, Google Cloud, Azure, …)" },
     cloud: { type: "string", desc: "the provider, if detection is wrong: aws, gcp, azure, hetzner, … none, or auto to detect again; remembered" },
     traefik: { type: "boolean", desc: "install traefik (--no-traefik to skip)" },
@@ -125,6 +133,7 @@ dashboard unless given as flags.`,
     const minimal = !!o.minimal;
     const wantUser: string = o["deploy-user"] ?? (minimal ? "" : "deploy");
     const harden: boolean = o.harden ?? !minimal;
+    const allowPassword = ((o["allow-password"] ?? []) as string[]).map(parseAllow);
     const wantTraefik: boolean = o.traefik ?? !minimal;
     // --cloud auto forgets what was set; without --cloud the remembered provider stays.
     const cloudSet = o.cloud === undefined ? existing?.cloud : checkCloud(o.cloud);
@@ -170,6 +179,7 @@ dashboard unless given as flags.`,
       firewall,
       cloudFirewall: o.firewall === undefined && !minimal ? front : undefined,
       harden,
+      allowPassword,
       traefik: wantTraefik,
       packages: !minimal,
     });
@@ -230,6 +240,7 @@ dashboard unless given as flags.`,
           DEPLOY_USER: deployUser,
           SSH_PORT: sshPort,
           HARDEN: apply.has("harden"),
+          ...allowEnv(allowPassword),
           FIREWALL: apply.has("firewall"),
           HTTP3: (tOpts.http3 ?? existing?.http3) !== false,
           PACKAGES: apply.has("packages"),

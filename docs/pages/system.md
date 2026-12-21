@@ -152,6 +152,9 @@ lf harden
 # asks first; refuses while a user logs in with a password only (--force)
 lf harden ssh
 
+# keys only, but the monitoring probe at 203.0.113.7 keeps its password login as root
+lf harden ssh --allow-password root@203.0.113.7
+
 # parts that run only when named
 lf harden kernel time
 
@@ -161,8 +164,20 @@ lf keys add --generate -u anna
 
 - `lf security` doesn't warn about ufw being off behind an AWS, Google Cloud, Azure, Oracle or Alibaba firewall, nor about missing fail2ban with keys only.
 - `lf harden ssh` always refuses while sshd refuses keys (`PubkeyAuthentication no`), even with `--force`.
+- `lf harden ssh` and `lf setup` read sshd's log of the last 7 days (the journal, else `/var/log/auth.log`).
+  A client that logged in with a password there, and never with a key from the same address, would be locked out:
+  a monitoring probe, a backup job. They refuse and name it, for example `root from 203.0.113.7 (336 logins in 7 days)`.
+  `--force` turns passwords off anyway.
+- `--allow-password <user>@<address>` keeps password login for that client alone. It takes a network too
+  (`monitor@10.0.0.0/24`) and repeats. Every other login stays on keys only.
+  - It writes a `Match User … Address …` block to `/etc/ssh/sshd_config.d/90-landfall-passwords.conf`, before passwords go off.
+  - It keeps the file only if `sshd -t` passes, each client really gets its password (`sshd -T -C`), and no other login's settings change.
+  - Root gets `PermitRootLogin yes` only in its own block.
+  - `lf undo` removes the file. Better still, give the client a key and drop the exception.
+- `lf security` names such clients and offers keys only with an exception for each.
 - `lf setup` and `lf server add` end with the same advice. The web UI's system tab has a button per fix.
 - **Harden…** in the web UI's security card lets you tick the `lf harden` parts to run. The parts the advice asks for are ticked.
+  With ssh ticked, **Keep passwords for** takes the `--allow-password` clients, filled in from the advice. The setup dialog has the same field.
 - Each fix is journaled: `lf undo` takes it back.
 - Automatic updates know apt (unattended-upgrades), dnf (dnf-automatic) and apk (a daily `apk upgrade` from cron).
 - `lf security` checks:

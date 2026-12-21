@@ -6,6 +6,7 @@ import { c, confirm, fail, ok, report, table, printJson } from "../../core/lib/t
 import { limitedNote } from "./system";
 import { serverTarget } from "../target";
 import { HARDEN_INFO } from "../../core/server/harden-parts";
+import { parseAllow, passwordLoginsHint, uncovered } from "../../core/server/password-logins";
 
 const partLines = (l: HardenPart[]) => l.map((p) => `  ${p.padEnd(12)} ${HARDEN_INFO[p].what}`).join("\n");
 
@@ -69,24 +70,35 @@ ${partLines(HARDEN_PARTS.filter((p) => !DEFAULT_HARDEN_PARTS.includes(p)))}
 Each change is journaled: lf undo takes it back.`,
   options: {
     server: serverOpt,
-    force: { type: "boolean", desc: "turn ssh passwords off even if users without a key get locked out" },
+    force: { type: "boolean", desc: "turn ssh passwords off even if users without a key, or clients that log in with a password, get locked out" },
+    "allow-password": {
+      type: "string",
+      multiple: true,
+      desc: "ssh: keep password login for this client only, user@address or user@network/bits (e.g. a monitoring probe)",
+    },
   },
   async run(args, o) {
     const bad = args.filter((a) => !(HARDEN_PARTS as string[]).includes(a));
     if (bad.length) fail(`unknown: ${bad.join(", ")} (${HARDEN_PARTS.join(", ")})`);
     const parts = (args.length ? [...new Set(args)] : [...DEFAULT_HARDEN_PARTS]) as HardenPart[];
+    const allow = ((o["allow-password"] ?? []) as string[]).map(parseAllow);
+    if (allow.length && !parts.includes("ssh")) fail("--allow-password goes with the ssh part: lf harden ssh --allow-password <user>@<address>");
     const { name, server } = serverTarget(o);
     const admin = await adminLogin(server, "hardening");
     if (parts.includes("ssh")) {
-      const { keysOff, locked } = await lockedOutOn(admin, effectiveSsh(server).user);
+      const { keysOff, locked, clients } = await lockedOutOn(admin, effectiveSsh(server).user);
       if (keysOff)
         fail(
           "sshd refuses keys (PubkeyAuthentication no): keys only would lock everyone out; set PubkeyAuthentication yes in /etc/ssh/sshd_config.d/ and reload ssh first",
         );
       if (locked.length && !o.force) fail(`${addKeyFirst(locked)} Or --force.`);
+      // A probe that logs in with a password every minute fails silently once keys only is on: say so before.
+      const left = uncovered(clients, allow);
+      if (left.length && !o.force) fail(`${passwordLoginsHint(left, name)}. Or --force.`);
     }
-    if (parts.includes("ssh") && !(await confirm(`Only keys log in to ${name} afterwards (lf undo turns passwords back on). Go on?`))) return;
-    await harden(admin, parts);
-    ok(`${name}: ${parts.join(", ")} hardened`);
+    const except = allow.length ? `, except ${allow.map((a) => `${a.user} from ${a.addr}`).join(", ")}` : "";
+    if (parts.includes("ssh") && !(await confirm(`Only keys log in to ${name} afterwards${except} (lf undo turns passwords back on). Go on?`))) return;
+    await harden(admin, parts, allow);
+    ok(`${name}: ${parts.join(", ")} hardened${except}`);
   },
 });

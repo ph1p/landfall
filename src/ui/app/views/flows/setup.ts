@@ -5,6 +5,7 @@ import { toast } from "../../ui/toast";
 import { run, rep, ifOk, type Job, type JobAction } from "../../lib/jobs";
 import { dialog, promptDlg, domainOk, portError } from "../../ui/dialog";
 import { full, providerOptions } from "./server-dialogs";
+import { allowField, allowFlags } from "../system/allow";
 
 /** A tenant login cannot set up the server: its admin did, and lf tenant add made the login. */
 function tenantNoSetup(n: string) {
@@ -127,9 +128,10 @@ export function setupWizard(base: string[]) {
         label: "Key login only (turn off ssh passwords)",
         type: "check",
         value: true,
-        hint: "Skipped automatically if other users still log in with a password.",
+        hint: "Skipped automatically if other users, or a client such as a monitoring probe, still log in with a password.",
         when: full,
       },
+      allowField("", (v) => full(v) && v.harden),
       {
         name: "user",
         label: "Deploy user",
@@ -154,6 +156,7 @@ export function setupWizard(base: string[]) {
       // "auto" also forgets a provider set earlier.
       if (v.cloud !== "auto" || saved.cloud) f.push(`--cloud=${v.cloud}`);
       if (!v.harden) f.push("--no-harden");
+      else f.push(...allowFlags(v.allow));
       f.push(`--deploy-user=${v.user.trim()}`);
       setupFlow([...args, ...f], args);
     },

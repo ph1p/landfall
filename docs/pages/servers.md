@@ -13,6 +13,8 @@ lf setup vps --host 203.0.113.7   # asks the root password once
 1. Creates `~/.ssh/landfall_vps` and installs it with `ssh-copy-id`.
 2. Installs packages (see [Packages by system](#packages-by-system)).
 3. Creates user `deploy` (docker group) and disables ssh password login. Root keeps key-only access.
+   A client that logged in with a password in the last 7 days (a monitoring probe) stops this step:
+   `--allow-password <user>@<address>` keeps passwords for it alone (see [Security](system.md#security)).
 4. Writes `Host vps` to `~/.ssh/config` (created if needed). `ssh vps` now logs in as `deploy`.
 5. Starts Traefik, which gets Let's Encrypt certificates for every app.
 

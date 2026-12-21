@@ -11,6 +11,7 @@ import {
   JOURNAL,
   STAMP_FILE,
   SSHD_CONF,
+  SSHD_ALLOW_CONF,
   OS_RELEASE,
   CLOUD,
   KV,
@@ -28,12 +29,49 @@ fi
 # Never loosen an admin's stricter root login setting.
 root_login=prohibit-password
 if [ "$(sshd_opt permitrootlogin)" = no ]; then root_login=no; fi
+# The exceptions first: a client allowed a password never sees a moment of keys only.
+[ -z "${"${ALLOW_CONF:-}"}" ] || allow_passwords
 # 00- so it wins over cloud-init's 50-cloud-init.conf: sshd keeps the first value it reads.
 # A failed sshd -t leaves the old config: carry on to the warning below.
 sshd_dropin ${SSHD_CONF} "hardened sshd (keys only, root login $root_login)" \
   'PasswordAuthentication no' 'KbdInteractiveAuthentication no' "PermitRootLogin $root_login" || true
 pw=$(sshd_passwords)
 [ -z "$pw" ] || [ "$pw" = no ] || log "warning: sshd still accepts passwords; a Match block or another file in /etc/ssh overrides ${SSHD_CONF} (check: sudo sshd -T)"
+[ -z "${"${ALLOW_CONF:-}"}" ] || allow_verify
+}
+# What sshd applies to a connection: sshd_for <user> <addr> [keyword]. A made-up client shows the settings for everyone else.
+sshd_for() { S sshd -T -C "user=$1,host=$2,addr=$2" 2>/dev/null | awk -v k="${"${3:-}"}" 'k == "" || ($1 == k && !f) {print; f = (k != "")}'; }
+# Password login for the clients in $ALLOW_CONF (Match blocks), keys only for everyone else. Kept only if sshd takes
+# it and nobody else's settings change (an OpenSSH before 8.0 lets a Match block in an Include file leak).
+allow_passwords() {
+  local file=${SSHD_ALLOW_CONF} back before ok=1
+  [ "$($SUDO cat "$file" 2>/dev/null || true)" != "$ALLOW_CONF" ] || return 0
+  before=$(sshd_for lf-check 192.0.2.1)
+  back=$(saved "$file")
+  $SUDO install -d /etc/ssh/sshd_config.d
+  printf '%s\n' "$ALLOW_CONF" | _put "$file" keep
+  if ! $SUDO sshd -t; then ok=0
+  elif [ "$(sshd_for lf-check 192.0.2.1)" != "$before" ]; then
+    log "the Match blocks would change sshd's settings for other logins too (an OpenSSH before 8.0?)"; ok=0
+  fi
+  if [ $ok = 0 ]; then
+    eval "$back"
+    log "left ${SSHD_ALLOW_CONF} as it was; ssh hardening stopped before passwords went off"
+    exit 1
+  fi
+  sshd_reload
+  record "sshd: passwords only for $(allow_who)" "$back; sshd_reload"
+}
+allow_who() { printf '%s\n' "$ALLOW_CHECK" | awk 'NF {printf "%s%s@%s", n++ ? ", " : "", $1, $2}'; }
+# Each allowed client really gets a password once keys only is on (an earlier Match block for it would win).
+allow_verify() {
+  local u a bad=""
+  while read -r u a; do
+    [ -z "$u" ] || [ "$(sshd_for "$u" "$a" passwordauthentication)" = "passwordauthentication yes" ] || bad="$bad $u@$a"
+  done <<ALLOW
+$ALLOW_CHECK
+ALLOW
+  [ -z "$bad" ] || { log "sshd refuses passwords for$bad: an earlier Match block wins (check: sudo sshd -T -C user=<user>,host=<addr>,addr=<addr>; lf undo turns passwords back on)"; exit 1; }
 }
 harden_ssh
 `;
@@ -256,6 +294,7 @@ kv password_auth "$(sshd_opt passwordauthentication)"
 kv pubkey_auth "$(sshd_opt pubkeyauthentication)"
 kv password_users "$(password_users)"
 kv key_users "$(key_users)"
+kv password_logins "$(password_logins)"
 f=${TRAEFIK_DIR}/docker-compose.yml
 if [ ! -f "$f" ]; then kv traefik_compose none
 elif ${OWN_TRAEFIK}; then kv traefik_compose landfall

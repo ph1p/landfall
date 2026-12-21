@@ -3,21 +3,25 @@ import type { Advice, SystemInfo } from "../../lib/types";
 import { run } from "../../lib/jobs";
 import { ACTS, Actions, cmds, Badge, Body, Btn, Card, CardHead, MONO, Scroll, Sub } from "../../ui/kit";
 import { confirmDlg, dialog } from "../../ui/dialog";
+import { allowField, allowFlags, allowOf } from "./allow";
 import { HARDEN_INFO, HARDEN_PARTS } from "../../../../core/server/harden-parts";
 import { addKeyDlg, rebootDlg } from "./dialogs";
 
-/** lf harden with the parts to run: those the advice asks for are ticked. */
+/** lf harden with the parts to run: those the advice asks for are ticked, with the clients it keeps passwords for. */
 function hardenDlg(n: string, adv: Advice[]) {
   const asked = new Set(adv.flatMap((a) => (a.fix?.argv[0] === "harden" ? a.fix.argv.slice(1) : [])));
   dialog({
     title: `Harden ${n}`,
     text: "Each change is journaled: lf undo takes it back.",
-    fields: HARDEN_PARTS.map((p) => ({ name: p, type: "check" as const, label: p, hint: HARDEN_INFO[p].what, value: asked.has(p) })),
+    fields: [
+      ...HARDEN_PARTS.map((p) => ({ name: p, type: "check" as const, label: p, hint: HARDEN_INFO[p].what, value: asked.has(p) })),
+      allowField(allowOf(adv).join(" "), (v) => v.ssh),
+    ],
     ok: "Harden",
     onOk: (v) => {
       const parts = HARDEN_PARTS.filter((p) => v[p]);
       if (!parts.length) return false;
-      run(["harden", ...parts, ...sv(n)], { server: n });
+      run(["harden", ...parts, ...(v.ssh ? allowFlags(v.allow) : []), ...sv(n)], { server: n });
     },
   });
 }

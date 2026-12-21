@@ -1,6 +1,7 @@
 import type { Server } from "../lib/config";
 import { runScript } from "../ssh/ssh";
 import { passwordOnly } from "./security";
+import { describeLogins, parsePasswordLogins, uncovered, type PasswordAllow } from "./password-logins";
 import { kvLine, parseProxy, PRELUDE, ROOT, TRAEFIK_DIR, type Proxy } from "../ssh/templates";
 import { PROBE } from "./bootstrap";
 import { cmpVersion } from "../lib/version";
@@ -84,6 +85,8 @@ export interface Wanted {
   /** Why the firewall is off without the user saying so: the provider's own is in front ("AWS security group"). */
   cloudFirewall?: string;
   harden: boolean;
+  /** Clients that keep password login once ssh takes keys only (setup --allow-password). */
+  allowPassword?: PasswordAllow[];
   traefik: boolean;
   /** false: leave the base packages out (setup --minimal). */
   packages?: boolean;
@@ -269,7 +272,9 @@ export function assess(p: Probe, w: Wanted): Check[] {
 
   // ufw is only installed where setup turns it on, fail2ban only where ssh passwords stay on.
   const others = passwordOnly(words(v.password_users), words(v.key_users), [w.loginUser, w.deployUser]);
-  const lockout = others.length > 0 && v.password_auth !== "no";
+  // A monitoring probe or backup job that logs in with a password: keys only would break it without a word.
+  const clients = uncovered(parsePasswordLogins(v.password_logins), w.allowPassword ?? []);
+  const lockout = (others.length > 0 || clients.length > 0) && v.password_auth !== "no";
   const keysOnly = v.hardened === "1" || v.password_auth === "no" || (w.harden && !lockout && v.pubkey_auth !== "no");
   const missing = words(v.pkgs_missing)
     .filter((p) => (w.firewall || p !== "ufw") && (!keysOnly || p !== "fail2ban"))
@@ -315,8 +320,20 @@ export function assess(p: Probe, w: Wanted): Check[] {
       v.pubkey_auth === "no"
         ? check("harden", "ssh hardening", "conflict", "sshd refuses keys (PubkeyAuthentication no): keys only would lock everyone out")
         : lockout
-          ? check("harden", "ssh hardening", "conflict", `${others.join(", ")} would lose ssh password login`)
-          : check("harden", "ssh hardening", "todo", "keys only"),
+          ? check(
+              "harden",
+              "ssh hardening",
+              "conflict",
+              others.length
+                ? `${others.join(", ")} would lose ssh password login`
+                : `${describeLogins(clients)} logged in with a password and would be locked out (setup --allow-password ${clients[0].user}@${clients[0].addr} keeps it)`,
+            )
+          : check(
+              "harden",
+              "ssh hardening",
+              "todo",
+              w.allowPassword?.length ? `keys only, passwords for ${w.allowPassword.map((a) => `${a.user}@${a.addr}`).join(", ")}` : "keys only",
+            ),
     );
   }
 

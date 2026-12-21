@@ -18,7 +18,7 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 | command | what it does |
 |---|---|
 | `lf setup <name> [--host ip] [-u user] [-p port] [-i key] [--password-stdin]` | Makes a deploy target: ssh key, Docker, ufw, deploy user, ssh hardening, Traefik. Idempotent. fail2ban only where ssh passwords stay on (`--no-harden`). No ufw behind a cloud firewall unless `--firewall`; `--cloud <provider>` fixes detection. |
-| `lf setup <name> [--deploy-user u] [--email e] [--domain d] [--no-harden] [--no-firewall] [--no-traefik] [--no-ssh-config] [--staging] [--dashboard host] [--image img] [--host-network] [--no-http3] [--force]` | `--deploy-user`: default `deploy`, empty keeps the login. `--domain`: main domain. Traefik options as `lf traefik setup`. `--force`: firewall and hardening despite conflicts. |
+| `lf setup <name> [--deploy-user u] [--email e] [--domain d] [--no-harden] [--no-firewall] [--no-traefik] [--no-ssh-config] [--staging] [--dashboard host] [--image img] [--host-network] [--no-http3] [--force]` | `--deploy-user`: default `deploy`, empty keeps the login. `--domain`: main domain. Traefik options as `lf traefik setup`. `--force`: firewall and hardening despite conflicts. `--allow-password user@addr` (repeatable): keep ssh password login for that client alone, as `lf harden`. |
 | `lf setup <name> --minimal` | Only Docker and `/opt/landfall`. Apps get no domain; `lf tunnel` reaches them. |
 | `lf setup <name> --check` | Reports what setup would change. Changes nothing. |
 | `lf setup <name> --key-only` | Only installs landfall's ssh key. |
@@ -41,7 +41,7 @@ Every command, file and environment variable. `lf <command> --help` prints one c
 | `lf keys add [key\|file.pub] [-u user] [--generate]` | Adds a public key (default: login user). `--generate` makes a pair at `~/.ssh/<server>_<user>`. Undoable. |
 | `lf keys rm <fingerprint\|comment> [-u user] [--force]` | By comment or fingerprint prefix. This machine's key needs `--force`. Undoable. |
 | `lf security [--json]` | Checks ssh, accounts, firewall, fail2ban, updates, reboot, kernel settings, time sync, open app `.env` files and risky files in releases; names each fix. |
-| `lf harden [part…] [--force]` | Default: ssh passwords off, fail2ban on, automatic security updates on. Only when named: `ssh-options`, `kernel`, `time`, `accounts`, `secrets`. Locking out password-only users needs `--force`. Undoable. |
+| `lf harden [part…] [--force] [--allow-password user@addr]` | Default: ssh passwords off, fail2ban on, automatic security updates on. Only when named: `ssh-options`, `kernel`, `time`, `accounts`, `secrets`. Locking out password-only users, or clients that logged in with a password in the last 7 days, needs `--force`. `--allow-password` (repeatable, `user@address` or `user@network/bits`) keeps password login for that client alone. Undoable. |
 | `lf users [--json]` | Root and uid 1000+ accounts: sudo (passwordless?), password set/locked/none, keys, shell. ★ marks landfall's login. Alias: `users ls`. |
 | `lf users add <name> [-k key\|file.pub] [--generate-key] [-p pw \| --password-stdin] [--sudo [--nopasswd]] [--shell s]` | Adds an account with a home, given a key, new pair or password. Undoable. |
 | `lf users rm <name> [--keep-home]` | Removes an account and its home. Refuses root, landfall's and the admin login. Not undoable. |
@@ -301,6 +301,7 @@ Every command, file and environment variable. `lf <command> --help` prints one c
   journal.log                       every change, with the shell that reverts it
 /etc/ssh/sshd_config.d/00-landfall.conf   ssh hardening from `lf setup`
 /etc/ssh/sshd_config.d/01-landfall-options.conf   only after `lf harden ssh-options`
+/etc/ssh/sshd_config.d/90-landfall-passwords.conf   only with `--allow-password`: password login for named clients
 /etc/sysctl.d/90-landfall.conf            only after `lf harden kernel`
 ```
 

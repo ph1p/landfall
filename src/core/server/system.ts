@@ -7,6 +7,7 @@ import { serviceName } from "../app/status";
 import { fail } from "../lib/term";
 import { cloudFor } from "./facts";
 import { localFingerprints, parseKeyLine, type AuthorizedKey } from "./keys";
+import { parsePasswordLogins, type PasswordLogin } from "./password-logins";
 
 /** Kernel settings `lf harden kernel` writes. `ok`: other values that are safe too. */
 export const KERNEL_SETTINGS: { key: string; value: string; ok?: string[] }[] = [
@@ -103,6 +104,7 @@ else kv fail2ban missing; fi
 # Security: what sshd really uses (sshd -T needs root), who has a password, firewall, updates.
 S sshd -T 2>/dev/null | awk '$1 ~ /^(passwordauthentication|kbdinteractiveauthentication|permitrootlogin|pubkeyauthentication|permitemptypasswords|x11forwarding)$/ && !seen[$1]++ { print "sshd_" $1 "=" $2 }'
 [ "$R" = 1 ] && kv password_users "$(password_users)"
+[ "$R" = 1 ] && kv password_logins "$(password_logins)"
 # The rest of the security checks only for lf system and lf security (SEC=1): the other readers need none of it.
 if [ "$SEC" = 1 ]; then
   [ "$R" = 1 ] && kv empty_password_users "$(S ${EMPTY_PASSWORDS} 2>/dev/null | tr '\n' ' ')"
@@ -166,6 +168,8 @@ export interface Security {
   rootLogin?: string;
   /** Users with a password set: those may log in with it while passwordLogin is on. */
   passwordUsers?: string[];
+  /** Who logged in with a password in the last 7 days, never with a key from there: keys only locks them out. */
+  passwordLogins?: PasswordLogin[];
   pkg?: string;
   /** ufw's state, as ufw.conf says. */
   firewall?: "active" | "inactive" | "missing";
@@ -288,6 +292,7 @@ export function parseSystem(out: string, mine = new Set<string>()): SystemInfo {
     keyLogin: v.sshd_pubkeyauthentication ? v.sshd_pubkeyauthentication !== "no" : undefined,
     rootLogin: v.sshd_permitrootlogin || undefined,
     passwordUsers: v.password_users?.split(/\s+/).filter(Boolean),
+    passwordLogins: v.password_logins === undefined ? undefined : parsePasswordLogins(v.password_logins),
     pkg: v.pkg || undefined,
     firewall: ["active", "inactive", "missing"].includes(v.ufw) ? (v.ufw as Security["firewall"]) : undefined,
     autoUpdates: v.auto_updates ? v.auto_updates === "on" : undefined,

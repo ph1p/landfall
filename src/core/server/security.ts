@@ -15,6 +15,7 @@ import { bySeverity, type Severity } from "../app/file-rules";
 import { plural } from "../lib/format";
 import { HARDEN_PARTS, hardenFlag, type HardenPart } from "./harden-parts";
 import { c, fail, interactive, report } from "../lib/term";
+import { allowChecks, allowConf, parsePasswordLogins, passwordLoginsHint, uncovered, type PasswordAllow } from "./password-logins";
 
 export type Level = "risk" | "warn" | "info";
 /** One thing to look at, with the lf command that fixes it (`confirm`: ask first; `user`: whose key the fix makes). */
@@ -52,15 +53,24 @@ export const lockedOut = (i: SystemInfo, loginUser: string) =>
   );
 
 /**
- * What keys-only ssh would break, read with three shell checks instead of the whole system check. `admin`: root or sudo.
+ * What keys-only ssh would break, read with four shell checks instead of the whole system check. `admin`: root or sudo.
  * keysOff: sshd refuses keys (PubkeyAuthentication no, as `sshd -T` resolves it), so keys only would lock everyone out.
+ * clients: who logged in with a password in the last 7 days and never with a key from there (a monitoring probe).
  */
 export async function lockedOutOn(admin: Server, loginUser: string) {
-  const { stdout } = await runScript(admin, `${PRELUDE}\necho "$(password_users)"; echo "$(key_users)"; sshd_opt pubkeyauthentication`, { capture: true });
-  const [pw = "", keys = "", pubkey = ""] = stdout.split("\n");
+  const { stdout } = await runScript(
+    admin,
+    `${PRELUDE}\necho "$(password_users)"; echo "$(key_users)"; echo "$(sshd_opt pubkeyauthentication)"; password_logins`,
+    { capture: true },
+  );
+  const [pw = "", keys = "", pubkey = "", logins = ""] = stdout.split("\n");
   const words = (l: string) => l.split(/\s+/).filter(Boolean);
-  return { keysOff: pubkey.trim() === "no", locked: passwordOnly(words(pw), words(keys), [loginUser]) };
+  return { keysOff: pubkey.trim() === "no", locked: passwordOnly(words(pw), words(keys), [loginUser]), clients: parsePasswordLogins(logins) };
 }
+
+/** The env that makes harden_ssh keep passwords for `allow` (empty: no exceptions, an existing file stays). */
+export const allowEnv = (allow: PasswordAllow[] = []): Record<string, string> =>
+  allow.length ? { ALLOW_CONF: allowConf(allow).trimEnd(), ALLOW_CHECK: allowChecks(allow) } : {};
 
 /** What to fix on a server, worst first. Pure: `lf security`, setup and the web UI share it. */
 export function advise(i: SystemInfo, ctx: { name: string; loginUser: string }): Advice[] {
@@ -73,6 +83,7 @@ export function advise(i: SystemInfo, ctx: { name: string; loginUser: string }):
   const own = s.platform ? PLATFORM[s.platform] : undefined;
   if (s.passwordLogin) {
     const locked = lockedOut(i, ctx.loginUser);
+    const clients = uncovered(s.passwordLogins ?? [], []);
     out.push({
       id: "password-login",
       level: "risk",
@@ -82,14 +93,22 @@ export function advise(i: SystemInfo, ctx: { name: string; loginUser: string }):
           ? " sshd refuses keys as well (PubkeyAuthentication no): set PubkeyAuthentication yes in /etc/ssh/sshd_config.d/ and reload ssh first."
           : locked.length
             ? ` ${addKeyFirst(locked)}`
-            : ""
+            : clients.length
+              ? ` ${passwordLoginsHint(clients, ctx.name)}`
+              : ""
       }`,
       fix:
         s.keyLogin === false
           ? undefined
           : locked.length
             ? { label: `Make a key for ${locked[0]}`, argv: ["keys", "add", "--generate", "-u", locked[0], ...srv], user: locked[0] }
-            : { label: "Keys only", argv: ["harden", "ssh", ...srv], confirm: "Only keys log in afterwards; lf undo turns passwords back on." },
+            : clients.length
+              ? {
+                  label: `Keys only, passwords for ${clients.length === 1 ? `${clients[0].user}@${clients[0].addr}` : `${clients.length} clients`}`,
+                  argv: ["harden", "ssh", ...clients.flatMap((l) => ["--allow-password", `${l.user}@${l.addr}`]), ...srv],
+                  confirm: `Only keys log in afterwards, except ${clients.map((l) => `${l.user} from ${l.addr}`).join(", ")}; lf undo takes it back.`,
+                }
+              : { label: "Keys only", argv: ["harden", "ssh", ...srv], confirm: "Only keys log in afterwards; lf undo turns passwords back on." },
     });
   }
   // Without root ufw and fail2ban cannot be asked: say nothing rather than guess.
@@ -408,9 +427,9 @@ fi
 `;
 
 /** Runs as an admin login (root or passwordless sudo); every change is journaled for lf undo. */
-export async function harden(admin: Server, parts: HardenPart[]) {
+export async function harden(admin: Server, parts: HardenPart[], allow: PasswordAllow[] = []) {
   await runScript(admin, PRELUDE + HARDEN, {
-    env: Object.fromEntries(HARDEN_PARTS.map((p) => [hardenFlag(p), parts.includes(p)])),
+    env: { ...Object.fromEntries(HARDEN_PARTS.map((p) => [hardenFlag(p), parts.includes(p)])), ...allowEnv(allow) },
   });
 }
 

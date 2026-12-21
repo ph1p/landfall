@@ -52,6 +52,18 @@ ufw_state() {
   else echo inactive; fi
 }
 password_users() { S awk -F: '$2 ~ /^\$/ {printf "%s ", $1}' /etc/shadow 2>/dev/null; }
+# Clients that logged in with a password in the last 7 days and never with a key there: "user@addr=count …".
+# Keys-only ssh locks them out (a monitoring probe, a backup job). The journal, else auth.log; "" without root.
+password_logins() {
+  { if command -v journalctl >/dev/null 2>&1 && S journalctl -q -n 0 >/dev/null 2>&1; then
+      S journalctl -q --no-pager -o cat --since=-7d -t sshd -t sshd-session 2>/dev/null
+    else S cat /var/log/auth.log /var/log/secure 2>/dev/null; fi; } \
+    | awk '{ for (i = 1; i < NF; i++) if ($i == "Accepted") break
+        if ($i != "Accepted" || $(i + 2) != "for" || $(i + 4) != "from") next
+        k = $(i + 3) "@" $(i + 5)
+        if ($(i + 1) == "publickey") key[k] = 1; else if ($(i + 1) == "password" || $(i + 1) ~ /^keyboard-interactive/) pw[k]++ }
+      END { for (k in pw) if (!(k in key)) printf "%s=%d ", k, pw[k] }' || true
+}
 # What sshd really uses (a Match block or an earlier file can override ours): "no", "" without root, else passwords work.
 sshd_passwords() { S sshd -T 2>/dev/null | awk '$1 == "passwordauthentication" || $1 == "kbdinteractiveauthentication" {print $2}' | sort -u | tr -d '\n'; }
 # sshd_opt <keyword>: the value sshd really uses, Include files and first-match-wins resolved; "" without root.

@@ -38,5 +38,7 @@ export const STAMP_FILE = `${ROOT}/landfall.json`;
 export const SSHD_CONF = "/etc/ssh/sshd_config.d/00-landfall.conf";
 /** sshd drop-in written by `lf harden ssh-options`. */
 export const SSHD_OPTIONS_CONF = "/etc/ssh/sshd_config.d/01-landfall-options.conf";
+/** sshd drop-in written by `lf harden ssh --allow-password`: password login for named clients only. */
+export const SSHD_ALLOW_CONF = "/etc/ssh/sshd_config.d/90-landfall-passwords.conf";
 /** Kernel settings written by `lf harden kernel`. */
 export const SYSCTL_CONF = "/etc/sysctl.d/90-landfall.conf";
