@@ -48,7 +48,7 @@ allow_passwords() {
   [ "$($SUDO cat "$file" 2>/dev/null || true)" != "$ALLOW_CONF" ] || return 0
   before=$(sshd_for lf-check 192.0.2.1)
   back=$(saved "$file")
-  $SUDO install -d /etc/ssh/sshd_config.d
+  $SUDO install -d "$(dirname "$file")"
   printf '%s\n' "$ALLOW_CONF" | _put "$file" keep
   if ! $SUDO sshd -t; then ok=0
   elif [ "$(sshd_for lf-check 192.0.2.1)" != "$before" ]; then
