@@ -146,3 +146,17 @@ export function buildForm(det: Detected) {
   };
   return { fields, argv, served };
 }
+
+/** Images a deploy of det builds: a compose file's build: services, a Dockerfile, or the one landfall writes for an app. */
+export const buildsImages = (det: Detected) => (det.kind === "compose" ? Object.values(det.analysis?.about ?? {}).some((x) => x.build) : det.kind !== "image");
+
+/** The "build here" box: starts at the saved choice; buildLocalArgv gives the flag only when it changed (lf deploy saves it). */
+export const buildLocalField = (det: Detected) => ({
+  name: "buildLocal",
+  type: "check" as const,
+  value: !!det.project?.buildLocal,
+  label: "Build the images on this machine, not on the server",
+  hint: "Needs Docker running here. The server only loads and runs them: no CPU, memory or build cache spent there. Remembered. lf deploy --build-local",
+});
+export const buildLocalArgv = (det: Detected, v: Values) =>
+  v.buildLocal === !!det.project?.buildLocal ? [] : [v.buildLocal ? "--build-local" : "--no-build-local"];

@@ -13,7 +13,7 @@ import { hookChoice } from "../hooks";
 import { defaultServer, mainDomain, tunnelOnly } from "./server-dialogs";
 import { autoDomain, domainTaken, imageName } from "./names";
 import { DeployAside } from "./describe";
-import { buildForm } from "./build-form";
+import { buildForm, buildLocalArgv, buildLocalField, buildsImages } from "./build-form";
 import { openAfter } from "./deploy";
 import { REACH_WORD, ReachDot, serverState } from "../shared";
 import { type PickedRef, refArgs, refField } from "../pipeline/ref-picker";
@@ -66,8 +66,7 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
   const sameTarget = (v: Values) => appName(v) === name && at(v) === target;
   // A static site has no .env; the mode field, when there is one, says which it deploys as.
   const hasEnv = (v: Values) => (v.mode || (det.kind === "static" ? "static" : "node")) === "node";
-  // Images to build: a compose.yaml's build: services, a Dockerfile, or the one landfall writes for an app.
-  const builds = (v: Values) => hasEnv(v) && (det.kind === "compose" ? Object.values(det.analysis?.about ?? {}).some((x) => x.build) : det.kind !== "image");
+  const builds = (v: Values) => hasEnv(v) && buildsImages(det);
   /** What the domains field deploys to, as the CLI expands it: [domains] or an error. */
   const addresses = (v: Values): [string[], string?] => {
     const main = mainDomain(at(v));
@@ -205,15 +204,7 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
       {
         legend: "Images",
         when: builds,
-        fields: [
-          {
-            name: "buildLocal",
-            type: "check" as const,
-            value: !!p?.buildLocal,
-            label: "Build them on this machine, not on the server",
-            hint: "Needs Docker running here. The server only loads and runs them: no CPU, memory or build cache spent there. Remembered. lf deploy --build-local",
-          },
-        ],
+        fields: [{ ...buildLocalField(det), label: "Build them on this machine, not on the server" }],
       },
       // A folder left out of the upload, named like a volume: what the volume should hold (lf deploy --fill-volumes).
       ...(seeds.length
@@ -328,7 +319,7 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
     // Only what the server's .env lacks: the CLI never sends the rest of the local .env.
     if (required.some((r) => r.local && !v[`env_${r.name}`])) argv.push("--local-env");
     if (seeds.length && hasEnv(v) && v.fill) argv.push("--fill-volumes");
-    if (builds(v) && v.buildLocal !== !!p?.buildLocal) argv.push(v.buildLocal ? "--build-local" : "--no-build-local");
+    if (builds(v)) argv.push(...buildLocalArgv(det, v));
     // The login counts once there is a password; the user defaults to admin.
     if (served(v) && v.authPassword) argv.push("--auth-user", v.authUser.trim() || "admin", "--auth-password", v.authPassword);
     // An upload or an image's empty folder is thrown away: nothing to save .landfall.json in.

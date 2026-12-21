@@ -283,7 +283,7 @@ When ssh cannot connect, deploy says why: `cannot connect to <host>: <ssh's last
 - Images get the same `<app>-<service>:<release>` tags, so rollbacks and cleanup work as usual.
 - The server gets only what it runs: the compose files and the files they read (`env_file`, bind mounts like `./config:/etc/app`, `configs`, `secrets`, `extends`, `include`). The sources stay here.
 - A path from a variable (`${CONF_DIR}:/etc/app`) or a mount of the whole folder (`./:/app`) uploads every file, as without `--build-local`.
-- Saved to `.landfall.json`; `--no-build-local` reverts. In `lf ui`: the deploy dialog's "Build them on this machine" box.
+- Saved to `.landfall.json`; `--no-build-local` reverts. In `lf ui`: the "Build them on this machine" box of the deploy and the Redeploy dialogs.
 
 ## Hooks
 

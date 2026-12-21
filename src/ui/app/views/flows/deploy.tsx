@@ -6,6 +6,7 @@ import { dialog } from "../../ui/dialog";
 import { DEPLOY_HOOKS } from "../../../../core/app/hook-names";
 import { hookChoice } from "../hooks";
 import { deployDialog } from "./deploy-dialog";
+import { buildLocalArgv, buildLocalField, buildsImages } from "./build-form";
 
 /** After a deploy: offer the address it printed. */
 export function openAfter(j: Job): JobAction[] | undefined {
@@ -27,10 +28,18 @@ export function detected(path: string) {
 }
 
 /** Redeploy a folder with its saved settings (.landfall.json), after saying exactly what runs. */
-export function redeploy(path: string, server: string, name: string, kind?: string, environment?: string) {
+export async function redeploy(path: string, server: string, name: string, kind?: string, environment?: string) {
   const argv = ["deploy", "-y", ...sv(server), ...(environment ? ["-E", environment] : [])];
-  // The folder's hooks, when the app details read them already.
-  const choice = hookChoice(S.det[path] ? S.det[path].hooks?.run : undefined, DEPLOY_HOOKS, "deploy");
+  // The folder as a deploy reads it (hooks, saved build choice): the app details read it already, else read it now.
+  const det =
+    S.det[path] ||
+    (await browse(path).then(
+      (x) => (S.det[path] = x.detected),
+      () => undefined,
+    ));
+  const choice = hookChoice(det ? det.hooks?.run : undefined, DEPLOY_HOOKS, "deploy");
+  // Where its images build: only for a folder that builds some (a static site and an image deploy build none).
+  const local = det && kind !== "static" && buildsImages(det) ? [buildLocalField(det)] : [];
   dialog({
     title: `Redeploy ${name} to ${server}?`,
     text: `${kind === "static" ? "Runs its build here (if it has one), uploads" : "Uploads"} ${tilde(path)} with its saved settings and makes it the live release. The current release stays for Roll back.`,
@@ -39,9 +48,9 @@ export function redeploy(path: string, server: string, name: string, kind?: stri
         cd {tilde(path)} && lf {argv.join(" ")}
       </code>
     ),
-    fields: choice.fields,
+    fields: [...local, ...choice.fields],
     ok: "Redeploy",
-    job: (v) => [[...argv, ...choice.skip(v)], { server, cwd: path, after: openAfter }],
+    job: (v) => [[...argv, ...(local.length ? buildLocalArgv(det!, v) : []), ...choice.skip(v)], { server, cwd: path, after: openAfter }],
   });
 }
 
