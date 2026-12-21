@@ -16,7 +16,12 @@ export interface Migration {
   script: string;
   /** Needs root: run it with the admin login. */
   admin?: boolean;
+  /** A shell test, true when it needs root on this server (lf server upgrade then uses the admin login). */
+  root?: string;
 }
+
+/** Migration 1 sorts tenants' roots as root: they may be closed to the deploy user. */
+const M1_ROOT = `[ ! -w ${ROOT} ] || [ -d ${TENANTS} ]`;
 
 /**
  * sh, run as root (or as the owner of every root): for each landfall root given (ROOT and every tenant's), move sites/
@@ -54,7 +59,8 @@ export const MIGRATIONS: Migration[] = [
     since: "1.0.0",
     what: `apps move to ${APPS}, their notes to app.json`,
     // Tenants' folders are theirs (0700): root reads them. A deploy user who owns ${ROOT} needs no sudo without tenants.
-    script: `_m1_sudo=$SUDO; [ ! -w ${ROOT} ] || [ -d ${TENANTS} ] || _m1_sudo=""
+    root: M1_ROOT,
+    script: `_m1_sudo=""; if ${M1_ROOT}; then _m1_sudo=$SUDO; fi
 _m1_undo=${shq(moveApps(true))}
 # An assignment, not a for list: a failed move must stop the script before the level rises.
 # The tenant roots are globbed as root: ${TENANTS} may be closed to the deploy user.
@@ -68,6 +74,13 @@ done`,
 
 /** The newest migration this landfall knows. */
 export const LATEST_MIGRATION = MIGRATIONS.length;
+
+/** Prints the id of each of these migrations that needs root on the server (its `root` test holds). */
+export const rootNeeds = (ids: number[], ms: Migration[] = MIGRATIONS): string =>
+  ms
+    .filter((m) => m.root && ids.includes(m.id))
+    .map((m) => `if ${m.root}; then echo ${m.id}; fi`)
+    .join("\n") || "true";
 
 /**
  * One script that runs the migrations in order. Each runs only when the server lacks it (its level is read on the

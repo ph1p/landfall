@@ -35,7 +35,7 @@ import { c, confirm, confirmRemoval, fail, info, interactive, ok, step, table, w
 import { ensureKeyLogin, keyFile, loginFrom, loginPassword, serverEntry } from "../../core/ssh/login";
 import { factsView } from "../../core/views/views";
 import { stampSummary, type StampStatus } from "../../core/lib/version";
-import { LATEST_MIGRATION, migrateScript, READ_STAMP, stampOf } from "../../core/ssh/migrations";
+import { LATEST_MIGRATION, migrateScript, READ_STAMP, rootNeeds, stampOf } from "../../core/ssh/migrations";
 
 export const serverAdd = defineCommand({
   name: "server add",
@@ -365,7 +365,13 @@ When a newer landfall changes how files on the server look, it brings an upgrade
     table(st.pending.map((m) => [`  ${m.id}`, m.what, c.dim(`since ${m.since}`)]));
     if (o["dry-run"] || !(await confirm(`run ${plural(st.pending.length, "upgrade")} on ${n}?`))) return;
     // Each migration checks the server's level itself: the script holds them all.
-    const login = st.pending.some((m) => m.admin) ? await adminLogin(server, "upgrading the server") : server;
+    let admin = st.pending.some((m) => m.admin);
+    if (!admin) {
+      // Some need root only on some servers (tenants): ask the server before asking for a password.
+      const r = await runScript(server, rootNeeds(st.pending.map((m) => m.id)), { capture: true, oldLayout: true });
+      admin = !!r.stdout.trim();
+    }
+    const login = admin ? await adminLogin(server, "upgrading the server") : server;
     step(`upgrading ${n}`);
     await runScript(login, PRELUDE + migrateScript(), { oldLayout: true });
     ok(`${n} is up to date (${plural(st.pending.length, "upgrade")} applied; \`lf undo\` reverts them)`);

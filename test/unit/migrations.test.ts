@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { parseJournal } from "../../src/core/ssh/journal";
-import { LATEST_MIGRATION, MIGRATIONS, migrateScript, READ_STAMP, stampOf, type Migration } from "../../src/core/ssh/migrations";
+import { LATEST_MIGRATION, MIGRATIONS, migrateScript, READ_STAMP, rootNeeds, stampOf, type Migration } from "../../src/core/ssh/migrations";
 import { PRELUDE, ROOT } from "../../src/core/ssh/templates";
 import { stampSummary, VERSION, versionGt } from "../../src/core/lib/version";
 
@@ -50,6 +50,21 @@ describe("migrations", () => {
   test("the scripts parse", () => {
     expect(bashOk(migrateScript(FAKE))).toBe(true);
     expect(bashOk(migrateScript())).toBe(true);
+    expect(bashOk(rootNeeds([1]))).toBe(true);
+    expect(bashOk(rootNeeds([]))).toBe(true);
+  });
+
+  test("rootNeeds names the pending migrations whose root test holds", () => {
+    const ms: Migration[] = [
+      { id: 1, since: "1.0.0", what: "a", script: "true", root: "true" },
+      { id: 2, since: "1.0.0", what: "b", script: "true", root: "false" },
+      { id: 3, since: "1.0.0", what: "c", script: "true" },
+    ];
+    const run = (ids: number[]) => spawnSync("bash", ["-c", rootNeeds(ids, ms)], { encoding: "utf8" }).stdout.trim();
+    expect(run([1, 2, 3])).toBe("1");
+    expect(run([2, 3])).toBe("");
+    // Migration 1 needs root where tenants live: their roots may be closed to the deploy user.
+    expect(rootNeeds([1])).toContain("/tenants");
   });
 
   test("migrateScript runs what the server lacks, raising the level, journaled", () => {
