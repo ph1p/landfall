@@ -71,13 +71,15 @@ const READS = [
 ];
 // What a dialog shows of a command: secrets masked, as lf ui masks them in the job list.
 const SECRET = /^--?[\w-]*(pass|secret|token)[\w-]*$/i;
+/** Their name=value is a server or service with on, off or a number, never a secret: the dialog says which. */
+const SETTINGS = ["edge", "scale", "weight"];
 export const shownArgv = (argv: string[]) =>
   argv.map((a, i) =>
     i && SECRET.test(argv[i - 1]) && !a.startsWith("-")
       ? "…"
       : a
           .replace(/^(--?[\w-]*(?:pass|secret|token)[\w-]*)=.*/i, "$1=…")
-          .replace(/^([A-Za-z_][\w.-]*)=.*/s, "$1=…")
+          .replace(/^([A-Za-z_][\w.-]*)=.*/s, SETTINGS.includes(argv[0]) ? "$&" : "$1=…")
           .replace(/(:\/\/)[^/@\s]+@/, "$1…@"),
   );
 export const readOnlyJob = (argv: string[]) => argv.includes("--check") || READS.some((r) => r.every((w, i) => argv[i] === w));
