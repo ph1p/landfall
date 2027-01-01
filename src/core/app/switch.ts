@@ -1,10 +1,10 @@
-import { currentRelease, projectName, SECRETS_DIR, type Release, type AppMeta, volumeDir } from "./meta";
+import { currentRelease, hasLogins, projectName, SECRETS_DIR, type Release, type AppMeta, volumeDir } from "./meta";
 import { overrideYaml, PIN_MARK, pinYaml, splitFile } from "./override";
 import { wantedReplicas } from "./scale";
 import { hookLines, type HookCall } from "./hooks";
 import { appDir } from "./app";
 import { shq, writeFileCmd } from "../ssh/ssh";
-import { DYNAMIC_DIR, HAS_LB_ONLY, JOURNAL, OWN_TRAEFIK, PROXY_FILE, type Proxy } from "../ssh/templates";
+import { DYNAMIC_DIR, HAS_LB_ONLY, HAS_LOGIN_PAGE, JOURNAL, OWN_TRAEFIK, PROXY_FILE, type Proxy } from "../ssh/templates";
 
 /** Hooks of one app change, each run in the app's container. */
 export interface AppHooks {
@@ -158,6 +158,12 @@ function stageLines(meta: AppMeta, proxy: Proxy, env: string | undefined, write:
     ...(release.services.some((s) => s.tls === "lb")
       ? [
           `${HAS_LB_ONLY} || { echo ${shq(`${meta.name} serves plain HTTP to a load balancer (x-landfall.tls: lb), which needs landfall's own Traefik, set up by this version: lf traefik setup`)} >&2; exit 1; }`,
+        ]
+      : []),
+    // Without the plugin Traefik would drop the routers that use it: the app would answer 404.
+    ...(meta.form && hasLogins(meta)
+      ? [
+          `${HAS_LOGIN_PAGE} || { echo ${shq(`${meta.name} asks for its login on a page, which landfall's Traefik here does not have: lf auth ${meta.name} --form loads it`)} >&2; exit 1; }`,
         ]
       : []),
     env !== undefined ? writeFileCmd(".env.new", env, "600") : "[ -e .env ] || { touch .env && chmod 600 .env; }",

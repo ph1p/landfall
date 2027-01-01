@@ -11,7 +11,7 @@ import { EnvTable, envUrl, NO_ENV_CHANGE, type EnvChange } from "../env";
 import { DEPLOY_HOOKS, hookSource } from "../../../../core/app/hook-names";
 import { hookChoice } from "../hooks";
 import { defaultServer, mainDomain, tunnelOnly } from "./server-dialogs";
-import { autoDomain, domainTaken, imageName } from "./names";
+import { autoDomain, domainTaken, imageName, LOGIN_PAGE_HINT } from "./names";
 import { DeployAside } from "./describe";
 import { buildForm, buildLocalArgv, buildLocalField, buildsImages } from "./build-form";
 import { openAfter } from "./deploy";
@@ -47,6 +47,8 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
   const at = (v: Values) => on(v)[0];
   const name = re?.name ?? o.name ?? det.name;
   const image = det.kind === "image";
+  /** The app asks for its login on a page already: a deploy keeps that. */
+  const hasForm = (server: string, app: string) => !!S.overview[server]?.data?.apps.find((a) => a.meta.name === app)?.meta.form;
   // An image deploy without a name: the image's, as blog for ghcr.io/me/blog:1.2.
   const appName = (v: Values): string => v.name.trim() || (image ? imageName(v.image ?? "") : "");
   // A redeploy keeps the app's domains unless .landfall.json or the field names others.
@@ -268,7 +270,7 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
       ...hooks.fields,
       {
         legend: "Visitor login",
-        note: "Optional: HTTP basic auth. Set or remove it later with Edit on the app.",
+        note: "Optional: visitors log in before they see the app. Edit on the app changes it later.",
         when: served,
         fields: [
           {
@@ -276,6 +278,14 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
               { name: "authUser", label: "User", value: "admin", placeholder: "admin", check: (x, v) => v.authPassword && userError(x || "admin") },
               { name: "authPassword", label: `Password (${S.state.rules.minPassword}+ characters)`, type: "password", check: (x) => x && passwordError(x) },
             ],
+          },
+          {
+            name: "authForm",
+            label: "Ask on a login page",
+            type: "check",
+            value: hasForm(target, name),
+            when: (v: Values) => !!v.authPassword,
+            hint: LOGIN_PAGE_HINT,
           },
         ],
       },
@@ -322,6 +332,7 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
     if (builds(v)) argv.push(...buildLocalArgv(det, v));
     // The login counts once there is a password; the user defaults to admin.
     if (served(v) && v.authPassword) argv.push("--auth-user", v.authUser.trim() || "admin", "--auth-password", v.authPassword);
+    if (served(v) && v.authPassword && !!v.authForm !== hasForm(at(v), n)) argv.push(v.authForm ? "--auth-form" : "--no-auth-form");
     // An upload or an image's empty folder is thrown away: nothing to save .landfall.json in.
     if (o.upload || o.images) argv.push("--no-save");
     argv.push(...hooks.skip(v));

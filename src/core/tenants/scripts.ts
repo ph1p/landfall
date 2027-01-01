@@ -3,6 +3,7 @@ import { ini, lines, managed, MANAGED_MARK } from "../lib/confgen";
 import { shq } from "../lib/quote";
 import { NETWORK, PRELUDE, USER_PUT, ROOT, APPS, STAMP_FILE, TENANTS, TENANTS_STATE as STATE_FILE, TRAEFIK_DIR } from "../ssh/templates";
 import { TUNNEL_AUTH_FILE, TUNNEL_AUTH_SH, TUNNEL_LOCKED, TUNNEL_PASSWORD } from "../traefik/compose";
+import { LOGIN_KEEP_SH } from "../traefik/login-plugin";
 import { cleanRights, rightsText, type Rights } from "./policy";
 import { checkLimits, routeYaml, tenantJson, type Job, type Limits, type TenantFile, type TenantsState } from "./tenants";
 
@@ -101,7 +102,7 @@ command -v flock >/dev/null 2>&1 || { log "flock is missing (util-linux)"; exit 
 flock -w 60 9 || { log "another lf tenant command is running"; exit 1; }
 same() { if [ -f "$1" ]; then [ "$(cat "$1")" = "$2" ]; else [ -z "$2" ]; fi; }
 `;
-const locked = (body: string) => [PRELUDE, FN, LOCKED, body].join("\n");
+const locked = (body: string) => [PRELUDE, LOGIN_KEEP_SH, FN, LOCKED, body].join("\n");
 const job = (body: string, env: Record<string, string>): Job => ({ script: locked(body), env });
 
 // What was read must still be there: two admins must not write over each other.
@@ -150,6 +151,11 @@ if [ ! -f ${STATE_FILE} ]; then
     m=$(stat -c %a "$e"); n=$(basename "$e")
     ST_MODES="$ST_MODES$([ -z "$ST_MODES" ] || echo ,)\"$n\": \"$m\""
     UNDO_MODES="$UNDO_MODES chmod $m $(printf %q "$e");"
+  done
+  # The login page's plugin is in the server's file only: compare and write with it.
+  for v in TRAEFIK_BRIDGE TRAEFIK_OPEN TRAEFIK_HOST; do
+    t=$(printf '%s' "${"$"}{!v}" | login_keep ${COMPOSE})
+    printf -v "$v" '%s\n' "$t"
   done
   host_net && ST_HN=true || ST_HN=false
   if [ "$ST_HN" = false ] && ! printf '%s' "$TRAEFIK_BRIDGE" | cmp -s - ${COMPOSE}; then
@@ -526,8 +532,13 @@ done
 if [ -f ${COMPOSE_BEFORE} ]; then
   [ "$(sha256sum ${COMPOSE} | cut -d' ' -f1)" = "$SUM" ] || log "${COMPOSE} changed since the first tenant; it goes back all the same"
   undo="$(saved ${COMPOSE}); $(saved ${TRAEFIK_DIR}/.landfall.sha256); $(saved ${COMPOSE_BEFORE}); $(saved ${COMPOSE_BEFORE}.sha256); traefik_up --force-recreate"
+  new=$(login_keep ${COMPOSE} <${COMPOSE_BEFORE})
   cp -p ${COMPOSE_BEFORE} ${COMPOSE}
   [ ! -f ${COMPOSE_BEFORE}.sha256 ] || cp -p ${COMPOSE_BEFORE}.sha256 ${TRAEFIK_DIR}/.landfall.sha256
+  # A login page loaded since then stays.
+  (cd ${TRAEFIK_DIR} && sha256sum -c --status .landfall.sha256 2>/dev/null) && own=1 || own=""
+  printf '%s\n' "$new" | _put ${COMPOSE} keep
+  [ -z "$own" ] || (cd ${TRAEFIK_DIR} && sha256sum docker-compose.yml > .landfall.sha256)
   traefik_up --force-recreate
   rm -f ${COMPOSE_BEFORE} ${COMPOSE_BEFORE}.sha256
   record "central Traefik back as before the first tenant" "$undo"

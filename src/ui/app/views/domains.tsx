@@ -5,12 +5,13 @@ import { run, ifOk } from "../lib/jobs";
 import { copy, toast } from "../ui/toast";
 import { Btn, Dot } from "../ui/kit";
 import { confirmDlg, dialog, domainOk, passwordError, promptDlg, userError, words, type Spec, type Values } from "../ui/dialog";
-import { autoDomain, domainTaken, ownDomains } from "./flows/names";
+import { autoDomain, domainTaken, LOGIN_PAGE_HINT, ownDomains } from "./flows/names";
 import { browse, openAfter } from "./flows/deploy";
 import { buildForm } from "./flows/build-form";
 import { mainDomain } from "./flows/server-dialogs";
 import { Copy } from "lucide-react";
 import { expandHost, redirectHosts } from "../../../core/traefik/redirects";
+import { hasLogins } from "../../../core/app/meta";
 import { DEPLOY_HOOKS } from "../../../core/app/hook-names";
 import { hookChoice } from "./hooks";
 import { whereChoice } from "./group/where";
@@ -57,6 +58,7 @@ function settingsDialog(n: string, app: AppStatus, path?: string, det?: Detected
   const free = autoDomain(n, name);
   const ips = S.dns[n]?.data?.ips ?? [];
   const users = (m.auth ?? []).map((a) => a.split(":")[0]);
+  const hasLogin = (v: Values) => !!v.password || hasLogins(m);
   const own = ownDomains(n);
   const build = det && buildForm(det);
   const served = (v: Values) => !build || build.served(v);
@@ -153,7 +155,7 @@ function settingsDialog(n: string, app: AppStatus, path?: string, det?: Detected
         when: served,
         note: users.length
           ? `Visitors log in as ${users.join(", ")}. A new password for an existing user changes theirs.`
-          : "Optional: visitors log in (HTTP basic auth) before they see the app.",
+          : "Optional: visitors log in before they see the app.",
         fields: [
           { name: "off", label: "Remove the login: the app is public again", type: "check", value: false, when: () => users.length },
           {
@@ -174,6 +176,14 @@ function settingsDialog(n: string, app: AppStatus, path?: string, det?: Detected
                 check: (x: string) => x && passwordError(x),
               },
             ],
+          },
+          {
+            name: "form",
+            label: "Ask on a login page",
+            type: "check",
+            value: !!m.form,
+            when: (v: Values) => !v.off && hasLogin(v),
+            hint: LOGIN_PAGE_HINT,
           },
         ],
       },
@@ -216,8 +226,10 @@ function settingsDialog(n: string, app: AppStatus, path?: string, det?: Detected
       const at = where.sv(v);
       const jobs: { argv: string[]; cwd?: string }[] = [];
       if (managed && served(v)) {
+        const form = !!v.form !== !!m.form && hasLogin(v) ? [v.form ? "--form" : "--no-form", "-y"] : [];
         if (v.off) jobs.push({ argv: ["auth", name, ...at, "--off", "-y"] });
-        else if (v.password) jobs.push({ argv: ["auth", name, ...at, "-u", v.user.trim() || "admin", "--password", v.password] });
+        else if (v.password) jobs.push({ argv: ["auth", name, ...at, "-u", v.user.trim() || "admin", "--password", v.password, ...form] });
+        else if (form.length) jobs.push({ argv: ["auth", name, ...at, ...form] });
       }
       if (managed) {
         const e: EnvChange = v.env;

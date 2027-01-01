@@ -79,7 +79,41 @@ lf auth -r admin -u bob
 
 # no login on that route; -r hooks --off restores the app's login
 lf auth -r hooks --public
+
+# ask on a login page instead of the browser's prompt
+lf auth --form
 ```
+
+### Login page
+
+By default a login is HTTP basic auth: the browser shows its own prompt, and may show it again on every visit.
+`lf auth --form` shows a login page instead. A visitor stays logged in for 7 days per browser.
+
+```sh
+# add a login and turn the page on
+lf auth -u anna --form
+
+# back to the browser's prompt, the logins stay
+lf auth --no-form
+
+# deploy with a login and the page from the first release on
+lf deploy --auth-user anna --auth-form
+```
+
+In the web UI, tick **Ask on a login page** under the login in the Deploy dialog, or with **Edit** on the app.
+The option shows once there is a login or you type a password.
+
+- The page covers the app and its routes with a login of their own. `--form` does not go with `--route`.
+- The page is a small plugin for landfall's Traefik. The first `--form` on a server loads it and restarts Traefik once.
+  Every app on the server is unreachable for a few seconds. landfall asks first; `-y` answers.
+- It needs landfall's own Traefik. With `lf traefik use`, logins stay HTTP basic auth.
+- A new password or a removed login ends the sessions of that user at once.
+- `https://<domain>/.landfall/logout` logs the visitor out of that domain. Each domain has its own session.
+- Clients that send basic auth with the request still get in, such as `curl -u anna` or `git`.
+- The app no longer gets the user name in an `Authorization: Basic` header from visitors who use the page.
+- The app can use the `Authorization` header itself, for example for API tokens.
+- `/.landfall/login` and `/.landfall/logout` on the app's domains belong to landfall while the page is on.
+- `lf eject` writes basic auth, because your own Traefik does not have the plugin.
 
 ### Redirects
 

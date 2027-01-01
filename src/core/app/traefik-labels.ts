@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import type { Match, RouteOpts, Service, AppMeta } from "./meta";
 import { routeKey, type Router } from "./routing";
-import { LB_ONLY, type Proxy } from "../ssh/templates";
+import { LB_ONLY, LOGIN_NAME, LOGIN_PATH, LOGOUT_PATH, type Proxy } from "../ssh/templates";
 
 /** The Traefik (v3) rule that tells a matching request: the cookie among the Cookie header's pairs, or the header's exact value. */
 function matchRule(m: Match): string {
@@ -18,6 +19,8 @@ function matchRule(m: Match): string {
 export interface Login {
   middleware: string;
   users: string[];
+  /** lf auth --form: the key that signs the sessions of the login page; none: the browser's prompt (HTTP basic auth). */
+  key?: string;
 }
 
 /**
@@ -43,10 +46,13 @@ export function routerName(app: string, s: Service, port: number) {
 }
 
 /** The login of the router to port `port` of `s`: its own (lf auth --route), else the app's; none: it is public. */
-export function routerLogin(meta: Pick<AppMeta, "name" | "auth" | "routeAuth">, s: Service, port: number): Login | undefined {
+export function routerLogin(meta: Pick<AppMeta, "name" | "auth" | "routeAuth" | "form">, s: Service, port: number): Login | undefined {
+  const key = meta.form?.key;
+  // An overview's meta comes without its key: never write that back.
+  if (meta.form && !key) throw new Error(`the login page of ${meta.name} has no key`);
   const own = meta.routeAuth?.[routeKey(s.name, port)];
-  if (own) return own.length ? { middleware: `${routerName(meta.name, s, port)}-auth`, users: own } : undefined;
-  return meta.auth?.length ? { middleware: `${meta.name}-auth`, users: meta.auth } : undefined;
+  if (own) return own.length ? { middleware: `${routerName(meta.name, s, port)}-auth`, users: own, ...(key && { key }) } : undefined;
+  return meta.auth?.length ? { middleware: `${meta.name}-auth`, users: meta.auth, ...(key && { key }) } : undefined;
 }
 
 const hostRule = (hosts: string[]) => hosts.map((d) => `Host(\`${d}\`)`).join(" || ");
@@ -117,12 +123,26 @@ export function routeLabels(
       "ratelimit.average": String(opts.ratelimit.average),
       ...(opts.ratelimit.burst !== undefined && { "ratelimit.burst": String(opts.ratelimit.burst) }),
     });
+  const before = [...chain];
   if (login) mw(login.middleware, { "basicauth.users": login.users.join(",") });
   if (opts?.headers) mw(`${r}-headers`, Object.fromEntries(Object.entries(opts.headers).map(([k, v]) => [`headers.customresponseheaders.${k}`, v])));
   if (opts?.compress) mw(`${r}-compress`, { compress: "true" });
   if (opts?.retry) mw(`${r}-retry`, { "retry.attempts": String(opts.retry) });
-  Object.assign(out, routerLabels(r, domains, split ? `${split}@file` : svc, proxy, s.tls === "lb", chain));
-  if (split && s.match) Object.assign(out, matchLabels(svc, s.match, domains, proxy, chain, s.tls === "lb"));
+  const service = split ? `${split}@file` : svc;
+  const lb = s.tls === "lb";
+  // With a login page a browser's session decides; a client that sends its login with the request still gets basic auth.
+  const page = login?.key ? { ...login, key: login.key } : undefined;
+  const main = page ? chain.map((m) => (m === page.middleware ? `${m}-check` : m)) : chain;
+  Object.assign(out, routerLabels(r, domains, service, proxy, lb, main));
+  if (split && s.match) Object.assign(out, matchLabels(`${svc}${MATCH_SUFFIX}`, svc, s.match, domains, proxy, main, lb));
+  if (!page) return out;
+  Object.assign(out, pageLabels(r, page, domains, service, proxy, lb, before));
+  const basic = `${r}-basic`;
+  Object.assign(out, basicLabels(basic, routerLabels(basic, domains, service, proxy, lb, chain)));
+  if (split && s.match) {
+    const match = `${svc}-basic${MATCH_SUFFIX}`;
+    Object.assign(out, basicLabels(match, matchLabels(match, svc, s.match, domains, proxy, chain, lb)));
+  }
   return out;
 }
 
@@ -134,10 +154,51 @@ export const MATCH_SUFFIX = "-match";
  * Its rule is longer than the split's, so Traefik tries it first. It runs the split router's middlewares:
  * a cookie must never get around the address check or the login.
  */
-function matchLabels(svc: string, m: Match, hosts: string[], proxy: Proxy, middlewares: string[], lb: boolean): Record<string, string> {
-  const r = `${svc}${MATCH_SUFFIX}`;
+function matchLabels(r: string, svc: string, m: Match, hosts: string[], proxy: Proxy, middlewares: string[], lb: boolean): Record<string, string> {
   return {
     ...routerLabels(r, hosts, svc, proxy, lb, middlewares),
     [`traefik.http.routers.${r}.rule`]: `(${hostRule(hosts)}) && (${matchRule(m)})`,
+  };
+}
+
+/** A login's line by checksum: a session carries it, so a new password or a removed login ends its sessions. */
+const loginPrint = (l: string) => `${l.slice(0, l.indexOf(":"))}:${createHash("sha256").update(l).digest("hex").slice(0, 16)}`;
+
+/** The login page (login-plugin.ts): its router, and the middlewares that check and hand out sessions. */
+function pageLabels(
+  r: string,
+  login: Login & { key: string },
+  hosts: string[],
+  service: string,
+  proxy: Proxy,
+  lb: boolean,
+  before: string[],
+): Record<string, string> {
+  const name = `${r}-login`;
+  const { middleware: mw, key } = login;
+  const users = login.users.map(loginPrint).join(" ");
+  const plugin = (m: string, set: Record<string, string>) =>
+    Object.fromEntries(Object.entries(set).map(([k, v]) => [`traefik.http.middlewares.${mw}-${m}.plugin.${LOGIN_NAME}.${k}`, v]));
+  return {
+    ...plugin("check", { mode: "check", key, users }),
+    ...plugin("form", { mode: "form" }),
+    ...plugin("issue", { mode: "issue", key, users }),
+    ...routerLabels(name, hosts, service, proxy, lb, [...before, `${mw}-form`, mw, `${mw}-issue`]),
+    [`traefik.http.routers.${name}.rule`]: `(${hostRule(hosts)}) && (Path(\`${LOGIN_PATH}\`) || Path(\`${LOGOUT_PATH}\`))`,
+    // Above every other router of these hosts, a split's match routers too: the path is landfall's own.
+    [`traefik.http.routers.${name}.priority`]: "100000",
+  };
+}
+
+/**
+ * The labels of router `name`, only for requests that carry a basic auth login. Traefik ranks routers by
+ * the length of their rule: one more than the router it stands in for, so a longer rule of another app still wins.
+ */
+function basicLabels(name: string, labels: Record<string, string>): Record<string, string> {
+  const rule = `traefik.http.routers.${name}.rule`;
+  return {
+    ...labels,
+    [rule]: `(${labels[rule]}) && HeaderRegexp(\`Authorization\`, \`(?i)^basic \`)`,
+    [`traefik.http.routers.${name}.priority`]: String(labels[rule].length + 1),
   };
 }

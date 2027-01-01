@@ -27,6 +27,14 @@ export const PROXY_FILE = `${ROOT}/proxy.env`;
 export const OWN_TRAEFIK = `grep -qs "${MANAGED_MARK}" ${TRAEFIK_DIR}/docker-compose.yml`;
 /** Shell test: landfall's own Traefik serves apps and defines LB_ONLY (set up by a landfall that knows it). */
 export const HAS_LB_ONLY = `[ ! -f ${PROXY_FILE} ] && grep -qs 'traefik.http.middlewares.${LB_ONLY}.' ${TRAEFIK_DIR}/docker-compose.yml`;
+/** The Traefik plugin with the login page (lf auth --form): its name in labels, and in Traefik's compose file. */
+export const LOGIN_NAME = "landfall-login";
+export const LOGIN_PLUGIN = `localPlugins.${LOGIN_NAME}`;
+/** Where the login page answers on the app's own hosts. */
+export const LOGIN_PATH = "/.landfall/login";
+export const LOGOUT_PATH = "/.landfall/logout";
+/** Shell test: landfall's own Traefik serves apps and has the login page. */
+export const HAS_LOGIN_PAGE = `[ ! -f ${PROXY_FILE} ] && grep -qsF '${LOGIN_PLUGIN}.' ${TRAEFIK_DIR}/docker-compose.yml`;
 /** Append-only log of every change landfall made, each with the shell that reverts it (lf log, lf undo). */
 export const JOURNAL = `${ROOT}/journal.log`;
 /** Backups `saved` keeps per file; undo of an older change leaves that file as it is. */

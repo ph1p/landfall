@@ -166,7 +166,8 @@ export function ejectYaml(meta: AppMeta, r: Release, proxy: Proxy): string {
     `# What landfall added to ${meta.name} on its server (lf eject): the Traefik labels, the proxy network and the`,
     `# project name, for your own Traefik. docker compose -f compose.yaml -f ${EJECT_FILE} up -d`,
   ];
-  return overrideText(header, meta, r, traefikLayer(meta, r, proxy), proxy);
+  // The login page is a plugin of landfall's Traefik: your own one asks with basic auth, for the same logins.
+  return overrideText(header, meta, r, traefikLayer({ ...meta, form: undefined }, r, proxy), proxy);
 }
 
 /** The first line of a release's compose.yaml once pinYaml is merged into it. */

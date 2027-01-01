@@ -179,6 +179,15 @@ lf traefik dns off -s vps
 - `lf undo` restores the previous credentials and Traefik's config. A token you replaced stays valid at the provider: revoke it there.
 - The setting is remembered in the local config, like the other `lf traefik setup` settings. `lf traefik setup` from another machine falls back to the HTTP challenge. `dns.env` stays on the server.
 
+### Login page plugin
+
+`lf auth --form` loads one plugin into landfall's Traefik: the [login page](apps.md#login-page).
+
+- Its source is in `/opt/landfall/traefik/plugins/`. Traefik reads it from there and downloads nothing.
+- `lf traefik setup` keeps it.
+- `lf undo` takes it out again. Undo the apps that use the page first.
+- When Traefik does not accept the plugin, landfall puts the old configuration back.
+
 ### Behind a load balancer
 
 ```sh

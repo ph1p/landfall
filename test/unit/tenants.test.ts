@@ -349,6 +349,8 @@ describe("tenant scripts", () => {
     const r = bashOk(script);
     expect(r.stderr).toBe("");
     expect(r.status).toBe(0);
+    // String.raw keeps the backslash: bash would take the variable as text.
+    expect(script).not.toContain("\\${");
     const lock = script.indexOf("flock -w 60 9");
     expect(lock).toBeGreaterThan(0);
     expect(script.startsWith(PRELUDE)).toBe(true);

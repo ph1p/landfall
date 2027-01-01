@@ -15,7 +15,7 @@ import {
   type ProjectConfig,
 } from "../../../core/lib/project";
 import { analyze, WEB_PORTS } from "../../../core/app/analyze";
-import { builtImage, currentRelease, type Release, type AppMeta } from "../../../core/app/meta";
+import { builtImage, currentRelease, hasLogins, type Release, type AppMeta } from "../../../core/app/meta";
 import { folderVolumes, GROUP_VOLUME_FIX, groupVolumes } from "../../../core/app/compose-config";
 import { fixedDomains, subDomains, ownCert, routed, mainService, appDomains } from "../../../core/app/routing";
 import { besideCompose, besideName, generatedCompose, nginxConf } from "../../../core/app/generate";
@@ -42,6 +42,7 @@ import { onStop } from "../../../core/lib/job";
 import { VERSION } from "../../../core/lib/version";
 import { offerSeed } from "../volume";
 import { DEFAULT_USER, loginUser, newLogin } from "../../../core/traefik/traefik";
+import { enableLoginPage, newSessionKey } from "../../../core/traefik/login-plugin";
 import {
   failedHook,
   hookLines,
@@ -181,6 +182,10 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
     "password-stdin": { type: "boolean", desc: "setting up first: read the login password from stdin (also: $LANDFALL_PASSWORD)" },
     "auth-user": { type: "string", desc: "protect the app with this login (HTTP basic auth, as lf auth; default with --auth-password: admin)" },
     ...secretOpts("auth-password", "the login's password", "asked when only --auth-user is given"),
+    "auth-form": {
+      type: "boolean",
+      desc: "ask for the login on a page, as lf auth --form; the first one on a server restarts Traefik (--no-auth-form: the browser's prompt)",
+    },
     ref: { type: "string", desc: "deploy a branch, tag or commit: a clean export of it, without uncommitted or ignored files" },
     tag: { type: "string", desc: "deploy a tag; latest = the newest one the environment's git rule allows" },
     git: { type: "string", desc: "deploy <url>[#ref]: the server fetches the repository (lf git key gives it a deploy key)" },
@@ -333,6 +338,14 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
         const nows = locks.map((l) => l.now).sort();
         if (group && clockSkew(nows[0], nows[nows.length - 1]) > 60)
           warn(`the clocks of ${names.join(", ")} differ by more than a minute: release ids follow the latest one`);
+
+        // A group shares the key, so a login on one server counts on the others. Asked and loaded before anything is uploaded.
+        const form = o["auth-form"] ? { key: apps.find((x) => x.meta?.form)?.meta?.form?.key || newSessionKey() } : undefined;
+        if (form) {
+          for (const [i, x] of apps.entries())
+            if (!login && !(x.meta && hasLogins(x.meta))) fail(`${name} has no login to ask for${group ? ` on ${names[i]}` : ""}: add --auth-user <user>`);
+          for (const t of targets) await enableLoginPage(t.name, t.server);
+        }
 
         // Each server's .env: what the deploy sets goes into each; what is asked for is asked once.
         const envFor = envAsker({
@@ -604,6 +617,7 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
           domains,
           redirects: redirects.length ? redirects : undefined,
           auth: withLogin(t.app.meta?.auth, login),
+          form: o["auth-form"] === undefined ? t.app.meta?.form : form,
           volumes: t.vols.length ? t.vols : undefined,
           group: pinGroup(groupMeta(t.app.meta?.group, groupNames, !!o.partial), t.name, pinIp ? { [primary]: pinIp } : undefined),
           current: id,

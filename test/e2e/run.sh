@@ -582,9 +582,45 @@ lf auth who -u bob -p secretpw1 >/dev/null
 for _ in $(seq 1 20); do [ "$(code who.test)" = 401 ] && break; sleep 1; done
 [ "$(code who.test)" = 401 ] || die "auth asks for a login"; pass "auth asks for a login"
 [ "$(code who.test -u bob:secretpw1)" = 200 ] || die "auth lets bob in"; pass "auth lets bob in"
+# The login page: a plugin landfall loads into its Traefik, a session cookie in place of the prompt.
+lf auth who --form -y || die "auth --form"
+page() { code who.test "$@" -H 'Accept: text/html'; }
+for _ in $(seq 1 30); do [ "$(page)" = 303 ] && break; sleep 1; done
+[ "$(page)" = 303 ] || { srv docker logs --tail 20 traefik; page; die "a browser without a session goes to the login page"; }
+[ "$(code who.test)" = 401 ] || die "a client without a login gets 401"
+[ "$(code who.test -u bob:secretpw1)" = 200 ] || die "basic auth still works next to the page"
+[ "$(code who.test -u bob:wrong)" = 401 ] || die "basic auth refuses a wrong password next to the page"
+[ "$(code who.test /.landfall/login)" = 200 ] || die "the login page answers"
+[ "$(code who.test /.landfall/login -d 'user=bob&password=wrong')" = 401 ] || die "the page refuses a wrong password"
+[ "$(code who.test /.landfall/login -d 'user=bob&password=secretpw1' -H 'Sec-Fetch-Site: cross-site')" = 403 ] || die "the page refuses a login from another site"
+jar="$WORK/login.jar"; rm -f "$jar"
+[ "$(code who.test '/.landfall/login?to=%2Fa' -c "$jar" -d 'user=bob&password=secretpw1')" = 303 ] || die "the page logs bob in"
+[ "$(code who.test -b "$jar")" = 200 ] || die "the session opens the app"
+seen=$(curl -sk --max-time 10 -b "$jar" -H 'Authorization: Bearer abc' --resolve "who.test:$HTTPS_PORT:127.0.0.1" "https://who.test:$HTTPS_PORT/")
+{ has "Bearer abc" <<<"$seen" && ! has "__Host-landfall" <<<"$seen"; } || { echo "$seen"; die "the app gets its own Authorization header and never the session"; }
+[ "$(page -H 'Cookie: __Host-landfall=626f62.9999999999.00')" = 303 ] || die "a forged session is refused"
+pass "auth --form: login page, session, basic auth for clients"
+lf traefik setup -y >/dev/null 2>&1 || die "traefik setup with the login page"
+for _ in $(seq 1 20); do [ "$(code who.test -b "$jar")" = 200 ] && break; sleep 1; done
+[ "$(code who.test -b "$jar")" = 200 ] || die "traefik setup keeps the login page"; pass "traefik setup keeps the login page"
+lf auth who -u bob -p secretpw2 >/dev/null || die "a new password"
+for _ in $(seq 1 20); do [ "$(code who.test -b "$jar")" = 401 ] && break; sleep 1; done
+[ "$(code who.test -b "$jar")" = 401 ] || die "a new password ends the sessions"; pass "a new password ends the sessions"
+lf auth who --no-form || die "auth --no-form"
+for _ in $(seq 1 20); do [ "$(page)" = 401 ] && break; sleep 1; done
+[ "$(page)" = 401 ] || die "auth --no-form brings the prompt back"; pass "auth --no-form brings the prompt back"
 lf auth who --off -y >/dev/null
 for _ in $(seq 1 20); do [ "$(code who.test)" = 200 ] && break; sleep 1; done
 [ "$(code who.test)" = 200 ] || die "auth --off"; pass "auth --off makes it public again"
+mkdir -p "$WORK/formapp/dist" && echo '<h1>form app</h1>' > "$WORK/formapp/dist/index.html"
+out=$(cd "$WORK/formapp" && lf deploy -d form.test --auth-form -y 2>&1) && die "deploy --auth-form without a login"
+has "has no login to ask for" <<<"$out" || { echo "$out"; die "deploy --auth-form says that a login is missing"; }
+(cd "$WORK/formapp" && lf deploy -d form.test --auth-user bob --auth-password secretpw1 --auth-form -y) || die "deploy --auth-form"
+fpage() { code form.test -H 'Accept: text/html'; }
+for _ in $(seq 1 30); do [ "$(fpage)" = 303 ] && break; sleep 1; done
+[ "$(fpage)" = 303 ] || die "deploy --auth-form asks on the login page"
+(cd "$WORK/formapp" && lf deploy -y) || die "redeploy with a login page"
+[ "$(fpage)" = 303 ] || die "a redeploy keeps the login page"; pass "deploy --auth-form: the login page from the first release on, a redeploy keeps it"
 lf domains who --add who2.test >/dev/null 2>&1
 expect who2.test / "Hostname"
 { lf domains who --json | has '"who2.test"'; } || die "domains lists the new one"; pass "domains --add"
@@ -1649,6 +1685,12 @@ texpect() {
 }
 state() { tn sh -c 'stat -c "%a %n" /opt/landfall /opt/landfall/* | grep -v /opt/landfall/tenants; docker inspect -f "{{.HostConfig.NetworkMode}}" traefik; ufw show added'; }
 lf setup tbox --host 127.0.0.1 --port "$TN_SSH" --key "$WORK/key" --email test@example.com --staging -y >"$WORK/tn.log" 2>&1 || { cat "$WORK/tn.log"; die "setup tbox"; }
+# The login page's plugin is in this server's Traefik only: the first tenant and tenant off must keep it.
+mkdir -p "$WORK/tpage/dist" && echo '<h1>page</h1>' > "$WORK/tpage/dist/index.html"
+(cd "$WORK/tpage" && lf deploy -s tbox -d page.test -y >"$WORK/tn.log" 2>&1) || { cat "$WORK/tn.log"; die "deploy before the first tenant"; }
+lf auth tpage -s tbox -u bob -p secretpw1 --form -y >"$WORK/tn.log" 2>&1 || { cat "$WORK/tn.log"; die "auth --form before the first tenant"; }
+plugin() { tn grep -q 'localPlugins.landfall-login' /opt/landfall/traefik/docker-compose.yml; }
+plugin || die "auth --form loads the plugin"
 state >"$WORK/tn-before.txt"
 lf tenant ls -s tbox --json | has '"on": false' || die "tenant ls on a server without tenants"
 for u in anna ben; do ssh-keygen -q -t ed25519 -N "" -f "$WORK/$u"; done
@@ -1661,6 +1703,7 @@ lf tenant add anna -s tbox --key "$WORK/anna.pub" -d anna.test -d '*.anna.test' 
 lf tenant add ben -s tbox --key "$WORK/ben.pub" -d ben.test -y >"$WORK/tn.log" 2>&1 || { cat "$WORK/tn.log"; die "tenant add ben"; }
 out=$(lf tenant add carl -s tbox --key "$WORK/ben.pub" -d blog.anna.test -y 2>&1) && die "a domain of another tenant"
 has "of tenant anna" <<<"$out" || die "domain clash: $out"
+plugin || die "the first tenant drops the login page's plugin"
 pass "tenant add: two tenants, a domain only once, central Traefik on the host network"
 lf tenant domains ben -s tbox --add ben2.test >"$WORK/tn.log" 2>&1 || { cat "$WORK/tn.log"; die "tenant domains --add"; }
 lf tenant ls -s tbox --json | has '"ben2.test"' || die "tenant ls shows the added domain"
@@ -1680,6 +1723,13 @@ mkdir -p "$WORK/tapp/dist" && echo '<h1>anna blog</h1>' > "$WORK/tapp/dist/index
 (cd "$WORK/tapp" && lf deploy -s anna -d blog.anna.test -y >"$WORK/tn.log" 2>&1) || { cat "$WORK/tn.log"; die "deploy as anna"; }
 texpect blog.anna.test "anna blog"
 pass "a tenant sets up its Traefik and deploys; the central Traefik passes its domain through"
+lf auth tapp -s anna -u bob -p secretpw1 --form -y >"$WORK/tn.log" 2>&1 || { cat "$WORK/tn.log"; die "auth --form as a tenant"; }
+tpage() { HTTPS_PORT=$TN_HTTPS code blog.anna.test -H 'Accept: text/html'; }
+for _ in $(seq 1 30); do [ "$(tpage)" = 303 ] && break; sleep 1; done
+[ "$(tpage)" = 303 ] || { tdocker anna logs --tail 20 traefik; die "the login page as a tenant: $(tpage)"; }
+lf auth tapp -s anna --off -y >/dev/null 2>&1 || die "auth --off as a tenant"
+texpect blog.anna.test "anna blog"
+pass "a tenant loads the login page into its own Traefik"
 
 # The admin takes a host under anna's wildcard: anna's route leaves it out, her other hosts stay hers.
 trust_test_hosts "$NAME-tn"
@@ -1791,6 +1841,7 @@ lf tenant rm anna -s tbox -y >/dev/null 2>&1 || die "tenant rm anna"
 lf tenant off -s tbox -y >"$WORK/tn.log" 2>&1 || { cat "$WORK/tn.log"; die "tenant off"; }
 state >"$WORK/tn-after.txt"
 diff "$WORK/tn-before.txt" "$WORK/tn-after.txt" || die "tenant off leaves the server as before"
+plugin || die "tenant off drops the login page's plugin"
 tn test -e /opt/landfall/traefik/tunnel.password && die "tenant off leaves the tunnel's password"
 tn test -e /opt/landfall/traefik/dynamic/tunnel-auth.yml && die "tenant off leaves the tunnel's middleware"
 lf undo -s tbox -y >/dev/null 2>&1 || die "undo tenant off"

@@ -1,3 +1,4 @@
+import { LOGIN_SH } from "./login-plugin";
 import { randomBytes } from "node:crypto";
 import type { UnknownHostsCheck } from "./stricttls";
 import bcrypt from "bcryptjs";
@@ -197,7 +198,7 @@ export async function installTraefik(name: string, server: Server, o: TraefikIns
   if (t.hostNetwork) await openHostPorts(server, t.http3);
   await runScript(
     server,
-    `${PRELUDE}
+    `${PRELUDE}${LOGIN_SH}
 ensure_network ${NETWORK}
 [ -w ${TRAEFIK_DIR} ] || { $SUDO install -d -o "$(id -un)" ${TRAEFIK_DIR}; }
 mkdir -p ${TRAEFIK_DIR}/letsencrypt ${DYNAMIC_DIR} && cd ${TRAEFIK_DIR}
@@ -217,8 +218,9 @@ printf 'LANDFALL_SUBNET=%s\\n' "\${sub:-127.0.0.1/32}"
 `
     : ""
 }} | _put .env
-${tunnelAuth ? TUNNEL_AUTH_SH : ""}if [ -e docker-compose.yml ]; then
-  ${writeFileCmd(".docker-compose.yml.new", compose)}
+${tunnelAuth ? TUNNEL_AUTH_SH : ""}${writeFileCmd(".docker-compose.yml.new", compose)}
+! login_wanted || login_install ${TRAEFIK_DIR}/.docker-compose.yml.new
+if [ -e docker-compose.yml ]; then
   # .landfall.sha256: what landfall wrote last. A different file was edited by hand.
   if [ -f .landfall.sha256 ] && ! sha256sum -c --status .landfall.sha256 2>/dev/null && ! cmp -s .docker-compose.yml.new docker-compose.yml && [ -z "${o.force ? "1" : ""}" ]; then
     diff -u docker-compose.yml .docker-compose.yml.new >&2; rm -f .docker-compose.yml.new
@@ -233,7 +235,7 @@ ${tunnelAuth ? TUNNEL_AUTH_SH : ""}if [ -e docker-compose.yml ]; then
     record ${shq(`reconfigured traefik (${describeTraefik(t)})`)} "cd ${TRAEFIK_DIR} && $u && sha256sum docker-compose.yml > .landfall.sha256 && traefik_up --remove-orphans"
   fi
 else
-  ${writeFileCmd("docker-compose.yml", compose)}
+  mv .docker-compose.yml.new docker-compose.yml
   # Certificates in letsencrypt/ stay, a later install reuses them.
   record ${shq(`installed traefik (${describeTraefik(t)})`)} "cd ${TRAEFIK_DIR} && dc down --remove-orphans && rm -f docker-compose.yml .env .landfall.sha256 dynamic/landfall.yml && { rmdir dynamic 2>/dev/null || true; }"
 fi

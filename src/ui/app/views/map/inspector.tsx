@@ -88,7 +88,7 @@ export function Inspector({ x, g, close, folded, fold }: { x: GraphNode; g: Grap
         if (app.redirects.length) rows.push(["Redirects", app.redirects.join(", ")]);
         const m = app.meta;
         const live = m.releases.find((r) => r.id === m.current);
-        rows.push(["Login", m.auth?.length ? `${m.auth.map((a) => a.split(":")[0]).join(", ")} (basic auth)` : "public"]);
+        rows.push(["Login", m.auth?.length ? `${m.auth.map((a) => a.split(":")[0]).join(", ")} (${m.form ? "login page" : "basic auth"})` : "public"]);
         const scaled = Object.entries(app.scale ?? {}).filter(([, v]) => v.replicas > 1 || v.weight !== undefined);
         if (scaled.length)
           rows.push([

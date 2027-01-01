@@ -253,7 +253,11 @@ export function AppRows({ n, app }: { n: string; app: AppStatus }) {
       )}
     </>,
   ]);
-  if (managed) facts.push(["Login", m.auth?.length ? `${m.auth.map((a) => a.split(":")[0]).join(", ")} (basic auth)` : <span className="dim">public</span>]);
+  if (managed)
+    facts.push([
+      "Login",
+      m.auth?.length ? `${m.auth.map((a) => a.split(":")[0]).join(", ")} (${m.form ? "login page" : "basic auth"})` : <span className="dim">public</span>,
+    ]);
   if (!m.adopted)
     facts.push([
       "Source",

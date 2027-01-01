@@ -244,6 +244,8 @@ ids=$(docker ps -aq 2>/dev/null) || { ids=; ! command -v docker >/dev/null 2>&1 
     if (kind === "APP") {
       // One broken app.json must not hide every other app.
       const meta = readAppLine(line);
+      // Overviews go to --json and the web UI: they say that there is a login page, never the key that signs its sessions.
+      if (meta?.form) meta.form = { key: "" };
       if (meta) metas.push(meta);
       else warn(`skipped a corrupt app.json on ${s.host}: ${line.slice(kind.length + 1, 80)}`);
     }

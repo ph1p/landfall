@@ -171,6 +171,8 @@ export interface AppMeta {
   auth?: string[];
   /** Logins of single routes by routeKey (\`lf auth --route\`), in place of the app's; [] = public. */
   routeAuth?: Record<string, string[]>;
+  /** lf auth --form: the logins ask on a page and keep a session, in place of the browser's prompt. `key` signs the sessions. */
+  form?: { key: string };
   current: string;
   releases: Release[];
   /** Adopted: a Compose project landfall did not deploy, run where it is; `current` points there. */
@@ -215,6 +217,9 @@ export const projectName = (meta: AppMeta) => meta.project ?? meta.name;
 
 /** Where a volume of the app keeps its files on the server. */
 export const volumeDir = (app: string, key: string) => `${APPS}/${app}/volumes/${key}`;
+
+/** Someone has to log in: to the app or to one of its routes ([] is a public route). */
+export const hasLogins = (m: Pick<AppMeta, "auth" | "routeAuth">) => [m.auth, ...Object.values(m.routeAuth ?? {})].some((l) => l?.length);
 
 /** The live release. */
 export const currentRelease = (meta: AppMeta) => meta.releases.find((r) => r.id === meta.current);

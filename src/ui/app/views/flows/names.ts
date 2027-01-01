@@ -2,6 +2,10 @@ import { isTenant, S, serverNamed } from "../../lib/store";
 import { slug } from "../../../../core/lib/slug";
 import { autoBase, covers } from "../../../../core/lib/domain-match";
 
+/** Under "Ask on a login page" (lf auth --form, lf deploy --auth-form). */
+export const LOGIN_PAGE_HINT =
+  "Visitors stay logged in for 7 days. Without it the browser shows its own prompt (HTTP basic auth). The first login page on a server restarts Traefik: its apps are unreachable for a few seconds.";
+
 /** A tenant login's domains, as the server has them; undefined for the admin or until they are read. */
 export const ownDomains = (n: string) => (isTenant(n) ? (S.overview[n]?.data?.mine ?? S.facts[n]?.data?.tenant?.domains) : undefined);
 

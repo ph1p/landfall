@@ -2,12 +2,13 @@ import { defineCommand, envSecret, removal, secretOpts, secretOrAsk, serverOpt }
 import { expandDomain } from "../../core/lib/config";
 import { loadProject, saveProject } from "../../core/lib/project";
 import { updateProjectDomains, withRedirects } from "../../core/deploy/remembered";
-import { currentRelease, type AppMeta } from "../../core/app/meta";
+import { currentRelease, hasLogins, type AppMeta } from "../../core/app/meta";
 import { findRoute, appDomains, appMain, appRedirects, subDomains } from "../../core/app/routing";
 import { changeApp } from "../../core/app/apply";
 import { requireApp } from "../../core/app/app";
 import { c, confirmRemoval, dnsHint, dnsLabel, fail, httpsLabel, info, ok, openUrl, passwordOption, warn, printJson } from "../../core/lib/term";
 import { DEFAULT_USER, loginUser, newLogin } from "../../core/traefik/traefik";
+import { enableLoginPage, newSessionKey, SESSION_DAYS } from "../../core/traefik/login-plugin";
 import { appTarget } from "../target";
 import { dnsView } from "../../core/views/views";
 import { claimDomains, lookupDns } from "../../core/app/claim";
@@ -97,13 +98,13 @@ export const auth = defineCommand({
   name: "auth",
   tenant: true,
   group: "all",
-  reads: (_, o) => !(o.user || o.password || o["password-stdin"] || o["rm-user"] || o.off || o.public),
+  reads: (_, o) => !(o.user || o.password || o["password-stdin"] || o["rm-user"] || o.off || o.public || o.form !== undefined),
   // One password for every server of a group, asked once.
   async askOnce(_, o) {
     if (o.user && !o.public) o.password = await secretOrAsk(await passwordOption(o), "password", `Password for ${o.user}:`);
   },
   args: "[app]",
-  summary: `Protect an app with a password (HTTP basic auth in Traefik).
+  summary: `Protect an app with a password: the browser's prompt (HTTP basic auth), or a login page with --form.
 
   lf auth my-app --user anna             add or change a login (asks the password)
   lf auth my-app --rm-user anna          remove a login
@@ -111,7 +112,9 @@ export const auth = defineCommand({
   lf auth my-app                         show who can log in
   lf auth my-app -r admin --user bob     a login of its own on one route (admin.<domain>), in place of the app's
   lf auth my-app -r hooks --public       no login on one route, though the app asks for one
-  lf auth my-app -r admin --off          the route asks for the app's login again`,
+  lf auth my-app -r admin --off          the route asks for the app's login again
+  lf auth my-app --form                  ask on a login page; a login lasts ${SESSION_DAYS} days per browser
+  lf auth my-app --no-form               back to the browser's prompt`,
   options: {
     server: serverOpt,
     user: { type: "string", short: "u", desc: "login to add or change (default with --password: admin)" },
@@ -120,11 +123,20 @@ export const auth = defineCommand({
     off: { type: "boolean", desc: "remove every login (with --route: its own, so it asks for the app's again)" },
     route: { type: "string", short: "r", desc: "one route instead of the app: its subdomain, a domain, service:port or service" },
     public: { type: "boolean", desc: "with --route: no login on it at all" },
+    form: {
+      type: "boolean",
+      desc: `ask on a login page and keep visitors logged in for ${SESSION_DAYS} days, for the app and its routes (--no-form: the browser's prompt); the first one on a server restarts Traefik`,
+    },
   },
   async run([n], o) {
-    const { app, server } = appTarget(n, o.server);
+    const { app, name: serverName, server } = appTarget(n, o.server);
     const { meta, proxy } = await requireApp(server, app, { deployed: "set logins for" });
     if (o.public && !o.route) fail("--public goes with --route; lf auth --off makes the whole app public");
+    if (o.form !== undefined && o.route) fail(`--${o.form ? "" : "no-"}form is for the whole app and its routes: leave out --route`);
+    // A group shares the key and the hash, so a login on one server counts on the others behind the same name.
+    if (o.form) sessionKey ??= meta.form?.key || newSessionKey();
+    const turn = o.form ? meta.form?.key !== sessionKey : o.form === false && !!meta.form;
+    if (o.form && o.off) fail("--form needs a login, and --off removes it: use one of them");
     let key: string | undefined;
     if (o.route) {
       const r = findRoute(meta, o.route);
@@ -138,35 +150,47 @@ export const auth = defineCommand({
     // $LANDFALL_SECRET_PASSWORD only stands in for the question: alone it adds no login.
     const password = given ?? (user ? envSecret("password") : undefined);
     if (o.public && (user || o["rm-user"] || o.off)) fail("--public takes no logins: use it alone, or --off to drop the route's own ones");
-    if (!user && !o["rm-user"] && !o.off && !o.public) return void showLogins(app, meta, key);
+    const logins = !!(user || o["rm-user"] || o.off || o.public);
+    if (!logins && o.form === undefined) return void showLogins(app, meta, key);
 
     const where = key ? `${key} of ${app}` : app;
     let lines: string[] | undefined;
-    if (o.public) lines = [];
+    if (!logins) lines = own;
+    else if (o.public) lines = [];
     else if (!o.off) {
       const drop = new Set<string>(o["rm-user"] ?? []);
       for (const u of drop) if (!users.includes(u)) warn(`no login ${u} on ${where}`);
       if (user) drop.add(user);
       lines = (own ?? []).filter((l) => !drop.has(loginUser(l)));
-      if (user) lines.push(await newLogin(user, password));
+      if (user) lines.push((hashed ??= await newLogin(user, password)));
       // No logins left: the app is public, a route asks for the app's again; only --public keeps [].
       if (!lines.length) lines = undefined;
     }
-    if (lines?.join("\n") === own?.join("\n")) return ok("nothing to change");
+    if (o.form && !hasLogins({ auth: lines, routeAuth: meta.routeAuth })) fail(`${app} has no login to ask for: lf auth ${app} --user anna --form`);
+    const same = lines?.join("\n") === own?.join("\n");
+    // Also when the app has the page already: a newer landfall brings a newer page.
+    if (same && !turn) {
+      if (o.form) await enableLoginPage(serverName, server);
+      return ok("nothing to change");
+    }
     const now = (lines ?? []).map(loginUser);
     const gone = users.filter((u) => !now.includes(u));
-    if (!key && !now.length) await confirmRemoval(`Remove every login from ${app}? Anyone can open it then.`);
+    if (!same && !key && !now.length) await confirmRemoval(`Remove every login from ${app}? Anyone can open it then.`);
     else if (key && lines?.length === 0 && meta.auth?.length) await confirmRemoval(`Open ${where} without a login? Anyone can use it then.`);
     else if (gone.length) await confirmRemoval(`Remove the login${gone.length > 1 ? "s" : ""} ${gone.join(", ")} from ${where}?`);
 
-    const said = lines?.length
+    if (o.form) await enableLoginPage(serverName, server);
+    const how = `${app} asks for its login ${o.form ? "on a page" : "with the browser's prompt"}`;
+    const changed = lines?.length
       ? `login for ${where}: ${now.join(", ")}`
       : lines
         ? `${where} is public`
         : key
           ? `${where} asks for the app's login again`
           : `${app} is public again`;
+    const said = [!same && changed, turn && how].filter(Boolean).join("; ");
     await changeApp(server, app, proxy, said, (m) => {
+      if (turn) m.form = o.form ? { key: sessionKey! } : undefined;
       if (!key) return void (m.auth = lines);
       const all = { ...m.routeAuth };
       if (lines === undefined) delete all[key];
@@ -176,6 +200,10 @@ export const auth = defineCommand({
     ok(said);
   },
 });
+
+/** The key and the htpasswd line of this run: on every server of a group the same ones. */
+let sessionKey: string | undefined;
+let hashed: string | undefined;
 
 /** Who can log in to an app, and to the routes that have logins of their own; or to one route (`key`). */
 function showLogins(app: string, meta: AppMeta, key?: string) {
@@ -191,6 +219,7 @@ function showLogins(app: string, meta: AppMeta, key?: string) {
     );
   }
   console.log(`${app} ${appSays}${meta.auth?.length ? "" : ` ${c.dim("(add a login with --user)")}`}`);
+  if (meta.form) console.log(`  on a login page ${c.dim(`(a login lasts ${SESSION_DAYS} days; --no-form: the browser's prompt)`)}`);
   for (const [k, own] of Object.entries(meta.routeAuth ?? {})) console.log(`  ${k.padEnd(16)} ${own.length ? `its own login: ${names(own)}` : "public"}`);
 }
 
