@@ -199,6 +199,8 @@ lf ci rm                  # stop: remove the CI key and the secrets
 - `.landfall.json` must be in git: the job reads it. `lf ci init` warns when it is not.
 - The job runs `npx landfall@^<this version>`.
 - Secrets your app needs go in as usual: `--dotenv -` from a CI secret, never `-e`.
+- [Logins in `.landfall.json`](apps.md#logins-in-the-project-file) read their variables from the job's environment.
+  A login the app already has stays without them. To set or change one from CI, pass the CI secret to the job as that variable.
 
 **Existing files, running it again, removing it**
 

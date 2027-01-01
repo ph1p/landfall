@@ -47,8 +47,8 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
   const at = (v: Values) => on(v)[0];
   const name = re?.name ?? o.name ?? det.name;
   const image = det.kind === "image";
-  /** The app asks for its login on a page already: a deploy keeps that. */
-  const hasForm = (server: string, app: string) => !!S.overview[server]?.data?.apps.find((a) => a.meta.name === app)?.meta.form;
+  /** Whether a deploy without a flag asks on the login page: what .landfall.json says, else what the app does now. */
+  const hasForm = (server: string, app: string) => p?.auth?.form ?? !!S.overview[server]?.data?.apps.find((a) => a.meta.name === app)?.meta.form;
   // An image deploy without a name: the image's, as blog for ghcr.io/me/blog:1.2.
   const appName = (v: Values): string => v.name.trim() || (image ? imageName(v.image ?? "") : "");
   // A redeploy keeps the app's domains unless .landfall.json or the field names others.
@@ -270,7 +270,9 @@ export async function deployDialog(det: Detected, o: DeployOpts = {}) {
       ...hooks.fields,
       {
         legend: "Visitor login",
-        note: "Optional: visitors log in before they see the app. Edit on the app changes it later.",
+        note: p?.auth?.users?.length
+          ? `.landfall.json sets ${plural(p.auth.users.length, "login")} on each deploy. One you type here is added, or replaces that user's.`
+          : "Optional: visitors log in before they see the app. Edit on the app changes it later.",
         when: served,
         fields: [
           {

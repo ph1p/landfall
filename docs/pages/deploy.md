@@ -185,6 +185,9 @@ A Node project can keep them in `package.json` under `"landfall"`; `.landfall.js
 }
 ```
 
+`auth` sets the app's logins on each deploy, with passwords from environment variables:
+see [Logins in the project file](apps.md#logins-in-the-project-file).
+
 ## Environment variables
 
 Local `.env*` files are never uploaded: each app has its own `.env` on the server.

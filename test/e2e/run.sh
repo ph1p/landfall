@@ -621,6 +621,23 @@ for _ in $(seq 1 30); do [ "$(fpage)" = 303 ] && break; sleep 1; done
 [ "$(fpage)" = 303 ] || die "deploy --auth-form asks on the login page"
 (cd "$WORK/formapp" && lf deploy -y) || die "redeploy with a login page"
 [ "$(fpage)" = 303 ] || die "a redeploy keeps the login page"; pass "deploy --auth-form: the login page from the first release on, a redeploy keeps it"
+# Logins in .landfall.json, their password a variable: of the shell, else of the folder's .env.
+(cd "$WORK/formapp" && node -e '
+  const fs = require("fs"), p = JSON.parse(fs.readFileSync(".landfall.json", "utf8"));
+  p.auth = { users: [{ user: "carl", password: "${E2E_CARL}" }], form: true };
+  fs.writeFileSync(".landfall.json", JSON.stringify(p, null, 2));') || die "write auth to .landfall.json"
+out=$(cd "$WORK/formapp" && lf deploy -y 2>&1) && die "deploy with a new login whose variable is not set"
+has "E2E_CARL" <<<"$out" || { echo "$out"; die "deploy names the variable that is not set"; }
+echo 'E2E_CARL=carlspw12' > "$WORK/formapp/.env"
+(cd "$WORK/formapp" && lf deploy -y) || die "deploy with a login of .landfall.json"
+for _ in $(seq 1 20); do [ "$(code form.test -u carl:carlspw12)" = 200 ] && break; sleep 1; done
+[ "$(code form.test -u carl:carlspw12)" = 200 ] || die "a login of .landfall.json gets in"
+[ "$(code form.test -u bob:secretpw1)" = 200 ] || die "a login of .landfall.json leaves the others"
+has 'E2E_CARL' < "$WORK/formapp/.landfall.json" || die ".landfall.json keeps the variable"
+pass "a login of .landfall.json, its password from .env"
+rm "$WORK/formapp/.env"
+(cd "$WORK/formapp" && lf deploy -y) || die "deploy without the variable of a login the app has"
+[ "$(code form.test -u carl:carlspw12)" = 200 ] || die "a login stays without its variable"; pass "a login stays when its variable is not set"
 lf domains who --add who2.test >/dev/null 2>&1
 expect who2.test / "Hostname"
 { lf domains who --json | has '"who2.test"'; } || die "domains lists the new one"; pass "domains --add"

@@ -41,7 +41,8 @@ import { setupServer } from "../setup";
 import { onStop } from "../../../core/lib/job";
 import { VERSION } from "../../../core/lib/version";
 import { offerSeed } from "../volume";
-import { DEFAULT_USER, loginUser, newLogin } from "../../../core/traefik/traefik";
+import { DEFAULT_USER, newLogin } from "../../../core/traefik/traefik";
+import { configLogins, loginLines, withLogin } from "../../../core/deploy/config-logins";
 import { enableLoginPage, newSessionKey } from "../../../core/traefik/login-plugin";
 import {
   failedHook,
@@ -72,13 +73,6 @@ function clockSkew(a: string, b: string) {
 
 /** The first upload of an app above this size asks first. */
 const BIG_UPLOAD = 100 * 1024 * 1024;
-
-/** The app's htpasswd lines with `login` added, replacing that user's old one. */
-function withLogin(auth: string[] | undefined, login?: string) {
-  if (!login) return auth;
-  const user = loginUser(login);
-  return [...(auth ?? []).filter((l) => loginUser(l) !== user), login];
-}
 
 /** One of this machine's Docker images, picked in a terminal. */
 async function pickLocalImage(): Promise<string> {
@@ -119,6 +113,9 @@ Kinds:
 Every app is a Compose project on the server: \`cd -P /opt/landfall/apps/<name>/current\`,
 then plain \`docker compose\` (ps, logs, run, up -d) works there without landfall. Settings are saved to
 ./.landfall.json, so later deploys are just \`lf deploy\`.
+
+auth in .landfall.json sets the app's logins on each deploy; \${NAME} in a user or
+password comes from the shell, else from the folder's .env.
 
 -E staging deploys the project's staging environment as its own app (<name>-staging);
 a compose.staging.yaml next to compose.yaml is merged in for it.
@@ -264,6 +261,11 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
     if (typos.length) fail(`not a domain: ${typos.join(", ")}`);
     const authUser = o["auth-user"] ?? (authPassword ? DEFAULT_USER : undefined);
     const login = authUser ? await newLogin(authUser, await secretOrAsk(authPassword, "auth-password", `Password for ${authUser}:`), "--auth-user") : undefined;
+    // .landfall.json's logins: a flag wins over the same user there. A bad one fails before the build.
+    const configured = configLogins(project.auth, cwd, authUser);
+    const plain = configured.filter((l) => l.plain).map((l) => l.user);
+    if (plain.length) warn(`the password of ${plain.join(", ")} stands in the project file: put it in a variable, "password": "\${NAME}"`);
+    const wantForm: boolean | undefined = o["auth-form"] ?? project.auth?.form;
 
     const git = source.git;
     // The app's version is its commit, as on the server; its tag is LANDFALL_TAG (landfall's own version is Release.landfall).
@@ -340,11 +342,19 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
           warn(`the clocks of ${names.join(", ")} differ by more than a minute: release ids follow the latest one`);
 
         // A group shares the key, so a login on one server counts on the others. Asked and loaded before anything is uploaded.
-        const form = o["auth-form"] ? { key: apps.find((x) => x.meta?.form)?.meta?.form?.key || newSessionKey() } : undefined;
+        const { lines, kept } = await loginLines(
+          configured,
+          apps.map((x, i) => ({ server: names[i], auth: x.meta?.auth })),
+        );
+        for (const l of kept) info(c.dim(`${l.missing.join(", ")} not set here: ${l.user} keeps the login ${name} has`));
+        if (login) lines.push(login);
+        const form = wantForm ? { key: apps.find((x) => x.meta?.form)?.meta?.form?.key || newSessionKey() } : undefined;
         if (form) {
           for (const [i, x] of apps.entries())
-            if (!login && !(x.meta && hasLogins(x.meta))) fail(`${name} has no login to ask for${group ? ` on ${names[i]}` : ""}: add --auth-user <user>`);
-          for (const t of targets) await enableLoginPage(t.name, t.server);
+            if (!lines.length && !(x.meta && hasLogins(x.meta)))
+              fail(`${name} has no login to ask for${group ? ` on ${names[i]}` : ""}: add --auth-user <user>, or auth.users in ${PROJECT_FILE}`);
+          // The flag also brings a newer page; the setting only loads a missing one, so no later deploy restarts Traefik.
+          for (const [i, t] of targets.entries()) if (o["auth-form"] || !apps[i].meta?.form) await enableLoginPage(t.name, t.server);
         }
 
         // Each server's .env: what the deploy sets goes into each; what is asked for is asked once.
@@ -616,8 +626,8 @@ postdeploy on the server; onfailure here when anything fails. --skip-hook <name>
           kind,
           domains,
           redirects: redirects.length ? redirects : undefined,
-          auth: withLogin(t.app.meta?.auth, login),
-          form: o["auth-form"] === undefined ? t.app.meta?.form : form,
+          auth: lines.reduce<string[] | undefined>(withLogin, t.app.meta?.auth),
+          form: wantForm === undefined ? t.app.meta?.form : form,
           volumes: t.vols.length ? t.vols : undefined,
           group: pinGroup(groupMeta(t.app.meta?.group, groupNames, !!o.partial), t.name, pinIp ? { [primary]: pinIp } : undefined),
           current: id,

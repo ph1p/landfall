@@ -115,6 +115,40 @@ The option shows once there is a login or you type a password.
 - `/.landfall/login` and `/.landfall/logout` on the app's domains belong to landfall while the page is on.
 - `lf eject` writes basic auth, because your own Traefik does not have the plugin.
 
+### Logins in the project file
+
+`.landfall.json` can hold the app's logins. Every `lf deploy` sets them:
+
+```json [.landfall.json]
+{
+  "name": "shop",
+  "domains": ["shop.example.com"],
+  "auth": {
+    "users": [
+      { "user": "anna", "password": "${ANNA_PASSWORD}" },
+      { "user": "${GUEST_USER}", "password": "${GUEST_PASSWORD}" }
+    ],
+    "form": true
+  }
+}
+```
+
+```sh
+# the variables come from the shell, else from the .env in the project folder
+ANNA_PASSWORD=… GUEST_USER=guest GUEST_PASSWORD=… lf deploy
+```
+
+- `user` is `admin` when it is missing.
+- `form` turns the login page on (`true`) or off (`false`). Without it, the app keeps what it has.
+- `${NAME}` works in `user` and `password` only. An empty variable counts as not set.
+- Write passwords as variables. Deploy warns about one that stands in the file itself, because the file is in git.
+- When the variable of a password is not set, an app that has that login keeps it. Deploy stops when the login is new.
+- An unchanged password keeps the sessions of the login page. A changed one ends them.
+- Deploy only adds and changes logins. Remove one with `lf auth --rm-user anna`, and from the file.
+- `--auth-user` wins over the same user in the file. `--auth-form` and `--no-auth-form` win over `form`.
+- An environment uses the project's `auth`. One with its own `auth` uses only that.
+- `auth` also works under `"landfall"` in `package.json`.
+
 ### Redirects
 
 A redirect host answers every request with a permanent redirect to the app's first domain.

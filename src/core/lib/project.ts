@@ -53,6 +53,11 @@ export interface ProjectConfig {
   hooks?: Record<string, string | string[] | { run: string | string[]; on?: "all" | "primary" }>;
   /** The compose service `hooks` run in on the server (default: the one serving the app's domains); package.json's landfall.service is its hooks'. */
   hookService?: string;
+  /**
+   * The app's logins (lf auth), set on every deploy. A `${NAME}` in a user or password is a variable of the shell or of the
+   * project's .env. `form`: ask on a login page (true) or with the browser's prompt (false).
+   */
+  auth?: { users?: { user?: string; password: string }[]; form?: boolean };
   /** Which git refs may deploy (branch/tag globs), and the repository's URL. An environment's rule is its own: never inherited. */
   git?: GitConfig;
   /** Named targets (staging…): the same project deployed again as its own app, with what differs here. */
