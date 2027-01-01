@@ -7,7 +7,7 @@ import { Btn, Dot } from "../ui/kit";
 import { confirmDlg, dialog, domainOk, passwordError, promptDlg, userError, words, type Spec, type Values } from "../ui/dialog";
 import { autoDomain, domainTaken, LOGIN_PAGE_HINT, ownDomains } from "./flows/names";
 import { browse, openAfter } from "./flows/deploy";
-import { buildForm } from "./flows/build-form";
+import { buildForm, buildLocalArgv, buildLocalField, buildsImages } from "./flows/build-form";
 import { mainDomain } from "./flows/server-dialogs";
 import { Copy } from "lucide-react";
 import { expandHost, redirectHosts } from "../../../core/traefik/redirects";
@@ -64,7 +64,10 @@ function settingsDialog(n: string, app: AppStatus, path?: string, det?: Detected
   const served = (v: Values) => !build || build.served(v);
   // The untouched form already asks for flags (a detected build not yet saved): only a change from them redeploys.
   const untouched = build ? build.argv(defaults(build.fields)).join("\0") : "";
-  const rebuilds = (v: Values) => !!build && build.argv(v).join("\0") !== untouched;
+  // Where the images build (lf deploy --build-local): only for a folder that builds some, deployed as an app.
+  const images = (v: Values) => !!det && buildsImages(det) && (v.mode || (det.kind === "static" ? "static" : "node")) === "node";
+  const local = (v: Values) => (det && images(v) ? buildLocalArgv(det, v) : []);
+  const rebuilds = (v: Values) => !!build && (build.argv(v).join("\0") !== untouched || local(v).length > 0);
   const hooks = hookChoice(det?.hooks?.run, DEPLOY_HOOKS, "deploy", "A build change redeploys.");
   const where = whereChoice(name, n);
   // The domains the form asks for, as lf domains expands them: @ = the main domain, a bare name = a subdomain of it.
@@ -219,6 +222,7 @@ function settingsDialog(n: string, app: AppStatus, path?: string, det?: Detected
           ],
         },
       ...(build?.fields ?? []),
+      det && buildsImages(det) && { legend: "Images", when: images, fields: [buildLocalField(det)] },
       ...hooks.fields.map((g) => ({ ...g, when: rebuilds })),
     ].filter(Boolean) as Spec[],
     ok: "Save",
@@ -257,7 +261,7 @@ function settingsDialog(n: string, app: AppStatus, path?: string, det?: Detected
           if (redirectArgs.length) deployRedirects = want.length ? want.flatMap((d) => ["--redirect", d]) : ["--no-redirect"];
         }
       }
-      const flags = build?.argv(v) ?? [];
+      const flags = [...(build?.argv(v) ?? []), ...local(v)];
       const rebuild = rebuilds(v);
       // A redeploy takes the new domains along; run from the folder, both keep .landfall.json in step.
       if (rebuild) {
